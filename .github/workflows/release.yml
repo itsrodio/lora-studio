@@ -4,14 +4,21 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Existing release tag to rebuild assets for (e.g. v0.2.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
   pull-requests: write
 
 jobs:
+  # 1. Automated versioning, CHANGELOG.md, and Release PR / GitHub Release creation
   release-please:
     name: Release Please
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
@@ -29,3 +36,108 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # 2. Desktop Thin Installers (Windows NSIS/MSI + Linux deb/AppImage + updater metadata)
+  build-desktop:
+    name: Build Desktop (${{ matrix.platform }})
+    needs: release-please
+    if: ${{ always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-22.04
+            args: ""
+          - platform: windows-latest
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    env:
+      TAG_NAME: ${{ inputs.tag_name || needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG_NAME }}
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: "pnpm"
+
+      - name: Install Tauri system dependencies (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop -> target
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build & upload Tauri installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ env.TAG_NAME }}
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}
+
+  # 3. Headless Linux Bundle (WebUI dist + FastAPI backend + uv binary + install.sh)
+  build-headless:
+    name: Build Headless (Linux x86_64)
+    needs: release-please
+    if: ${{ always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    env:
+      TAG_NAME: ${{ inputs.tag_name || needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG_NAME }}
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: "pnpm"
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build web static bundle
+        run: pnpm run build:web
+
+      - name: Package headless tar.gz
+        run: |
+          STAGE="headless-stage"
+          mkdir -p "$STAGE/bin" "$STAGE/backend"
+
+          # Frontend static assets
+          cp -r apps/web/dist "$STAGE/dist"
+
+          # Backend source & lockfile
+          cp backend/pyproject.toml backend/uv.lock backend/README.md "$STAGE/backend/"
+          cp -r backend/src "$STAGE/backend/src"
+
+          # Standalone uv binary for Linux x86_64
+          curl -fsSL https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xz --strip-components=1 -C "$STAGE/bin" uv-x86_64-unknown-linux-gnu/uv
+          chmod +x "$STAGE/bin/uv"
+
+          tar -czf lora-studio-headless-linux-x86_64.tar.gz -C "$STAGE" .
+
+      - name: Upload headless bundle & install.sh to Release
+        run: gh release upload "$TAG_NAME" lora-studio-headless-linux-x86_64.tar.gz scripts/install.sh --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
