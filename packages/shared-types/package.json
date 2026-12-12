@@ -1,15 +1,8 @@
 {
   "name": "shared-types",
-  "version": "1.0.0",
-  "description": "",
-  "keywords": [],
-  "license": "ISC",
-  "author": "",
+  "version": "0.1.0",
+  "private": true,
   "type": "module",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
   "devDependencies": {
     "openapi-typescript": "^7.13.0"
   }
