@@ -37,6 +37,7 @@ pnpm-debug.log*
 .env.*
 !.env.example
 *.local
+*.key
 
 # Editors & OS
 .DS_Store
