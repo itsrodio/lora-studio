@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc"],
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "apps/desktop/target/**",
+    "apps/desktop/gen/**",
+    "backend/**"
+  ]
+}
