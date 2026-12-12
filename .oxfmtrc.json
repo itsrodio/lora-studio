@@ -1,8 +1,10 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "ignorePatterns": [
+    "CHANGELOG.md",
     "pnpm-lock.yaml",
     "**/dist/**",
+    "apps/desktop/tauri.conf.json",
     "apps/desktop/target/**",
     "apps/desktop/gen/**",
     "backend/**",
