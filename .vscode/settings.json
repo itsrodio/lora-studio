@@ -1,0 +1,44 @@
+{
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "oxc.oxc-vscode",
+  "editor.codeActionsOnSave": {
+    "source.fixAll.oxc": "explicit"
+  },
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+  "tailwindCSS.experimental.configFile": {
+    "apps/web/src/index.css": "apps/web/**"
+  },
+  "rust-analyzer.linkedProjects": ["apps/desktop/Cargo.toml"],
+  "rust-analyzer.check.command": "clippy",
+  "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv",
+  "ruff.configuration": "${workspaceFolder}/backend/pyproject.toml",
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.codeActionsOnSave": {
+      "source.fixAll.ruff": "explicit",
+      "source.organizeImports.ruff": "explicit"
+    }
+  },
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer"
+  },
+  "[toml]": {
+    "editor.defaultFormatter": "tamasfe.even-better-toml"
+  },
+  "[markdown]": {
+    "files.trimTrailingWhitespace": false
+  },
+  "search.exclude": {
+    "**/target": true,
+    "**/.venv": true,
+    "**/dist": true,
+    "apps/desktop/gen": true,
+    "pnpm-lock.yaml": true,
+    "backend/uv.lock": true,
+    "apps/desktop/Cargo.lock": true
+  }
+}
