@@ -1,0 +1,137 @@
+import { lazy, Suspense } from "react";
+import type { DatasetAnalyticsResponse, DatasetItem, DatasetSummary } from "@/lib/api";
+
+const AutoCropModal = lazy(() =>
+  import("@/features/dataset/AutoCropModal").then((m) => ({ default: m.AutoCropModal })),
+);
+const AutotagModal = lazy(() =>
+  import("@/features/dataset/AutotagModal").then((m) => ({ default: m.AutotagModal })),
+);
+const DuplicatesModal = lazy(() =>
+  import("@/features/dataset/DuplicatesModal").then((m) => ({ default: m.DuplicatesModal })),
+);
+const ExportDatasetModal = lazy(() =>
+  import("@/features/dataset/ExportDatasetModal").then((m) => ({ default: m.ExportDatasetModal })),
+);
+const UpscaleModal = lazy(() =>
+  import("@/features/dataset/UpscaleModal").then((m) => ({ default: m.UpscaleModal })),
+);
+
+interface DatasetModalsHostProps {
+  dataset: DatasetSummary;
+  items: DatasetItem[];
+  analytics: DatasetAnalyticsResponse | null;
+  selectedIds: string[];
+  exportOpen: boolean;
+  duplicatesOpen: boolean;
+  autotagOpen: boolean;
+  autoCropOpen: boolean;
+  upscaleOpen: boolean;
+  autotagOverrideIds: string[] | null;
+  autoCropOverrideIds: string[] | null;
+  upscaleOverrideIds: string[] | null;
+  onCloseExport: () => void;
+  onCloseDuplicates: () => void;
+  onCloseAutotag: () => void;
+  onCloseAutoCrop: () => void;
+  onCloseUpscale: () => void;
+  onOpenSettings?: () => void;
+  onItemUpdated: (item: DatasetItem) => void;
+  onUpscaleItemUpdated: (item: DatasetItem) => void;
+  onCompletedWithDatasets: () => void;
+  onCompletedContentsOnly: () => void;
+}
+
+export function DatasetModalsHost({
+  dataset,
+  items,
+  analytics,
+  selectedIds,
+  exportOpen,
+  duplicatesOpen,
+  autotagOpen,
+  autoCropOpen,
+  upscaleOpen,
+  autotagOverrideIds,
+  autoCropOverrideIds,
+  upscaleOverrideIds,
+  onCloseExport,
+  onCloseDuplicates,
+  onCloseAutotag,
+  onCloseAutoCrop,
+  onCloseUpscale,
+  onOpenSettings,
+  onItemUpdated,
+  onUpscaleItemUpdated,
+  onCompletedWithDatasets,
+  onCompletedContentsOnly,
+}: DatasetModalsHostProps) {
+  return (
+    <Suspense fallback={null}>
+      {exportOpen && (
+        <ExportDatasetModal
+          key={`export-${dataset.id}`}
+          open={exportOpen}
+          dataset={dataset}
+          items={items}
+          analytics={analytics}
+          selectedIds={selectedIds}
+          onClose={onCloseExport}
+        />
+      )}
+
+      {duplicatesOpen && (
+        <DuplicatesModal
+          key={`dups-${dataset.id}`}
+          open={duplicatesOpen}
+          datasetId={dataset.id}
+          onClose={onCloseDuplicates}
+          onChanged={onCompletedWithDatasets}
+        />
+      )}
+
+      {autoCropOpen && (
+        <AutoCropModal
+          key={`autocrop-${dataset.id}`}
+          open={autoCropOpen}
+          datasetId={dataset.id}
+          selectedIds={autoCropOverrideIds ?? selectedIds}
+          defaultOnlySelected={Boolean(autoCropOverrideIds && autoCropOverrideIds.length > 0)}
+          onClose={onCloseAutoCrop}
+          onItemUpdated={onItemUpdated}
+          onCompleted={onCompletedContentsOnly}
+        />
+      )}
+
+      {upscaleOpen && (
+        <UpscaleModal
+          key={`upscale-${dataset.id}`}
+          open={upscaleOpen}
+          datasetId={dataset.id}
+          defaultThreshold={analytics?.resolution.low_res_threshold ?? 768}
+          lowResCount={analytics?.resolution.low_res_count ?? 0}
+          selectedIds={upscaleOverrideIds ?? selectedIds}
+          defaultOnlySelected={Boolean(upscaleOverrideIds && upscaleOverrideIds.length > 0)}
+          onClose={onCloseUpscale}
+          onItemUpdated={onUpscaleItemUpdated}
+          onCompleted={onCompletedContentsOnly}
+        />
+      )}
+
+      {autotagOpen && (
+        <AutotagModal
+          key={`autotag-${dataset.id}`}
+          open={autotagOpen}
+          datasetId={dataset.id}
+          defaultTriggerWord={dataset.trigger_word}
+          selectedIds={autotagOverrideIds ?? selectedIds}
+          defaultOnlySelected={Boolean(autotagOverrideIds && autotagOverrideIds.length > 0)}
+          onClose={onCloseAutotag}
+          onOpenSettings={onOpenSettings}
+          onItemUpdated={onItemUpdated}
+          onCompleted={onCompletedWithDatasets}
+        />
+      )}
+    </Suspense>
+  );
+}

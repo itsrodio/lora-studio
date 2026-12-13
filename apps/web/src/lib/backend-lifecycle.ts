@@ -78,16 +78,26 @@ export function useBackendLifecycle() {
             import("@tauri-apps/api/core"),
             import("@tauri-apps/api/event"),
           ]);
-          const initial = await invoke<BackendLifecycleStatus>("get_backend_status");
-          if (active) {
-            if (initial.baseUrl) setApiBaseUrl(initial.baseUrl);
-            setStatus(initial);
-          }
-          unlisten = await listen<BackendLifecycleStatus>("backend-status", (event) => {
+          if (!active) return;
+
+          let receivedEvent = false;
+          const stop = await listen<BackendLifecycleStatus>("backend-status", (event) => {
             if (!active) return;
+            receivedEvent = true;
             if (event.payload.baseUrl) setApiBaseUrl(event.payload.baseUrl);
             setStatus(event.payload);
           });
+          if (!active) {
+            stop();
+            return;
+          }
+          unlisten = stop;
+
+          const initial = await invoke<BackendLifecycleStatus>("get_backend_status");
+          if (active && !receivedEvent) {
+            if (initial.baseUrl) setApiBaseUrl(initial.baseUrl);
+            setStatus(initial);
+          }
           return;
         } catch {
           // fallback to direct HTTP probing
@@ -114,14 +124,14 @@ export function useBackendLifecycle() {
     };
   }, [probeHealth]);
 
-  // Keep polling periodically when in error state so starting the backend auto-recovers
+  // Keep polling periodically when in error state (dev/web) so starting the backend auto-recovers
   useEffect(() => {
-    if (status.state !== "error") return;
+    if (status.state !== "error" || status.mode === "prod" || !status.baseUrl) return;
     const id = window.setInterval(() => {
       void probeHealth();
     }, 3000);
     return () => window.clearInterval(id);
-  }, [status.state, probeHealth]);
+  }, [status.state, status.mode, status.baseUrl, probeHealth]);
 
   return { status, retry };
 }

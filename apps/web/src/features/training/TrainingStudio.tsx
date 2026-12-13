@@ -1,5 +1,5 @@
 import { AlertTriangle, FileCode2, Flame, PanelLeft, Play, Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -183,6 +183,17 @@ export function TrainingStudio({
   const [deleteJobTarget, setDeleteJobTarget] = useState<TrainingJob | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedJobIdRef = useRef(selectedJobId);
+  const activePresetIdRef = useRef(activePresetId);
+
+  useEffect(() => {
+    selectedJobIdRef.current = selectedJobId;
+    activePresetIdRef.current = activePresetId;
+  });
+
+  const handleJobUpdated = useCallback((fresh: TrainingJob) => {
+    setJobs((prev) => prev.map((j) => (j.id === fresh.id ? fresh : j)));
+  }, []);
 
   // Synchronize external routeJobId changes without calling setState in useEffect
   const [prevRouteJobId, setPrevRouteJobId] = useState(routeJobId);
@@ -232,25 +243,19 @@ export function TrainingStudio({
       setPresetsData(presetRes);
       setJobs(jobList);
 
-      setSelectedJobId((prev) => {
-        if (prev && jobList.some((j) => j.id === prev)) return prev;
-        if (prev) setMode("configure");
-        return null;
-      });
+      if (selectedJobIdRef.current && !jobList.some((j) => j.id === selectedJobIdRef.current)) {
+        setSelectedJobId(null);
+        setMode("configure");
+      }
 
       const recommended = presetRes.presets.find((p) => p.recommended) ?? presetRes.presets[0];
-      if (recommended) {
-        setActivePresetId((cur) => {
-          if (!cur) {
-            setConfig((prev) => ({
-              ...prev,
-              ...recommended.overrides,
-              dry_run: !presetRes.ai_toolkit_installed,
-            }));
-            return recommended.id;
-          }
-          return cur;
-        });
+      if (recommended && !activePresetIdRef.current) {
+        setActivePresetId(recommended.id);
+        setConfig((prev) => ({
+          ...prev,
+          ...recommended.overrides,
+          dry_run: !presetRes.ai_toolkit_installed,
+        }));
       }
 
       setConfig((prev) => {
@@ -539,9 +544,7 @@ export function TrainingStudio({
             <TrainingMonitor
               key={selectedJob.id}
               job={selectedJob}
-              onJobUpdated={(fresh) =>
-                setJobs((prev) => prev.map((j) => (j.id === fresh.id ? fresh : j)))
-              }
+              onJobUpdated={handleJobUpdated}
             />
           ) : (
             <form

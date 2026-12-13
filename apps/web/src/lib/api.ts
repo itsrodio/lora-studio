@@ -93,6 +93,33 @@ export class ApiError extends Error {
   }
 }
 
+async function parseErrorDetail(response: Response): Promise<string> {
+  const fallback = `HTTP ${response.status}`;
+  try {
+    const data = (await response.json()) as {
+      detail?: string | Array<{ msg?: string; loc?: Array<string | number> }>;
+    };
+    if (typeof data.detail === "string" && data.detail.trim()) {
+      return data.detail;
+    }
+    if (Array.isArray(data.detail) && data.detail.length > 0) {
+      const messages = data.detail
+        .map((entry) => {
+          const msg = typeof entry?.msg === "string" ? entry.msg : "";
+          const field = Array.isArray(entry?.loc) ? entry.loc[entry.loc.length - 1] : undefined;
+          return field && msg ? `${String(field)}: ${msg}` : msg;
+        })
+        .filter(Boolean);
+      if (messages.length > 0) {
+        return messages.join("; ");
+      }
+    }
+  } catch {
+    // keep status fallback
+  }
+  return fallback;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(resolveApiUrl(path), {
     ...init,
@@ -103,16 +130,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
-    let detail = `HTTP ${response.status}`;
-    try {
-      const data = (await response.json()) as { detail?: string };
-      if (data.detail) {
-        detail = data.detail;
-      }
-    } catch {
-      // keep status fallback
-    }
-    throw new ApiError(response.status, detail);
+    throw new ApiError(response.status, await parseErrorDetail(response));
   }
 
   if (response.status === 204) {
@@ -339,20 +357,19 @@ export const api = {
       body: JSON.stringify(body),
     });
     if (!response.ok) {
-      let detail = `HTTP ${response.status}`;
-      try {
-        const data = (await response.json()) as { detail?: string };
-        if (data.detail) detail = data.detail;
-      } catch {
-        // keep status fallback
-      }
-      throw new ApiError(response.status, detail);
+      throw new ApiError(response.status, await parseErrorDetail(response));
     }
     const disposition = response.headers.get("content-disposition") ?? "";
     const match = /filename\*?=(?:UTF-8''|")?([^";\n]+)/i.exec(disposition);
-    const filename = match?.[1]
-      ? decodeURIComponent(match[1].replace(/"/g, "").trim())
-      : (fallbackFilename ?? `${datasetId}_export.zip`);
+    let filename = fallbackFilename ?? `${datasetId}_export.zip`;
+    if (match?.[1]) {
+      const rawName = match[1].replace(/"/g, "").trim();
+      try {
+        filename = decodeURIComponent(rawName);
+      } catch {
+        filename = rawName;
+      }
+    }
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");

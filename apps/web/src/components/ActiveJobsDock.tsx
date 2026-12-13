@@ -1,17 +1,8 @@
-import {
-  ArrowUpRight,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Crop,
-  Flame,
-  Maximize2,
-  Package,
-  Sparkles,
-  Square,
-} from "lucide-react";
+import { ArrowUpRight, CheckCircle2, ChevronDown, ChevronUp, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { TaskIcon } from "@/components/TaskIcon";
+import { taskKindLabel } from "@/lib/task-utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,21 +29,6 @@ function taskKey(task: ActiveTaskInfo): string {
   return `${task.kind}:${task.id}`;
 }
 
-function taskKindLabel(kind: ActiveTaskInfo["kind"]): string {
-  switch (kind) {
-    case "autotag":
-      return "VLM Auto-Tag";
-    case "autocrop":
-      return "Smart Auto-Crop";
-    case "upscale":
-      return "Upscale";
-    case "training":
-      return "LoRA Training";
-    case "runtime_install":
-      return "ML Runtime";
-  }
-}
-
 function taskDestinationLabel(kind: ActiveTaskInfo["kind"]): string {
   switch (kind) {
     case "autotag":
@@ -63,27 +39,6 @@ function taskDestinationLabel(kind: ActiveTaskInfo["kind"]): string {
       return "Go to Training";
     case "runtime_install":
       return "Go to System";
-  }
-}
-
-function TaskIcon({
-  kind,
-  className = "size-3.5",
-}: {
-  kind: ActiveTaskInfo["kind"];
-  className?: string;
-}) {
-  switch (kind) {
-    case "training":
-      return <Flame className={`${className} shrink-0 text-orange-500`} />;
-    case "autotag":
-      return <Sparkles className={`${className} shrink-0 text-sky-500`} />;
-    case "autocrop":
-      return <Crop className={`${className} shrink-0 text-emerald-500`} />;
-    case "upscale":
-      return <Maximize2 className={`${className} shrink-0 text-violet-500`} />;
-    case "runtime_install":
-      return <Package className={`${className} shrink-0 text-amber-500`} />;
   }
 }
 
@@ -112,11 +67,22 @@ export function ActiveJobsDock({ connected, onNavigateRoute }: ActiveJobsDockPro
 
   const prevTasksRef = useRef<Map<string, ActiveTaskInfo>>(new Map());
   const manuallyStoppedRef = useRef<Set<string>>(new Set());
+  const fetchSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchTasks = useCallback(async () => {
     if (!connected) return;
+    const seq = ++fetchSeqRef.current;
     try {
       const res = await api.getActiveTasks();
+      if (!mountedRef.current || seq !== fetchSeqRef.current) return;
       const nextList = res.tasks ?? [];
       const nextMap = new Map(nextList.map((t) => [taskKey(t), t]));
 

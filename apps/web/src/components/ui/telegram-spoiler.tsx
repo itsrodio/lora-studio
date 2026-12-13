@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 interface TelegramSpoilerProps {
   children: React.ReactNode;
@@ -123,7 +123,6 @@ export function TelegramSpoiler({
   const originRef = useRef<Point | null>(null);
   const particlesRef = useRef<Particle[]>([]);
   const wasRevealedRef = useRef(revealed);
-  const [canvasHidden, setCanvasHidden] = useState(revealed);
 
   const handleActivate = useCallback(
     (origin?: Point) => {
@@ -158,16 +157,22 @@ export function TelegramSpoiler({
     const justHidden = !revealed && wasRevealedRef.current;
     wasRevealedRef.current = revealed;
 
+    const setCanvasVisible = (visible: boolean) => {
+      canvas.classList.toggle("hidden", !visible);
+      container.classList.toggle("select-none", visible);
+      container.classList.toggle("select-text", !visible);
+    };
+
     if (revealed && (!justRevealed || reducedMotion)) {
       textEl.style.clipPath = "";
       textEl.style.opacity = "1";
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      setCanvasHidden(true);
+      setCanvasVisible(false);
       return;
     }
 
     if (!revealed) {
-      setCanvasHidden(false);
+      setCanvasVisible(true);
       if (!justHidden || reducedMotion) {
         textEl.style.clipPath = "circle(0px at 50% 50%)";
         textEl.style.opacity = "0";
@@ -308,7 +313,7 @@ export function TelegramSpoiler({
         textEl.style.clipPath = "";
         textEl.style.opacity = "1";
         ctx.clearRect(0, 0, width, height);
-        setCanvasHidden(true);
+        setCanvasVisible(false);
         return false;
       }
 
@@ -387,7 +392,7 @@ export function TelegramSpoiler({
       className={cn(
         "relative inline-flex max-w-full items-center text-foreground outline-none",
         interactive && "cursor-pointer rounded-xs focus-visible:ring-2 focus-visible:ring-ring/50",
-        canvasHidden ? "select-text" : "select-none",
+        revealed ? "select-text" : "select-none",
         className,
       )}
     >
@@ -397,10 +402,7 @@ export function TelegramSpoiler({
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-0 h-full w-full",
-          canvasHidden && "hidden",
-        )}
+        className={cn("pointer-events-none absolute inset-0 h-full w-full", revealed && "hidden")}
       />
     </span>
   );

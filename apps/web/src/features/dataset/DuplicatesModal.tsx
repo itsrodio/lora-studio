@@ -1,5 +1,5 @@
 import { CheckCircle2, Copy, EyeOff, RefreshCw, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,20 +34,27 @@ interface DuplicatesModalProps {
 
 export function DuplicatesModal({ open, datasetId, onClose, onChanged }: DuplicatesModalProps) {
   const [threshold, setThreshold] = useState(8);
+  const [appliedThreshold, setAppliedThreshold] = useState(8);
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
   const [data, setData] = useState<DuplicatesResponse | null>(null);
+  const scanSeqRef = useRef(0);
 
   const scan = useCallback(
     async (dist: number) => {
+      const seq = ++scanSeqRef.current;
       setLoading(true);
       try {
         const res = await api.getDatasetDuplicates(datasetId, dist);
+        if (seq !== scanSeqRef.current) return;
         setData(res);
       } catch (err) {
+        if (seq !== scanSeqRef.current) return;
         toast.error(err instanceof Error ? err.message : "Failed to scan duplicates");
       } finally {
-        setLoading(false);
+        if (seq === scanSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [datasetId],
@@ -55,8 +62,30 @@ export function DuplicatesModal({ open, datasetId, onClose, onChanged }: Duplica
 
   useEffect(() => {
     if (!open) return;
-    void scan(threshold);
-  }, [open, scan, threshold]);
+    let active = true;
+    const seq = ++scanSeqRef.current;
+
+    async function runScan() {
+      setLoading(true);
+      try {
+        const res = await api.getDatasetDuplicates(datasetId, appliedThreshold);
+        if (!active || seq !== scanSeqRef.current) return;
+        setData(res);
+      } catch (err) {
+        if (!active || seq !== scanSeqRef.current) return;
+        toast.error(err instanceof Error ? err.message : "Failed to scan duplicates");
+      } finally {
+        if (active && seq === scanSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void runScan();
+    return () => {
+      active = false;
+    };
+  }, [open, datasetId, appliedThreshold]);
 
   const excludeGroupExtras = async (group: DuplicateGroup) => {
     const toExclude = group.items
@@ -150,6 +179,10 @@ export function DuplicatesModal({ open, datasetId, onClose, onChanged }: Duplica
               onValueChange={(vals) => {
                 const next = Array.isArray(vals) ? vals[0] : vals;
                 if (typeof next === "number") setThreshold(next);
+              }}
+              onValueCommitted={(vals) => {
+                const next = Array.isArray(vals) ? vals[0] : vals;
+                if (typeof next === "number") setAppliedThreshold(next);
               }}
               className="max-w-44"
             />

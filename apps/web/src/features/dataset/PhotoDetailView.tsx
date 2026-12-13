@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -72,7 +73,9 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -89,6 +92,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { PhotoFilmstrip } from "@/features/dataset/PhotoFilmstrip";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import {
   type CropBox,
@@ -223,6 +227,20 @@ export function PhotoDetailView({
   // Zoom & Pan state (view mode)
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const zoomRef = useRef(zoom);
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+
+  const adjustZoom = useCallback((delta: number) => {
+    const next = Math.max(0.25, Math.min(4, Number((zoomRef.current + delta).toFixed(2))));
+    zoomRef.current = next;
+    setZoom(next);
+    if (next <= 1) {
+      setPan({ x: 0, y: 0 });
+    }
+  }, []);
+
   const panDragRef = useRef<{
     startX: number;
     startY: number;
@@ -265,17 +283,6 @@ export function PhotoDetailView({
   const [savingCaption, setSavingCaption] = useState(false);
   const [savingCrop, setSavingCrop] = useState(false);
   const [transforming, setTransforming] = useState(false);
-
-  // Auto-scroll active thumbnail in filmstrip
-  const activeThumbRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!showFilmstrip) return;
-    activeThumbRef.current?.scrollIntoView({
-      block: "nearest",
-      inline: "center",
-      behavior: "smooth",
-    });
-  }, [item.id, showFilmstrip]);
 
   // Track prop changes without calling setState in useEffect
   const itemSyncKey = `${item.id}:${item.width}x${item.height}:${JSON.stringify(item.crop ?? null)}`;
@@ -405,6 +412,7 @@ export function PhotoDetailView({
 
   // Keyboard shortcuts
   useEffect(() => {
+    if (!isActiveTab) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (confirmDeleteOpen || confirmApplyCropOpen) return;
 
@@ -464,25 +472,23 @@ export function PhotoDetailView({
         setPan({ x: 0, y: 0 });
       } else if (toolMode === "view" && (e.key === "+" || e.key === "=")) {
         e.preventDefault();
-        setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))));
+        adjustZoom(0.25);
       } else if (toolMode === "view" && e.key === "-") {
         e.preventDefault();
-        setZoom((z) => {
-          const next = Math.max(0.25, Number((z - 0.25).toFixed(2)));
-          if (next <= 1) setPan({ x: 0, y: 0 });
-          return next;
-        });
+        adjustZoom(-0.25);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    adjustZoom,
     confirmApplyCropOpen,
     confirmDeleteOpen,
     cropOrientation,
     handleOrientationChange,
     handleSaveAndNext,
     handleSaveCaption,
+    isActiveTab,
     item,
     nextItem,
     onBack,
@@ -535,7 +541,21 @@ export function PhotoDetailView({
     const trigger = dataset.trigger_word.trim();
     if (!trigger) return;
     if (hasTrigger) {
-      removeTag(trigger);
+      const lower = trigger.toLowerCase();
+      if (draftTags.some((t) => t.toLowerCase() === lower)) {
+        removeTag(trigger);
+      } else {
+        const escaped = trigger.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const pre = /[a-zA-Z0-9]/.test(trigger[0] ?? "") ? "(?<![a-zA-Z0-9])" : "";
+        const suf = /[a-zA-Z0-9]/.test(trigger[trigger.length - 1] ?? "") ? "(?![a-zA-Z0-9])" : "";
+        const cleaned = captionDraft
+          .replace(new RegExp(`${pre}${escaped}${suf}`, "gi"), "")
+          .replace(/\s*,\s*(?:,\s*)+/g, ", ")
+          .replace(/\s+([,.;!?])/g, "$1")
+          .replace(/\s{2,}/g, " ")
+          .replace(/^[\s,;:-]+|[\s,;:-]+$/g, "");
+        setCaptionDraft(cleaned);
+      }
     } else {
       setCaptionDraft((prev) => {
         const trimmed = prev.trim();
@@ -841,7 +861,7 @@ export function PhotoDetailView({
                   type="button"
                   size="icon-xs"
                   variant="outline"
-                  aria-label="More image actions"
+                  aria-label="More transform actions"
                   disabled={transforming}
                 />
               }
@@ -849,30 +869,17 @@ export function PhotoDetailView({
               <MoreHorizontal className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56">
-              {onOpenAutoCropSingle && (
-                <DropdownMenuItem onClick={() => onOpenAutoCropSingle(item.id)}>
-                  <Crop className="size-3.5" />
-                  Smart Auto-Crop Photo...
-                </DropdownMenuItem>
-              )}
-              {onOpenUpscaleSingle && (
-                <DropdownMenuItem onClick={() => onOpenUpscaleSingle(item.id)}>
-                  <Maximize2 className="size-3.5" />
-                  Upscale Photo...
-                </DropdownMenuItem>
-              )}
               {item.has_original_backup && (
                 <>
-                  <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => void runTransform({ operation: "revert_original" })}
                   >
                     <Undo2 className="size-3.5" />
                     Revert to Original Image
                   </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                 </>
               )}
-              <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => void runTransform({ operation: "flip_vertical" })}
                 className="text-amber-600 dark:text-amber-400"
@@ -937,13 +944,7 @@ export function PhotoDetailView({
                         size="icon-xs"
                         variant="outline"
                         aria-label="Zoom out"
-                        onClick={() =>
-                          setZoom((z) => {
-                            const next = Math.max(0.25, Number((z - 0.25).toFixed(2)));
-                            if (next <= 1) setPan({ x: 0, y: 0 });
-                            return next;
-                          })
-                        }
+                        onClick={() => adjustZoom(-0.25)}
                       />
                     }
                   >
@@ -1166,12 +1167,7 @@ export function PhotoDetailView({
               className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950/85 p-4 select-none"
               onWheel={(e) => {
                 if (!e.ctrlKey && Math.abs(e.deltaY) < 4) return;
-                const delta = e.deltaY < 0 ? 0.15 : -0.15;
-                setZoom((z) => {
-                  const next = Math.max(0.25, Math.min(4, Number((z + delta).toFixed(2))));
-                  if (next <= 1) setPan({ x: 0, y: 0 });
-                  return next;
-                });
+                adjustZoom(e.deltaY < 0 ? 0.15 : -0.15);
               }}
               onPointerDown={(e) => {
                 if (e.button !== 0 || zoom <= 1) return;
@@ -1191,6 +1187,9 @@ export function PhotoDetailView({
                 });
               }}
               onPointerUp={() => {
+                panDragRef.current = null;
+              }}
+              onPointerCancel={() => {
                 panDragRef.current = null;
               }}
               onDoubleClick={() => {
@@ -1295,6 +1294,7 @@ export function PhotoDetailView({
                     onPointerDown={startCropMove}
                     onPointerMove={onCropPointerMove}
                     onPointerUp={onCropPointerUp}
+                    onPointerCancel={onCropPointerUp}
                     style={{
                       left: `${crop.x * 100}%`,
                       top: `${crop.y * 100}%`,
@@ -1326,6 +1326,7 @@ export function PhotoDetailView({
                           onPointerDown={(e) => startCropResize(handle, e)}
                           onPointerMove={onCropPointerMove}
                           onPointerUp={onCropPointerUp}
+                          onPointerCancel={onCropPointerUp}
                           className={`absolute flex size-6 items-center justify-center ${posClass}`}
                         >
                           <span className="size-3 rounded-[3px] border border-zinc-950 bg-primary shadow-sm" />
@@ -1350,6 +1351,7 @@ export function PhotoDetailView({
                           onPointerDown={(e) => startCropResize(handle, e)}
                           onPointerMove={onCropPointerMove}
                           onPointerUp={onCropPointerUp}
+                          onPointerCancel={onCropPointerUp}
                           className={`absolute flex size-6 items-center justify-center ${posClass}`}
                         >
                           <span
@@ -1455,15 +1457,7 @@ export function PhotoDetailView({
                 Zoom In
                 <ContextMenuShortcut>+</ContextMenuShortcut>
               </ContextMenuItem>
-              <ContextMenuItem
-                onClick={() =>
-                  setZoom((z) => {
-                    const next = Math.max(0.25, Number((z - 0.25).toFixed(2)));
-                    if (next <= 1) setPan({ x: 0, y: 0 });
-                    return next;
-                  })
-                }
-              >
+              <ContextMenuItem onClick={() => adjustZoom(-0.25)}>
                 <ZoomOut />
                 Zoom Out
                 <ContextMenuShortcut>-</ContextMenuShortcut>
@@ -1560,47 +1554,13 @@ export function PhotoDetailView({
       </ContextMenu>
 
       {/* Bottom Filmstrip for fast photo switching */}
-      {showFilmstrip && items.length > 1 && (
-        <div
-          aria-label="Dataset filmstrip"
-          className="flex h-16 shrink-0 items-center gap-1.5 overflow-x-auto border-t border-border/70 bg-background/80 px-3 py-1.5 [scroll-snap-type:x_proximity]"
-        >
-          {items.map((entry) => {
-            const isCurrent = entry.id === item.id;
-            const rev = imageRevisions?.[entry.id] ?? 0;
-            const src = `${resolveApiUrl(entry.thumb_url)}${rev > 0 ? `?v=${rev}` : ""}`;
-            return (
-              <button
-                key={entry.id}
-                ref={isCurrent ? activeThumbRef : undefined}
-                type="button"
-                aria-label={`Open ${entry.filename}`}
-                aria-current={isCurrent ? "true" : undefined}
-                onClick={() => onSelectPhoto(entry.id)}
-                className={`relative size-11 shrink-0 cursor-pointer overflow-hidden rounded-md bg-muted transition-[box-shadow,opacity,transform] duration-150 outline-none [scroll-snap-align:center] focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
-                  isCurrent
-                    ? "ring-2 ring-primary opacity-100"
-                    : "ring-1 ring-border/70 opacity-65 hover:opacity-100 hover:ring-foreground/40"
-                } ${entry.status === "excluded" ? "grayscale" : ""}`}
-              >
-                <img
-                  src={src}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  draggable={false}
-                  className="block size-full object-cover"
-                />
-                {entry.crop && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-0.5 bottom-0.5 size-1.5 rounded-full bg-primary shadow"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+      {showFilmstrip && (
+        <PhotoFilmstrip
+          items={items}
+          activeItemId={item.id}
+          imageRevisions={imageRevisions}
+          onSelectPhoto={onSelectPhoto}
+        />
       )}
     </section>
   );
@@ -1894,15 +1854,49 @@ export function PhotoDetailView({
             </Tooltip>
           </ButtonGroup>
 
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={() => onOpenAutotagSingle(item.id)}
-          >
-            <Sparkles className="size-3" />
-            <span className="hidden sm:inline">Auto-Tag</span>
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button type="button" size="xs" variant="outline" />}>
+              <Sparkles className="size-3" />
+              <span className="hidden sm:inline">AI Tools</span>
+              <ChevronDown className="size-3 opacity-75" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" sideOffset={6} className="w-56">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-[11px]">AI Tools (Photo)</DropdownMenuLabel>
+                {onOpenAutoCropSingle && (
+                  <DropdownMenuItem onClick={() => onOpenAutoCropSingle(item.id)}>
+                    <Crop className="size-3.5 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium">1. Smart Auto-Crop</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        Frame subject before captioning
+                      </div>
+                    </div>
+                  </DropdownMenuItem>
+                )}
+                {onOpenUpscaleSingle && (
+                  <DropdownMenuItem onClick={() => onOpenUpscaleSingle(item.id)}>
+                    <Maximize2 className="size-3.5 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium">2. Upscale Photo</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        Real-ESRGAN / UltraSharp / Lanczos
+                      </div>
+                    </div>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={() => onOpenAutotagSingle(item.id)}>
+                  <Sparkles className="size-3.5 text-primary" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium">3. VLM Auto-Tag</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Caption the final cropped frame
+                    </div>
+                  </div>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           <Tooltip>
             <TooltipTrigger

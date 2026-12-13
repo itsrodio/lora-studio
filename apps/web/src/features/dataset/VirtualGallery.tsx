@@ -108,6 +108,7 @@ export function VirtualGallery({
   onPickFolder,
   importing = false,
 }: VirtualGalleryProps) {
+  "use no memo";
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentWidth, setContentWidth] = useState(800);

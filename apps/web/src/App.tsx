@@ -1,5 +1,5 @@
 import { Activity, Flame, FolderKanban, RefreshCw, Settings, WifiOff } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ActiveJobsDock } from "@/components/ActiveJobsDock";
 import { CloseGuardDialog } from "@/components/CloseGuardDialog";
 import { HardwareBar } from "@/components/HardwareBar";
@@ -19,9 +19,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { SystemDashboard } from "@/features/dashboard/SystemDashboard";
-import { DatasetStudio } from "@/features/dataset/DatasetStudio";
-import { SettingsModal, type SettingsScope } from "@/features/settings/SettingsModal";
-import { TrainingStudio } from "@/features/training/TrainingStudio";
+import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { api, getApiBaseUrl, type SystemInfoResponse } from "@/lib/api";
 import { useBackendLifecycle } from "@/lib/backend-lifecycle";
 import { useTauriExternalLinks } from "@/lib/external-links";
@@ -30,6 +28,25 @@ import { useTheme } from "@/lib/theme";
 import type { StudioTab } from "@/lib/ui-state";
 import { useAppUpdater } from "@/lib/updater";
 import { toggleLeftSidebar } from "@/lib/workspace-layout";
+
+const DatasetStudio = lazy(() =>
+  import("@/features/dataset/DatasetStudio").then((m) => ({ default: m.DatasetStudio })),
+);
+const TrainingStudio = lazy(() =>
+  import("@/features/training/TrainingStudio").then((m) => ({ default: m.TrainingStudio })),
+);
+const SettingsModal = lazy(() =>
+  import("@/features/settings/SettingsModal").then((m) => ({ default: m.SettingsModal })),
+);
+
+function WorkspaceFallback() {
+  return (
+    <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
+      <Spinner className="size-4 text-primary" />
+      <span>Loading workspace...</span>
+    </div>
+  );
+}
 
 export default function App() {
   useTauriExternalLinks();
@@ -41,6 +58,13 @@ export default function App() {
   const { theme, setTheme, resolvedTheme, systemTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsScope, setSettingsScope] = useState<SettingsScope>("general");
+  const [visitedTabs, setVisitedTabs] = useState<Set<StudioTab>>(() => new Set([tab]));
+
+  if (!visitedTabs.has(tab)) {
+    const next = new Set(visitedTabs);
+    next.add(tab);
+    setVisitedTabs(next);
+  }
 
   const openSettings = useCallback((scope: SettingsScope = "general") => {
     setSettingsScope(scope);
@@ -101,16 +125,26 @@ export default function App() {
   // Connect to live WebSocket telemetry when backend is ready, with HTTP polling fallback
   useEffect(() => {
     if (backendStatus.state !== "ready") return;
-    void fetchSystemInfo();
 
     let ws: WebSocket | null = null;
     let pollTimer: number | null = null;
     let closed = false;
 
+    const loadSystemInfo = async () => {
+      try {
+        const info = await api.getSystemInfo();
+        if (!closed) setSystemInfo(info);
+      } catch {
+        // handled via lifecycle status
+      }
+    };
+
+    void loadSystemInfo();
+
     const startPolling = () => {
       if (pollTimer !== null || closed) return;
       pollTimer = window.setInterval(() => {
-        void fetchSystemInfo();
+        void loadSystemInfo();
       }, 3000);
     };
 
@@ -120,7 +154,9 @@ export default function App() {
       ws = new WebSocket(wsUrl);
       ws.onmessage = (event) => {
         try {
-          setSystemInfo(JSON.parse(event.data) as SystemInfoResponse);
+          if (!closed) {
+            setSystemInfo(JSON.parse(event.data) as SystemInfoResponse);
+          }
         } catch {
           // ignore malformed frames
         }
@@ -136,7 +172,7 @@ export default function App() {
       ws?.close();
       if (pollTimer !== null) window.clearInterval(pollTimer);
     };
-  }, [backendStatus.state, fetchSystemInfo]);
+  }, [backendStatus.state]);
 
   const handleTrainDataset = useCallback(
     (datasetId: string) => {
@@ -285,25 +321,33 @@ export default function App() {
                   onNavigate={(next) => navigate(defaultRouteForTab(next))}
                 />
               </div>
-              <div className={tab === "datasets" ? "h-full overflow-hidden" : "hidden"}>
-                <DatasetStudio
-                  routeDatasetId={route.tab === "datasets" ? route.datasetId : null}
-                  routeItemId={route.tab === "datasets" ? route.itemId : null}
-                  routeViewMode={route.tab === "datasets" ? route.view : "gallery"}
-                  isActiveTab={tab === "datasets"}
-                  onNavigateRoute={navigate}
-                  onTrainDataset={handleTrainDataset}
-                  onOpenSettings={() => openSettings("huggingface")}
-                />
-              </div>
-              <div className={tab === "training" ? "h-full overflow-hidden" : "hidden"}>
-                <TrainingStudio
-                  initialDatasetId={trainingDatasetId}
-                  routeJobId={route.tab === "training" ? route.jobId : null}
-                  isActiveTab={tab === "training"}
-                  onNavigateRoute={navigate}
-                />
-              </div>
+              {visitedTabs.has("datasets") && (
+                <div className={tab === "datasets" ? "h-full overflow-hidden" : "hidden"}>
+                  <Suspense fallback={<WorkspaceFallback />}>
+                    <DatasetStudio
+                      routeDatasetId={route.tab === "datasets" ? route.datasetId : null}
+                      routeItemId={route.tab === "datasets" ? route.itemId : null}
+                      routeViewMode={route.tab === "datasets" ? route.view : "gallery"}
+                      isActiveTab={tab === "datasets"}
+                      onNavigateRoute={navigate}
+                      onTrainDataset={handleTrainDataset}
+                      onOpenSettings={() => openSettings("huggingface")}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {visitedTabs.has("training") && (
+                <div className={tab === "training" ? "h-full overflow-hidden" : "hidden"}>
+                  <Suspense fallback={<WorkspaceFallback />}>
+                    <TrainingStudio
+                      initialDatasetId={trainingDatasetId}
+                      routeJobId={route.tab === "training" ? route.jobId : null}
+                      isActiveTab={tab === "training"}
+                      onNavigateRoute={navigate}
+                    />
+                  </Suspense>
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -311,18 +355,22 @@ export default function App() {
         {/* Persistent Live Hardware Status Bar */}
         <HardwareBar systemInfo={systemInfo} connected={backendStatus.state === "ready"} />
       </div>
-      <SettingsModal
-        open={settingsOpen}
-        initialScope={settingsScope}
-        onClose={() => setSettingsOpen(false)}
-        theme={theme}
-        systemTheme={systemTheme}
-        onThemeChange={setTheme}
-        updater={updater}
-        backendStatus={backendStatus}
-        systemInfo={systemInfo}
-        onRestartBackend={retry}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            open={settingsOpen}
+            initialScope={settingsScope}
+            onClose={() => setSettingsOpen(false)}
+            theme={theme}
+            systemTheme={systemTheme}
+            onThemeChange={setTheme}
+            updater={updater}
+            backendStatus={backendStatus}
+            systemInfo={systemInfo}
+            onRestartBackend={retry}
+          />
+        </Suspense>
+      )}
       <ActiveJobsDock connected={backendStatus.state === "ready"} onNavigateRoute={navigate} />
       <CloseGuardDialog backendStatus={backendStatus} />
       <Toaster theme={resolvedTheme} position="top-right" offset={{ top: 56, right: 16 }} />

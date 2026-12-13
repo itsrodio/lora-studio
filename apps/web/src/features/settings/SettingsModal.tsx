@@ -225,7 +225,12 @@ function PathCopyRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function SettingsModal({
+export function SettingsModal(props: SettingsModalProps) {
+  if (!props.open) return null;
+  return <SettingsModalContent key={props.initialScope ?? "general"} {...props} />;
+}
+
+function SettingsModalContent({
   open,
   initialScope = "general",
   onClose,
@@ -254,13 +259,14 @@ export function SettingsModal({
   const [restartingBackend, setRestartingBackend] = useState(false);
   const [offlineFirst, setOfflineFirst] = useState(true);
   const [disableHubKernels, setDisableHubKernels] = useState(true);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(backendStatus.state === "ready");
   const [validating, setValidating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [tokenServerError, setTokenServerError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
 
   const hasSavedToken = Boolean(settings?.hf_token_configured);
   const maskedSavedToken = formatMaskedSavedToken(settings?.hf_token_preview);
@@ -297,7 +303,9 @@ export function SettingsModal({
   );
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
@@ -306,34 +314,8 @@ export function SettingsModal({
   }, [clearAutoHideTimer]);
 
   useEffect(() => {
-    if (!open) {
-      clearAutoHideTimer();
-      setRevealedToken(null);
-      setTokenRevealed(false);
-      setCopied(false);
-      return;
-    }
-
-    setActiveScope(initialScope);
-
+    if (backendStatus.state !== "ready") return;
     let active = true;
-    clearAutoHideTimer();
-    setError(null);
-    setTokenServerError(null);
-    setTokenInput("");
-    setShowNewToken(false);
-    setRevealedToken(null);
-    setTokenRevealed(false);
-    setCopied(false);
-    setConfirmClearOpen(false);
-    setConfirmRestartOpen(false);
-
-    if (backendStatus.state !== "ready") {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
     Promise.all([api.getAppSettings(), api.getHealth().catch(() => null)])
       .then(([data, healthData]) => {
         if (!active) return;
@@ -353,7 +335,7 @@ export function SettingsModal({
     return () => {
       active = false;
     };
-  }, [backendStatus.state, clearAutoHideTimer, initialScope, open]);
+  }, [backendStatus.state]);
 
   const handleRevealToken = async () => {
     if (tokenRevealed || revealing) return;
@@ -366,6 +348,7 @@ export function SettingsModal({
     setRevealing(true);
     try {
       const res = await api.revealHfToken();
+      if (!mountedRef.current) return;
       if (res.hf_token) {
         setRevealedToken(res.hf_token);
         setTokenRevealed(true);
@@ -374,9 +357,10 @@ export function SettingsModal({
         toast.error("No saved token available to reveal");
       }
     } catch (err) {
+      if (!mountedRef.current) return;
       toast.error(err instanceof Error ? err.message : "Failed to reveal token");
     } finally {
-      setRevealing(false);
+      if (mountedRef.current) setRevealing(false);
     }
   };
 

@@ -1,21 +1,17 @@
-import { CheckCircle2, Maximize2, RotateCcw, Square } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Maximize2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -24,12 +20,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  api,
-  type DatasetItem,
-  resolveApiUrl,
-  type UpscaleJobStatus,
-  type UpscaleStartRequest,
-} from "@/lib/api";
+  WorkerJobProgressCard,
+  WorkerModalFooter,
+  WorkerRuntimeInstallAlert,
+} from "@/features/dataset/WorkerModalShared";
+import { useDatasetWorkerJob } from "@/hooks/useDatasetWorkerJob";
+import { api, type DatasetItem, type UpscaleStartRequest } from "@/lib/api";
 
 interface UpscaleModalProps {
   open: boolean;
@@ -66,9 +62,33 @@ export function UpscaleModal({
   const [onlyLowRes, setOnlyLowRes] = useState(!defaultOnlySelected);
   const [minShortSide, setMinShortSide] = useState<number>(defaultThreshold);
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
-  const [jobStatus, setJobStatus] = useState<UpscaleJobStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const sseRef = useRef<EventSource | null>(null);
+  const userChoseModelRef = useRef(false);
+
+  const {
+    jobStatus,
+    setJobStatus,
+    runtimeReady: upscaleAiReady,
+    installStatus,
+    error,
+    setError,
+    handleInstallRuntime,
+    handleStop,
+  } = useDatasetWorkerJob({
+    open,
+    datasetId,
+    streamPath: `/api/datasets/${datasetId}/upscale/stream`,
+    getStatus: api.getUpscaleStatus,
+    stopJob: api.stopUpscale,
+    isRuntimeReady: (sys) =>
+      Boolean(sys.environment.torch_installed && sys.environment.spandrel_installed),
+    onRuntimeDetected: (ready) => {
+      if (ready && !userChoseModelRef.current) {
+        setModel("realesrgan_x2");
+      }
+    },
+    onItemUpdated,
+    onCompleted,
+  });
 
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
@@ -80,67 +100,6 @@ export function UpscaleModal({
       setError(null);
     }
   }
-
-  const connectStream = useCallback(() => {
-    sseRef.current?.close();
-    const es = new EventSource(resolveApiUrl(`/api/datasets/${datasetId}/upscale/stream`));
-    sseRef.current = es;
-    es.onmessage = (event) => {
-      try {
-        const parsed = JSON.parse(event.data) as {
-          type: string;
-          status?: UpscaleJobStatus;
-          item?: DatasetItem | null;
-        };
-        if (parsed.status) setJobStatus(parsed.status);
-        if (parsed.type === "item" && parsed.item) onItemUpdated(parsed.item);
-        if (
-          parsed.type === "done" ||
-          parsed.type === "error" ||
-          parsed.status?.status === "completed" ||
-          parsed.status?.status === "cancelled" ||
-          parsed.status?.status === "failed"
-        ) {
-          es.close();
-          sseRef.current = null;
-          onCompleted();
-        }
-      } catch {
-        // ignore keepalive
-      }
-    };
-    es.onerror = () => {
-      es.close();
-      sseRef.current = null;
-    };
-  }, [datasetId, onCompleted, onItemUpdated]);
-
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    void Promise.all([api.getSystemInfo(), api.getUpscaleStatus(datasetId)])
-      .then(([sys, st]) => {
-        if (!active) return;
-        if (sys.environment.torch_installed) {
-          setModel("realesrgan_x2");
-        }
-        if (st.status !== "idle") {
-          setJobStatus(st);
-          if (st.status === "running") connectStream();
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [open, datasetId, connectStream]);
-
-  useEffect(() => {
-    return () => {
-      sseRef.current?.close();
-      sseRef.current = null;
-    };
-  }, []);
 
   const handleStart = async () => {
     setError(null);
@@ -163,24 +122,10 @@ export function UpscaleModal({
     }
   };
 
-  const handleStop = async () => {
-    try {
-      const status = await api.stopUpscale(datasetId);
-      setJobStatus(status);
-      sseRef.current?.close();
-      sseRef.current = null;
-      onCompleted();
-    } catch {
-      // ignore
-    }
-  };
-
   const isRunning = jobStatus?.status === "running";
   const isCompleted = jobStatus?.status === "completed";
-  const pct =
-    jobStatus && jobStatus.total > 0
-      ? Math.round((jobStatus.processed / jobStatus.total) * 100)
-      : 0;
+  const isInstalling = installStatus?.status === "installing";
+  const needsRuntime = model !== "lanczos" && upscaleAiReady === false;
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -205,7 +150,10 @@ export function UpscaleModal({
               <Select
                 value={model}
                 onValueChange={(v) => {
-                  if (v) setModel(v as NonNullable<UpscaleStartRequest["model"]>);
+                  if (v) {
+                    userChoseModelRef.current = true;
+                    setModel(v as NonNullable<UpscaleStartRequest["model"]>);
+                  }
                 }}
                 disabled={isRunning}
               >
@@ -298,55 +246,36 @@ export function UpscaleModal({
             Original files remain untouched and can be restored from Photo Editor.
           </FieldDescription>
 
-          {jobStatus && jobStatus.status !== "idle" && (
-            <Card
-              size="sm"
-              className={
-                isCompleted ? "border-emerald-500/40 bg-emerald-500/10" : "bg-background/60"
+          {needsRuntime && (
+            <WorkerRuntimeInstallAlert
+              title="AI Upscaler runtime (PyTorch + Spandrel) not installed yet"
+              description={
+                <p>
+                  Install or update the isolated ML environment to enable Real-ESRGAN / UltraSharp,
+                  or switch to{" "}
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    onClick={() => {
+                      userChoseModelRef.current = true;
+                      setModel("lanczos");
+                    }}
+                    className="h-auto p-0 text-xs underline"
+                  >
+                    Fast Lanczos
+                  </Button>{" "}
+                  for instant offline upscaling.
+                </p>
               }
-            >
-              <CardContent className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <Badge
-                    variant={jobStatus.status === "failed" ? "destructive" : "secondary"}
-                    className={`gap-1 capitalize ${
-                      isCompleted
-                        ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
-                        : ""
-                    }`}
-                  >
-                    {isCompleted && <CheckCircle2 className="size-3" />}
-                    {jobStatus.status}
-                  </Badge>
-                  <span className="tabular-nums text-muted-foreground">
-                    {jobStatus.processed} / {jobStatus.total} ({pct}%)
-                  </span>
-                </div>
-                <Progress
-                  value={isCompleted ? 100 : pct}
-                  className={`[&_[data-slot=progress-track]]:h-2 ${
-                    jobStatus.status === "failed"
-                      ? "[&_[data-slot=progress-indicator]]:bg-destructive"
-                      : isCompleted
-                        ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
-                        : "[&_[data-slot=progress-indicator]]:bg-primary"
-                  }`}
-                />
-                {jobStatus.message && (
-                  <p
-                    className={`text-xs ${
-                      jobStatus.status === "failed"
-                        ? "text-destructive"
-                        : isCompleted
-                          ? "font-medium text-emerald-700 dark:text-emerald-300"
-                          : "text-muted-foreground"
-                    }`}
-                  >
-                    {jobStatus.message}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
+              installStatus={installStatus}
+              isInstalling={isInstalling}
+              onInstall={() => void handleInstallRuntime()}
+            />
+          )}
+
+          {jobStatus && jobStatus.status !== "idle" && (
+            <WorkerJobProgressCard jobStatus={jobStatus} />
           )}
 
           {error && (
@@ -356,45 +285,17 @@ export function UpscaleModal({
           )}
         </FieldGroup>
 
-        <DialogFooter>
-          {isRunning ? (
-            <>
-              <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-                Run in Background
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => void handleStop()}
-              >
-                <Square className="size-3.5" />
-                Stop Upscaling
-              </Button>
-            </>
-          ) : isCompleted ? (
-            <>
-              <Button type="button" variant="outline" size="sm" onClick={() => void handleStart()}>
-                <RotateCcw className="size-3.5" />
-                Run Again
-              </Button>
-              <Button type="button" size="sm" onClick={onClose}>
-                <CheckCircle2 className="size-3.5" />
-                Done
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-                Close
-              </Button>
-              <Button type="button" size="sm" onClick={() => void handleStart()}>
-                <Maximize2 className="size-3.5" />
-                Start Upscaling
-              </Button>
-            </>
-          )}
-        </DialogFooter>
+        <WorkerModalFooter
+          isRunning={isRunning}
+          isCompleted={isCompleted}
+          startDisabled={isInstalling || needsRuntime}
+          startIcon={<Maximize2 className="size-3.5" />}
+          startLabel="Start Upscaling"
+          stopLabel="Stop Upscaling"
+          onClose={onClose}
+          onStart={() => void handleStart()}
+          onStop={() => void handleStop()}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -6,9 +6,7 @@ export interface UploadFileEntry {
 export const ACCEPTED_MEDIA_TYPES =
   "image/*,.zip,.tar,.gz,.tgz,.bz2,.tbz2,.xz,.txz,.zst,.tzst,.txt";
 
-export function isTauriRuntime(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
+export { isTauriRuntime } from "@/lib/backend-lifecycle";
 
 interface WebkitFileSystemEntry {
   isFile: boolean;

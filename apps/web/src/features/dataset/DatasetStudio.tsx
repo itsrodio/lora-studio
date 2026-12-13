@@ -8,7 +8,6 @@ import {
   Download,
   FileArchive,
   Filter,
-  Flame,
   FolderKanban,
   FolderOpen,
   Grid2X2,
@@ -21,10 +20,9 @@ import {
   Sparkles,
   Trash2,
   Upload,
-  Wrench,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -39,13 +37,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,14 +62,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-} from "@/components/ui/item";
 import { Kbd } from "@/components/ui/kbd";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -86,15 +69,10 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { AutoCropModal } from "@/features/dataset/AutoCropModal";
-import { AutotagModal } from "@/features/dataset/AutotagModal";
-import { BucketVisualizer } from "@/features/dataset/BucketVisualizer";
 import { CreateDatasetDialog } from "@/features/dataset/CreateDatasetDialog";
 import { DatasetInspector, type InspectorTab } from "@/features/dataset/DatasetInspector";
-import { DuplicatesModal } from "@/features/dataset/DuplicatesModal";
-import { ExportDatasetModal } from "@/features/dataset/ExportDatasetModal";
-import { PhotoDetailView } from "@/features/dataset/PhotoDetailView";
-import { UpscaleModal } from "@/features/dataset/UpscaleModal";
+import { DatasetModalsHost } from "@/features/dataset/DatasetModalsHost";
+import { DatasetSidebar } from "@/features/dataset/DatasetSidebar";
 import { type PhotoOpenMode, VirtualGallery } from "@/features/dataset/VirtualGallery";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import {
@@ -118,16 +96,17 @@ import {
   isTauriRuntime,
   type UploadFileEntry,
 } from "@/lib/file-drop";
-import {
-  ACTIVE_JOBS_CHANGED_EVENT,
-  notifyActiveJobsChanged,
-  OPEN_AUTOCROP_DETAILS_EVENT,
-  OPEN_AUTOTAG_DETAILS_EVENT,
-  OPEN_UPSCALE_DETAILS_EVENT,
-} from "@/lib/jobs-events";
+import { ACTIVE_JOBS_CHANGED_EVENT, notifyActiveJobsChanged } from "@/lib/jobs-events";
 import type { DatasetViewMode, StudioRoute } from "@/lib/router";
 import { readStoredEnum, UI_STORAGE_KEYS, writeStoredString } from "@/lib/ui-state";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
+
+const BucketVisualizer = lazy(() =>
+  import("@/features/dataset/BucketVisualizer").then((m) => ({ default: m.BucketVisualizer })),
+);
+const PhotoDetailView = lazy(() =>
+  import("@/features/dataset/PhotoDetailView").then((m) => ({ default: m.PhotoDetailView })),
+);
 
 interface DatasetStudioProps {
   routeDatasetId: string | null;
@@ -191,9 +170,17 @@ export function DatasetStudio({
   const [imageRevisions, setImageRevisions] = useState<Record<string, number>>({});
 
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
   const [qualityFilter, setQualityFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("default");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>(() =>
     readStoredEnum(UI_STORAGE_KEYS.datasetInspectorTab, ["item", "batch", "tags"] as const, "item"),
   );
@@ -283,45 +270,76 @@ export function DatasetStudio({
     }
   }, [isActiveTab, datasetsLoaded, datasets, routeDatasetId, onNavigateRoute]);
 
+  const itemsReqIdRef = useRef(0);
+  const metaReqIdRef = useRef(0);
+  const queryRef = useRef({ debouncedSearch, activeTagFilter, qualityFilter, sortBy, tagMode });
+  useEffect(() => {
+    queryRef.current = { debouncedSearch, activeTagFilter, qualityFilter, sortBy, tagMode };
+  });
+
+  const loadDatasetItems = useCallback(async (datasetId: string) => {
+    const reqId = ++itemsReqIdRef.current;
+    const {
+      debouncedSearch: qSearch,
+      activeTagFilter: qTag,
+      qualityFilter: qQuality,
+      sortBy: qSort,
+    } = queryRef.current;
+    try {
+      const itemList = await api.listItems(datasetId, {
+        search: qSearch.trim() || undefined,
+        tag: qTag ?? undefined,
+        quality_filter: qQuality !== "all" ? qQuality : undefined,
+        sort_by: qSort !== "default" ? qSort : undefined,
+      });
+      if (reqId !== itemsReqIdRef.current) return;
+      setItems(itemList);
+      if (!qSearch.trim() && !qTag && qQuality === "all") {
+        const validIds = new Set(itemList.map((it) => it.id));
+        setActiveItemId((prev) => (prev && validIds.has(prev) ? prev : null));
+        setSelectedIds((prev) => {
+          if (prev.size === 0) return prev;
+          const next = new Set<string>();
+          let changed = false;
+          for (const id of prev) {
+            if (validIds.has(id)) next.add(id);
+            else changed = true;
+          }
+          return changed ? next : prev;
+        });
+      }
+    } catch {
+      // ignore transient error
+    }
+  }, []);
+
+  const loadDatasetMeta = useCallback(async (datasetId: string, mode: TagFrequencyMode) => {
+    const reqId = ++metaReqIdRef.current;
+    try {
+      const [tagList, bucketDist, analyticsData, undoState] = await Promise.all([
+        api.getDatasetTags(datasetId, mode),
+        api.getDatasetBuckets(datasetId),
+        api.getDatasetAnalytics(datasetId),
+        api.getBatchUndoStatus(datasetId),
+      ]);
+      if (reqId !== metaReqIdRef.current) return;
+      setTags(tagList);
+      setBuckets(bucketDist);
+      setAnalytics(analyticsData);
+      setUndoStatus(undoState);
+    } catch {
+      // ignore transient error
+    }
+  }, []);
+
   const loadDatasetContents = useCallback(
     async (datasetId: string) => {
-      try {
-        const [itemList, tagList, bucketDist, analyticsData, undoState] = await Promise.all([
-          api.listItems(datasetId, {
-            search: search.trim() || undefined,
-            tag: activeTagFilter ?? undefined,
-            quality_filter: qualityFilter !== "all" ? qualityFilter : undefined,
-            sort_by: sortBy !== "default" ? sortBy : undefined,
-          }),
-          api.getDatasetTags(datasetId, tagMode),
-          api.getDatasetBuckets(datasetId),
-          api.getDatasetAnalytics(datasetId),
-          api.getBatchUndoStatus(datasetId),
-        ]);
-        setItems(itemList);
-        setTags(tagList);
-        setBuckets(bucketDist);
-        setAnalytics(analyticsData);
-        setUndoStatus(undoState);
-        if (!search.trim() && !activeTagFilter && qualityFilter === "all") {
-          const validIds = new Set(itemList.map((it) => it.id));
-          setActiveItemId((prev) => (prev && validIds.has(prev) ? prev : null));
-          setSelectedIds((prev) => {
-            if (prev.size === 0) return prev;
-            const next = new Set<string>();
-            let changed = false;
-            for (const id of prev) {
-              if (validIds.has(id)) next.add(id);
-              else changed = true;
-            }
-            return changed ? next : prev;
-          });
-        }
-      } catch {
-        // ignore transient error
-      }
+      await Promise.all([
+        loadDatasetItems(datasetId),
+        loadDatasetMeta(datasetId, queryRef.current.tagMode),
+      ]);
     },
-    [search, activeTagFilter, qualityFilter, sortBy, tagMode],
+    [loadDatasetItems, loadDatasetMeta],
   );
 
   // Fetch deep-linked photo directly if it isn't in the current items list yet
@@ -372,13 +390,23 @@ export function DatasetStudio({
     return () => window.clearTimeout(id);
   }, [loadDatasets]);
 
+  // Fetch dataset metadata (tags/buckets/analytics/undo) when dataset or tagMode changes
   useEffect(() => {
     if (!activeDatasetId) return;
     const id = window.setTimeout(() => {
-      void loadDatasetContents(activeDatasetId);
+      void loadDatasetMeta(activeDatasetId, tagMode);
     }, 0);
     return () => window.clearTimeout(id);
-  }, [activeDatasetId, loadDatasetContents]);
+  }, [activeDatasetId, tagMode, loadDatasetMeta]);
+
+  // Fetch filtered items list when dataset or search/filter/sort changes (debounced)
+  useEffect(() => {
+    if (!activeDatasetId) return;
+    const id = window.setTimeout(() => {
+      void loadDatasetItems(activeDatasetId);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [activeDatasetId, debouncedSearch, activeTagFilter, qualityFilter, sortBy, loadDatasetItems]);
 
   const applyLiveItemUpdate = useCallback(
     (datasetId: string, updated: DatasetItem) => {
@@ -419,39 +447,9 @@ export function DatasetStudio({
     [loadDatasets],
   );
 
-  // Open job detail modals when user clicks an active job in the global corner dock
-  useEffect(() => {
-    const onOpenAutotag = (event: Event) => {
-      const detail = (event as CustomEvent<{ datasetId: string }>).detail;
-      if (!detail?.datasetId || detail.datasetId !== activeDatasetId) return;
-      setAutotagOverrideIds(null);
-      setAutotagOpen(true);
-    };
-    const onOpenAutoCrop = (event: Event) => {
-      const detail = (event as CustomEvent<{ datasetId: string }>).detail;
-      if (!detail?.datasetId || detail.datasetId !== activeDatasetId) return;
-      setAutoCropOverrideIds(null);
-      setAutoCropOpen(true);
-    };
-    const onOpenUpscale = (event: Event) => {
-      const detail = (event as CustomEvent<{ datasetId: string }>).detail;
-      if (!detail?.datasetId || detail.datasetId !== activeDatasetId) return;
-      setUpscaleOverrideIds(null);
-      setUpscaleOpen(true);
-    };
-    window.addEventListener(OPEN_AUTOTAG_DETAILS_EVENT, onOpenAutotag);
-    window.addEventListener(OPEN_AUTOCROP_DETAILS_EVENT, onOpenAutoCrop);
-    window.addEventListener(OPEN_UPSCALE_DETAILS_EVENT, onOpenUpscale);
-    return () => {
-      window.removeEventListener(OPEN_AUTOTAG_DETAILS_EVENT, onOpenAutotag);
-      window.removeEventListener(OPEN_AUTOCROP_DETAILS_EVENT, onOpenAutoCrop);
-      window.removeEventListener(OPEN_UPSCALE_DETAILS_EVENT, onOpenUpscale);
-    };
-  }, [activeDatasetId]);
-
   // Keep live background auto-tag, auto-crop, and upscale updates synchronized in the gallery
   useEffect(() => {
-    if (!activeDatasetId) return;
+    if (!activeDatasetId || !isActiveTab) return;
     let active = true;
     const streams: Record<"autotag" | "autocrop" | "upscale", EventSource | null> = {
       autotag: null,
@@ -534,7 +532,7 @@ export function DatasetStudio({
       window.clearInterval(timer);
       window.removeEventListener(ACTIVE_JOBS_CHANGED_EVENT, pollRunning);
     };
-  }, [activeDatasetId, applyLiveItemUpdate, loadDatasets, loadDatasetContents]);
+  }, [activeDatasetId, isActiveTab, applyLiveItemUpdate, loadDatasets, loadDatasetContents]);
 
   const navigateToDataset = useCallback(
     (datasetId: string, nextView: DatasetViewMode = "gallery") => {
@@ -585,7 +583,18 @@ export function DatasetStudio({
   // Gallery keyboard shortcuts: Ctrl/Cmd+A selects all, Esc clears selection
   useEffect(() => {
     if (!isActiveTab || !isGalleryView || !activeDatasetId || viewMode !== "gallery") return;
-    if (createOpen || exportOpen || autotagOpen || deleteDatasetTarget || deleteItemTargets) return;
+    if (
+      createOpen ||
+      exportOpen ||
+      autotagOpen ||
+      duplicatesOpen ||
+      autoCropOpen ||
+      upscaleOpen ||
+      deleteDatasetTarget ||
+      deleteItemTargets
+    ) {
+      return;
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -608,15 +617,18 @@ export function DatasetStudio({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     activeDatasetId,
+    autoCropOpen,
     autotagOpen,
     createOpen,
     deleteDatasetTarget,
     deleteItemTargets,
+    duplicatesOpen,
     exportOpen,
     isActiveTab,
     isGalleryView,
     items,
     selectedIds.size,
+    upscaleOpen,
     viewMode,
   ]);
 
@@ -657,13 +669,18 @@ export function DatasetStudio({
     trigger_word: string;
     target_resolution: number;
   }) => {
-    const created = await api.createDataset({
-      ...payload,
-      description: "",
-    });
-    await loadDatasets();
-    navigateToDataset(created.id);
-    toast.success(`Created dataset "${created.name}"`);
+    try {
+      const created = await api.createDataset({
+        ...payload,
+        description: "",
+      });
+      await loadDatasets();
+      navigateToDataset(created.id);
+      toast.success(`Created dataset "${created.name}"`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create dataset");
+      throw err;
+    }
   };
 
   const handleConfirmDeleteDataset = async () => {
@@ -671,25 +688,29 @@ export function DatasetStudio({
     const id = deleteDatasetTarget.id;
     const name = deleteDatasetTarget.name;
     setDeleteDatasetTarget(null);
-    await api.deleteDataset(id);
-    setSelectedIds(new Set());
-    setActiveItemId(null);
-    await loadDatasets();
-    if (activeDatasetId === id) {
-      setItems([]);
-      setTags([]);
-      setBuckets(null);
-      onNavigateRoute(
-        {
-          tab: "datasets",
-          datasetId: null,
-          itemId: null,
-          view: "gallery",
-        },
-        { replace: true },
-      );
+    try {
+      await api.deleteDataset(id);
+      setSelectedIds(new Set());
+      setActiveItemId(null);
+      await loadDatasets();
+      if (activeDatasetId === id) {
+        setItems([]);
+        setTags([]);
+        setBuckets(null);
+        onNavigateRoute(
+          {
+            tab: "datasets",
+            datasetId: null,
+            itemId: null,
+            view: "gallery",
+          },
+          { replace: true },
+        );
+      }
+      toast.success(`Deleted dataset "${name}"`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete dataset");
     }
-    toast.success(`Deleted dataset "${name}"`);
   };
 
   const reportImportResult = useCallback((res: ImportResult) => {
@@ -784,7 +805,7 @@ export function DatasetStudio({
 
   // Native Tauri OS drag-and-drop (handles files, folders, and archives directly from disk)
   useEffect(() => {
-    if (!isTauriRuntime()) return;
+    if (!isTauriRuntime() || !isActiveTab || !isGalleryView) return;
     let cancelled = false;
     let unlisten: (() => void) | undefined;
 
@@ -820,50 +841,71 @@ export function DatasetStudio({
       setIsDragging(false);
       unlisten?.();
     };
-  }, [activeDatasetId, handleImportPaths, handleImportCollectionPaths]);
+  }, [activeDatasetId, isActiveTab, isGalleryView, handleImportPaths, handleImportCollectionPaths]);
 
   const handleSaveItemCaption = useCallback(
     async (itemId: string, caption: string) => {
       if (!activeDatasetId) return;
-      const updated = await api.updateItem(activeDatasetId, itemId, {
-        caption,
-        clear_crop: false,
-      });
-      setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
-      setDirectItem((prev) => (prev?.id === updated.id ? updated : prev));
-      const nextTags = await api.getDatasetTags(activeDatasetId);
-      setTags(nextTags);
-      void loadDatasets();
-      toast.success("Caption saved");
+      try {
+        const updated = await api.updateItem(activeDatasetId, itemId, {
+          caption,
+          clear_crop: false,
+        });
+        setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+        setDirectItem((prev) => (prev?.id === updated.id ? updated : prev));
+        void Promise.all([
+          api.getDatasetTags(activeDatasetId, tagMode).then(setTags),
+          api.getDatasetAnalytics(activeDatasetId).then(setAnalytics),
+          loadDatasets(),
+        ]).catch(() => {});
+        toast.success("Caption saved");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to save caption");
+      }
     },
-    [activeDatasetId, loadDatasets],
+    [activeDatasetId, loadDatasets, tagMode],
   );
 
   const handleToggleExclude = async (item: DatasetItem) => {
     if (!activeDatasetId) return;
-    const nextStatus =
-      item.status === "excluded" ? (item.caption ? "tagged" : "ready") : "excluded";
-    const updated = await api.updateItem(activeDatasetId, item.id, {
-      status: nextStatus,
-      clear_crop: false,
-    });
-    setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
-    setDirectItem((prev) => (prev?.id === updated.id ? updated : prev));
-    void Promise.all([loadDatasets(), api.getDatasetBuckets(activeDatasetId).then(setBuckets)]);
+    try {
+      const nextStatus =
+        item.status === "excluded" ? (item.caption ? "tagged" : "ready") : "excluded";
+      const updated = await api.updateItem(activeDatasetId, item.id, {
+        status: nextStatus,
+        clear_crop: false,
+      });
+      setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+      setDirectItem((prev) => (prev?.id === updated.id ? updated : prev));
+      void Promise.all([
+        loadDatasets(),
+        api.getDatasetTags(activeDatasetId, tagMode).then(setTags),
+        api.getDatasetBuckets(activeDatasetId).then(setBuckets),
+        api.getDatasetAnalytics(activeDatasetId).then(setAnalytics),
+      ]).catch(() => {});
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update image status");
+    }
   };
 
   const handleSaveCrop = async (itemId: string, crop: CropBox | null) => {
     if (!activeDatasetId) return;
-    const updated = await api.updateItem(
-      activeDatasetId,
-      itemId,
-      crop ? { crop, clear_crop: false } : { clear_crop: true },
-    );
-    setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
-    setDirectItem((prev) => (prev?.id === updated.id ? updated : prev));
-    const dist = await api.getDatasetBuckets(activeDatasetId);
-    setBuckets(dist);
-    toast.success(crop ? "Crop frame saved" : "Crop cleared");
+    try {
+      const updated = await api.updateItem(
+        activeDatasetId,
+        itemId,
+        crop ? { crop, clear_crop: false } : { clear_crop: true },
+      );
+      setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+      setDirectItem((prev) => (prev?.id === updated.id ? updated : prev));
+      void Promise.all([
+        api.getDatasetBuckets(activeDatasetId).then(setBuckets),
+        api.getDatasetAnalytics(activeDatasetId).then(setAnalytics),
+      ]).catch(() => {});
+      toast.success(crop ? "Crop frame saved" : "Crop cleared");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save crop frame");
+    }
   };
 
   const handleTransformImage = async (itemId: string, req: ImageTransformRequest) => {
@@ -897,14 +939,18 @@ export function DatasetStudio({
   ) => {
     if (!activeDatasetId || !triggerWord.trim()) return;
     const targetIds = selectedIds.size > 0 ? Array.from(selectedIds) : undefined;
-    const res = await api.batchTriggerWord(activeDatasetId, {
-      action,
-      trigger_word: triggerWord.trim(),
-      separator,
-      item_ids: targetIds,
-    });
-    await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
-    toast.success(`Updated ${res.updated_count} caption(s)`);
+    try {
+      const res = await api.batchTriggerWord(activeDatasetId, {
+        action,
+        trigger_word: triggerWord.trim(),
+        separator,
+        item_ids: targetIds,
+      });
+      await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+      toast.success(`Updated ${res.updated_count} caption(s)`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update trigger word");
+    }
   };
 
   const handleBatchReplace = async (
@@ -970,9 +1016,13 @@ export function DatasetStudio({
 
   const handleUndoBatch = async () => {
     if (!activeDatasetId) return;
-    const res = await api.undoBatchCaptions(activeDatasetId);
-    await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
-    toast.success(`Reverted ${res.updated_count} caption(s)`);
+    try {
+      const res = await api.undoBatchCaptions(activeDatasetId);
+      await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+      toast.success(`Reverted ${res.updated_count} caption(s)`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to undo batch edit");
+    }
   };
 
   const handleRescanQuality = async () => {
@@ -991,49 +1041,133 @@ export function DatasetStudio({
     const ids = deleteItemTargets;
     const idSet = new Set(ids);
     setDeleteItemTargets(null);
-    const res = await api.deleteItems(activeDatasetId, ids);
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      for (const id of ids) next.delete(id);
-      return next;
-    });
-    if (activeItemId && idSet.has(activeItemId)) {
-      setActiveItemId(null);
+    try {
+      const res = await api.deleteItems(activeDatasetId, ids);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
+      if (activeItemId && idSet.has(activeItemId)) {
+        setActiveItemId(null);
+      }
+      await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+      toast.success(`Removed ${res.updated_count} image(s)`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to remove images");
     }
-    await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
-    toast.success(`Removed ${res.updated_count} image(s)`);
   };
 
   const handleDeleteSinglePhoto = async (itemId: string) => {
     if (!activeDatasetId) return;
     const idx = items.findIndex((it) => it.id === itemId);
     const nextPhoto = items[idx + 1] ?? items[idx - 1] ?? null;
-    await api.deleteItems(activeDatasetId, [itemId]);
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      next.delete(itemId);
-      return next;
-    });
-    if (activeItemId === itemId) setActiveItemId(null);
-    await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
-    toast.success("Removed image from dataset");
-    if (nextPhoto) {
-      onNavigateRoute(
-        {
-          tab: "datasets",
-          datasetId: activeDatasetId,
-          itemId: nextPhoto.id,
-          view: "gallery",
-        },
-        { replace: true },
-      );
-    } else {
-      onNavigateRoute(
-        { tab: "datasets", datasetId: activeDatasetId, itemId: null, view: "gallery" },
-        { replace: true },
-      );
+    try {
+      await api.deleteItems(activeDatasetId, [itemId]);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(itemId);
+        return next;
+      });
+      if (activeItemId === itemId) setActiveItemId(null);
+      await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+      toast.success("Removed image from dataset");
+      if (nextPhoto) {
+        onNavigateRoute(
+          {
+            tab: "datasets",
+            datasetId: activeDatasetId,
+            itemId: nextPhoto.id,
+            view: "gallery",
+          },
+          { replace: true },
+        );
+      } else {
+        onNavigateRoute(
+          { tab: "datasets", datasetId: activeDatasetId, itemId: null, view: "gallery" },
+          { replace: true },
+        );
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to remove image");
     }
   };
+
+  const handleModalItemUpdated = useCallback(
+    (updated: DatasetItem) => {
+      if (activeDatasetId) {
+        applyLiveItemUpdate(activeDatasetId, updated);
+      }
+    },
+    [activeDatasetId, applyLiveItemUpdate],
+  );
+
+  const handleUpscaleModalItemUpdated = useCallback(
+    (updated: DatasetItem) => {
+      if (activeDatasetId) {
+        applyLiveItemUpdate(activeDatasetId, updated);
+      }
+      setImageRevisions((prev) => ({
+        ...prev,
+        [updated.id]: (prev[updated.id] ?? 0) + 1,
+      }));
+    },
+    [activeDatasetId, applyLiveItemUpdate],
+  );
+
+  const handleModalCompletedWithDatasets = useCallback(() => {
+    void loadDatasets();
+    if (activeDatasetId) {
+      void loadDatasetContents(activeDatasetId);
+    }
+  }, [activeDatasetId, loadDatasets, loadDatasetContents]);
+
+  const handleModalCompletedContentsOnly = useCallback(() => {
+    if (activeDatasetId) {
+      void loadDatasetContents(activeDatasetId);
+    }
+  }, [activeDatasetId, loadDatasetContents]);
+
+  const activeModalSelectedIds = useMemo(
+    () => (routeItemId ? [routeItemId] : Array.from(selectedIds)),
+    [routeItemId, selectedIds],
+  );
+
+  const modalsHostNode = activeDataset ? (
+    <DatasetModalsHost
+      dataset={activeDataset}
+      items={items}
+      analytics={analytics}
+      selectedIds={activeModalSelectedIds}
+      exportOpen={exportOpen}
+      duplicatesOpen={duplicatesOpen}
+      autotagOpen={autotagOpen}
+      autoCropOpen={autoCropOpen}
+      upscaleOpen={upscaleOpen}
+      autotagOverrideIds={autotagOverrideIds}
+      autoCropOverrideIds={autoCropOverrideIds}
+      upscaleOverrideIds={upscaleOverrideIds}
+      onCloseExport={() => setExportOpen(false)}
+      onCloseDuplicates={() => setDuplicatesOpen(false)}
+      onCloseAutotag={() => {
+        setAutotagOpen(false);
+        setAutotagOverrideIds(null);
+      }}
+      onCloseAutoCrop={() => {
+        setAutoCropOpen(false);
+        setAutoCropOverrideIds(null);
+      }}
+      onCloseUpscale={() => {
+        setUpscaleOpen(false);
+        setUpscaleOverrideIds(null);
+      }}
+      onOpenSettings={onOpenSettings}
+      onItemUpdated={handleModalItemUpdated}
+      onUpscaleItemUpdated={handleUpscaleModalItemUpdated}
+      onCompletedWithDatasets={handleModalCompletedWithDatasets}
+      onCompletedContentsOnly={handleModalCompletedContentsOnly}
+    />
+  ) : null;
 
   // Dedicated Single-Photo Route View: /datasets/:datasetId/photos/:itemId
   if (routeItemId && activeDataset) {
@@ -1069,312 +1203,81 @@ export function DatasetStudio({
             </EmptyContent>
           </Empty>
         ) : (
-          <PhotoDetailView
-            dataset={activeDataset}
-            item={detailItem}
-            items={items}
-            datasetTags={tags}
-            imageRevision={imageRevisions[detailItem.id] ?? 0}
-            imageRevisions={imageRevisions}
-            isActiveTab={isActiveTab}
-            initialToolMode={photoInitialToolMode}
-            onBack={() => {
-              setPhotoInitialToolMode("view");
-              onNavigateRoute({
-                tab: "datasets",
-                datasetId: activeDataset.id,
-                itemId: null,
-                view: "gallery",
-              });
-            }}
-            onSelectPhoto={(id) => navigateToPhoto(id, photoInitialToolMode)}
-            onSaveCaption={handleSaveItemCaption}
-            onSaveCrop={handleSaveCrop}
-            onTransformImage={handleTransformImage}
-            onToggleExclude={handleToggleExclude}
-            onDeletePhoto={handleDeleteSinglePhoto}
-            onOpenAutotagSingle={(id) => {
-              setAutotagOverrideIds([id]);
-              setAutotagOpen(true);
-            }}
-            onOpenAutoCropSingle={(id) => {
-              setAutoCropOverrideIds([id]);
-              setAutoCropOpen(true);
-            }}
-            onOpenUpscaleSingle={(id) => {
-              setUpscaleOverrideIds([id]);
-              setUpscaleOpen(true);
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center">
+                <Spinner className="size-6 text-primary" />
+              </div>
+            }
+          >
+            <PhotoDetailView
+              dataset={activeDataset}
+              item={detailItem}
+              items={items}
+              datasetTags={tags}
+              imageRevision={imageRevisions[detailItem.id] ?? 0}
+              imageRevisions={imageRevisions}
+              isActiveTab={isActiveTab}
+              initialToolMode={photoInitialToolMode}
+              onBack={() => {
+                setPhotoInitialToolMode("view");
+                onNavigateRoute({
+                  tab: "datasets",
+                  datasetId: activeDataset.id,
+                  itemId: null,
+                  view: "gallery",
+                });
+              }}
+              onSelectPhoto={(id) => navigateToPhoto(id, photoInitialToolMode)}
+              onSaveCaption={handleSaveItemCaption}
+              onSaveCrop={handleSaveCrop}
+              onTransformImage={handleTransformImage}
+              onToggleExclude={handleToggleExclude}
+              onDeletePhoto={handleDeleteSinglePhoto}
+              onOpenAutotagSingle={(id) => {
+                setAutotagOverrideIds([id]);
+                setAutotagOpen(true);
+              }}
+              onOpenAutoCropSingle={(id) => {
+                setAutoCropOverrideIds([id]);
+                setAutoCropOpen(true);
+              }}
+              onOpenUpscaleSingle={(id) => {
+                setUpscaleOverrideIds([id]);
+                setUpscaleOpen(true);
+              }}
+            />
+          </Suspense>
         )}
 
-        <AutotagModal
-          key={`${activeDataset.id}-detail`}
-          open={autotagOpen}
-          datasetId={activeDataset.id}
-          defaultTriggerWord={activeDataset.trigger_word}
-          selectedIds={autotagOverrideIds ?? [routeItemId]}
-          defaultOnlySelected={Boolean(autotagOverrideIds && autotagOverrideIds.length > 0)}
-          onClose={() => {
-            setAutotagOpen(false);
-            setAutotagOverrideIds(null);
-          }}
-          onOpenSettings={onOpenSettings}
-          onItemUpdated={(updated) => {
-            applyLiveItemUpdate(activeDataset.id, updated);
-          }}
-          onCompleted={() => {
-            void loadDatasets();
-            void loadDatasetContents(activeDataset.id);
-          }}
-        />
-
-        <AutoCropModal
-          key={`${activeDataset.id}-detail-crop`}
-          open={autoCropOpen}
-          datasetId={activeDataset.id}
-          selectedIds={autoCropOverrideIds ?? [routeItemId]}
-          defaultOnlySelected={Boolean(autoCropOverrideIds && autoCropOverrideIds.length > 0)}
-          onClose={() => {
-            setAutoCropOpen(false);
-            setAutoCropOverrideIds(null);
-          }}
-          onItemUpdated={(updated) => {
-            applyLiveItemUpdate(activeDataset.id, updated);
-          }}
-          onCompleted={() => {
-            void loadDatasetContents(activeDataset.id);
-          }}
-        />
-
-        <UpscaleModal
-          key={`${activeDataset.id}-detail-upscale`}
-          open={upscaleOpen}
-          datasetId={activeDataset.id}
-          defaultThreshold={analytics?.resolution.low_res_threshold ?? 768}
-          lowResCount={analytics?.resolution.low_res_count ?? 0}
-          selectedIds={upscaleOverrideIds ?? [routeItemId]}
-          defaultOnlySelected={Boolean(upscaleOverrideIds && upscaleOverrideIds.length > 0)}
-          onClose={() => {
-            setUpscaleOpen(false);
-            setUpscaleOverrideIds(null);
-          }}
-          onItemUpdated={(updated) => {
-            applyLiveItemUpdate(activeDataset.id, updated);
-            setImageRevisions((prev) => ({ ...prev, [updated.id]: (prev[updated.id] ?? 0) + 1 }));
-          }}
-          onCompleted={() => {
-            void loadDatasetContents(activeDataset.id);
-          }}
-        />
+        {modalsHostNode}
       </div>
     );
   }
 
   const leftSidebarContent = (
-    <div className="flex h-full min-h-0 flex-col bg-card/40">
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 className="truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Datasets
-          </h2>
-          <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px] tabular-nums">
-            {datasets.length}
-          </Badge>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="outline"
-                  disabled={importing}
-                  aria-label="Import prepared collection"
-                  title="Import collection (.zip / folder)"
-                />
-              }
-            >
-              {importing ? <Spinner className="size-3" /> : <Upload className="size-3" />}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => collectionArchiveInputRef.current?.click()}>
-                <FileArchive className="size-4 text-muted-foreground" />
-                <div className="min-w-0">
-                  <div className="text-xs font-medium">Import Collection Archive</div>
-                  <div className="text-[11px] text-muted-foreground">
-                    LoRA Studio .zip, Kohya, HF (.zip/.tar.gz)
-                  </div>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => collectionFolderInputRef.current?.click()}>
-                <FolderOpen className="size-4 text-muted-foreground" />
-                <div className="min-w-0">
-                  <div className="text-xs font-medium">Import Folder as Dataset</div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Auto-creates dataset with captions
-                  </div>
-                </div>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button type="button" size="xs" onClick={() => setCreateOpen(true)}>
-            <Plus className="size-3.5" />
-            New
-          </Button>
-        </div>
-      </div>
-
-      <ContextMenu>
-        <ContextMenuTrigger className="flex min-h-0 flex-1 flex-col">
-          <ScrollArea className="min-h-0 flex-1">
-            <div className="p-2">
-              {datasets.length === 0 ? (
-                <Empty className="border border-dashed border-border/70 p-4">
-                  <EmptyHeader>
-                    <EmptyDescription className="text-xs">
-                      Create your first dataset to start curating photos and captions.
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <ItemGroup className="gap-1">
-                  {datasets.map((ds) => {
-                    const active = ds.id === activeDatasetId;
-                    return (
-                      <ContextMenu key={ds.id}>
-                        <ContextMenuTrigger
-                          render={
-                            <Item
-                              size="xs"
-                              className={`group flex-nowrap items-start transition ${
-                                active
-                                  ? "border-primary/40 bg-accent text-accent-foreground"
-                                  : "hover:bg-muted/60"
-                              }`}
-                            />
-                          }
-                        >
-                          <ItemContent className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => navigateToDataset(ds.id)}
-                              className="w-full cursor-pointer text-left outline-none focus-visible:underline"
-                            >
-                              <ItemTitle className="w-full truncate text-xs font-medium">
-                                {ds.name}
-                              </ItemTitle>
-                              <ItemDescription className="mt-0.5 truncate text-[11px] tabular-nums">
-                                {ds.item_count} img · {ds.tagged_count} tagged ·{" "}
-                                {ds.target_resolution}px
-                              </ItemDescription>
-                              {ds.trigger_word && (
-                                <Badge
-                                  variant="secondary"
-                                  className="mt-1.5 h-4 px-1.5 text-[10px]"
-                                >
-                                  {ds.trigger_word}
-                                </Badge>
-                              )}
-                            </button>
-                          </ItemContent>
-                          <ItemActions>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              aria-label={`Delete ${ds.name}`}
-                              onClick={() => setDeleteDatasetTarget(ds)}
-                              className="text-muted-foreground opacity-0 hover:bg-destructive/15 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
-                            >
-                              <Trash2 className="size-3.5" />
-                            </Button>
-                          </ItemActions>
-                        </ContextMenuTrigger>
-                        <ContextMenuContent className="w-48">
-                          {active ? (
-                            <ContextMenuItem onClick={closeDataset}>
-                              <X />
-                              Close Dataset
-                            </ContextMenuItem>
-                          ) : (
-                            <ContextMenuItem onClick={() => navigateToDataset(ds.id)}>
-                              <FolderOpen />
-                              Open Dataset
-                            </ContextMenuItem>
-                          )}
-                          <ContextMenuItem
-                            disabled={ds.item_count === 0}
-                            onClick={() => {
-                              if (ds.id !== activeDatasetId) navigateToDataset(ds.id);
-                              setAutotagOverrideIds(null);
-                              setAutotagOpen(true);
-                            }}
-                          >
-                            <Sparkles />
-                            VLM Auto-Tag...
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            disabled={ds.item_count === 0}
-                            onClick={() => {
-                              if (ds.id !== activeDatasetId) navigateToDataset(ds.id);
-                              setExportOpen(true);
-                            }}
-                          >
-                            <Download />
-                            Export Dataset...
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            disabled={ds.item_count === 0}
-                            onClick={() => onTrainDataset(ds.id)}
-                          >
-                            <Flame />
-                            Train LoRA →
-                          </ContextMenuItem>
-                          {ds.trigger_word && (
-                            <>
-                              <ContextMenuSeparator />
-                              <ContextMenuItem
-                                onClick={() => {
-                                  void navigator.clipboard.writeText(ds.trigger_word);
-                                  toast.success(`Copied "${ds.trigger_word}"`);
-                                }}
-                              >
-                                <Copy />
-                                Copy Trigger Word
-                              </ContextMenuItem>
-                            </>
-                          )}
-                          <ContextMenuSeparator />
-                          <ContextMenuItem
-                            variant="destructive"
-                            onClick={() => setDeleteDatasetTarget(ds)}
-                          >
-                            <Trash2 />
-                            Delete Dataset...
-                          </ContextMenuItem>
-                        </ContextMenuContent>
-                      </ContextMenu>
-                    );
-                  })}
-                </ItemGroup>
-              )}
-            </div>
-          </ScrollArea>
-        </ContextMenuTrigger>
-        <ContextMenuContent className="w-44">
-          <ContextMenuItem onClick={() => setCreateOpen(true)}>
-            <Plus />
-            New Dataset...
-          </ContextMenuItem>
-          <ContextMenuItem onClick={() => void loadDatasets()}>
-            <RefreshCw />
-            Refresh Datasets
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
-    </div>
+    <DatasetSidebar
+      datasets={datasets}
+      activeDatasetId={activeDatasetId}
+      importing={importing}
+      onSelectDataset={(id) => navigateToDataset(id)}
+      onCloseDataset={closeDataset}
+      onCreateDataset={() => setCreateOpen(true)}
+      onRefreshDatasets={() => void loadDatasets()}
+      onImportCollectionArchive={() => collectionArchiveInputRef.current?.click()}
+      onImportCollectionFolder={() => collectionFolderInputRef.current?.click()}
+      onOpenAutotag={(id) => {
+        if (id !== activeDatasetId) navigateToDataset(id);
+        setAutotagOverrideIds(null);
+        setAutotagOpen(true);
+      }}
+      onOpenExport={(id) => {
+        if (id !== activeDatasetId) navigateToDataset(id);
+        setExportOpen(true);
+      }}
+      onTrainDataset={onTrainDataset}
+      onRequestDeleteDataset={setDeleteDatasetTarget}
+    />
   );
 
   const inspectorPanelNode = activeDataset ? (
@@ -1555,91 +1458,106 @@ export function DatasetStudio({
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={activeDataset.item_count === 0}
-                    />
+                    <Button type="button" size="sm" disabled={activeDataset.item_count === 0} />
                   }
                 >
-                  <Wrench className="size-3.5" />
-                  <span className="hidden xl:inline">Tools</span>
-                  <ChevronDown className="size-3.5 opacity-60" />
+                  <Sparkles className="size-3.5" />
+                  <span className="hidden sm:inline">AI Tools</span>
+                  <span className="sm:hidden">AI</span>
+                  <ChevronDown className="size-3.5 opacity-80" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56">
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setAutoCropOverrideIds(null);
-                      setAutoCropOpen(true);
-                    }}
-                  >
-                    <Crop className="size-4 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium">Smart Auto-Crop</div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Florence-2 or saliency framing
+                <DropdownMenuContent align="start" sideOffset={6} className="w-64">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="text-[11px]">
+                      Prepare Pipeline (Recommended Order)
+                    </DropdownMenuLabel>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setAutoCropOverrideIds(null);
+                        setAutoCropOpen(true);
+                      }}
+                    >
+                      <Crop className="size-4 text-muted-foreground" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium">
+                          1. Smart Auto-Crop
+                          {(analytics?.high_crop_loss_count ?? 0) > 0
+                            ? ` (${analytics?.high_crop_loss_count} risky)`
+                            : ""}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Frame subjects before captioning
+                        </div>
                       </div>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setUpscaleOverrideIds(null);
-                      setUpscaleOpen(true);
-                    }}
-                  >
-                    <Maximize2 className="size-4 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium">
-                        Upscale Images
-                        {(analytics?.resolution.low_res_count ?? 0) > 0
-                          ? ` (${analytics?.resolution.low_res_count} low-res)`
-                          : ""}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setUpscaleOverrideIds(null);
+                        setUpscaleOpen(true);
+                      }}
+                    >
+                      <Maximize2 className="size-4 text-muted-foreground" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium">
+                          2. Upscale Images
+                          {(analytics?.resolution.low_res_count ?? 0) > 0
+                            ? ` (${analytics?.resolution.low_res_count} low-res)`
+                            : ""}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Real-ESRGAN / UltraSharp / Lanczos
+                        </div>
                       </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Real-ESRGAN / UltraSharp / Lanczos
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setAutotagOverrideIds(null);
+                        setAutotagOpen(true);
+                      }}
+                    >
+                      <Sparkles className="size-4 text-primary" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium">
+                          3. VLM Auto-Tag
+                          {(analytics?.captions.uncaptioned_count ?? 0) > 0
+                            ? ` (${analytics?.captions.uncaptioned_count} untagged)`
+                            : ""}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Captions final cropped frames
+                        </div>
                       </div>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setDuplicatesOpen(true)}>
-                    <Copy className="size-4 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium">
-                        Find Duplicates
-                        {(analytics?.duplicate_groups_count ?? 0) > 0
-                          ? ` (${analytics?.duplicate_groups_count} grp)`
-                          : ""}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Exact SHA-256 &amp; perceptual dHash
-                      </div>
-                    </div>
-                  </DropdownMenuItem>
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => void handleRescanQuality()}>
-                    <RefreshCw className="size-4 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium">Scan Quality &amp; Sharpness</div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Recompute blur &amp; duplicate hashes
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="text-[11px]">Dataset Quality</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => setDuplicatesOpen(true)}>
+                      <Copy className="size-4 text-muted-foreground" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium">
+                          Find Duplicates
+                          {(analytics?.duplicate_groups_count ?? 0) > 0
+                            ? ` (${analytics?.duplicate_groups_count} grp)`
+                            : ""}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Exact SHA-256 &amp; perceptual dHash
+                        </div>
                       </div>
-                    </div>
-                  </DropdownMenuItem>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => void handleRescanQuality()}>
+                      <RefreshCw className="size-4 text-muted-foreground" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium">Scan Quality &amp; Sharpness</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Recompute blur &amp; duplicate hashes
+                        </div>
+                      </div>
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  setAutotagOverrideIds(null);
-                  setAutotagOpen(true);
-                }}
-              >
-                <Sparkles className="size-3.5" />
-                <span className="hidden lg:inline">VLM Auto-Tag</span>
-                <span className="lg:hidden">Auto-Tag</span>
-              </Button>
 
               <Button
                 type="button"
@@ -2065,40 +1983,48 @@ export function DatasetStudio({
             ) : (
               <ScrollArea className="h-full">
                 <div className="p-3 sm:p-4">
-                  <BucketVisualizer
-                    distribution={buckets}
-                    analytics={analytics}
-                    itemsById={itemsById}
-                    onOpenPhotoCrop={(item) => navigateToPhoto(item.id, "crop")}
-                    onOpenDuplicates={() => setDuplicatesOpen(true)}
-                    onOpenUpscaleLowRes={() => {
-                      setUpscaleOverrideIds(null);
-                      setUpscaleOpen(true);
-                    }}
-                    onOpenAutoCrop={() => {
-                      setAutoCropOverrideIds(null);
-                      setAutoCropOpen(true);
-                    }}
-                    onCleanVlmFiller={() =>
-                      void handleBatchClean({
-                        useDefaultBlacklist: true,
-                        customPhrases: [],
-                        deduplicateTags: false,
-                      })
+                  <Suspense
+                    fallback={
+                      <div className="flex h-48 items-center justify-center">
+                        <Spinner className="size-6 text-primary" />
+                      </div>
                     }
-                    onRescanQuality={() => void handleRescanQuality()}
-                    onFilterGallery={(filter) => {
-                      setQualityFilter(filter);
-                      if (activeDatasetId) {
-                        onNavigateRoute({
-                          tab: "datasets",
-                          datasetId: activeDatasetId,
-                          itemId: null,
-                          view: "gallery",
-                        });
+                  >
+                    <BucketVisualizer
+                      distribution={buckets}
+                      analytics={analytics}
+                      itemsById={itemsById}
+                      onOpenPhotoCrop={(item) => navigateToPhoto(item.id, "crop")}
+                      onOpenDuplicates={() => setDuplicatesOpen(true)}
+                      onOpenUpscaleLowRes={() => {
+                        setUpscaleOverrideIds(null);
+                        setUpscaleOpen(true);
+                      }}
+                      onOpenAutoCrop={() => {
+                        setAutoCropOverrideIds(null);
+                        setAutoCropOpen(true);
+                      }}
+                      onCleanVlmFiller={() =>
+                        void handleBatchClean({
+                          useDefaultBlacklist: true,
+                          customPhrases: [],
+                          deduplicateTags: false,
+                        })
                       }
-                    }}
-                  />
+                      onRescanQuality={() => void handleRescanQuality()}
+                      onFilterGallery={(filter) => {
+                        setQualityFilter(filter);
+                        if (activeDatasetId) {
+                          onNavigateRoute({
+                            tab: "datasets",
+                            datasetId: activeDatasetId,
+                            itemId: null,
+                            view: "gallery",
+                          });
+                        }
+                      }}
+                    />
+                  </Suspense>
                 </div>
               </ScrollArea>
             )}
@@ -2271,104 +2197,7 @@ export function DatasetStudio({
         }}
       />
 
-      {/* Export Dataset Modal */}
-      {activeDataset && (
-        <ExportDatasetModal
-          key={`export-${activeDataset.id}`}
-          open={exportOpen}
-          dataset={activeDataset}
-          items={items}
-          analytics={analytics}
-          selectedIds={Array.from(selectedIds)}
-          onClose={() => setExportOpen(false)}
-        />
-      )}
-
-      {/* Duplicate Cleaner Modal */}
-      {activeDataset && (
-        <DuplicatesModal
-          key={`dups-${activeDataset.id}`}
-          open={duplicatesOpen}
-          datasetId={activeDataset.id}
-          onClose={() => setDuplicatesOpen(false)}
-          onChanged={() => {
-            void loadDatasets();
-            void loadDatasetContents(activeDataset.id);
-          }}
-        />
-      )}
-
-      {/* Smart Auto-Crop Modal */}
-      {activeDataset && (
-        <AutoCropModal
-          key={`autocrop-${activeDataset.id}`}
-          open={autoCropOpen}
-          datasetId={activeDataset.id}
-          selectedIds={autoCropOverrideIds ?? Array.from(selectedIds)}
-          defaultOnlySelected={Boolean(autoCropOverrideIds && autoCropOverrideIds.length > 0)}
-          onClose={() => {
-            setAutoCropOpen(false);
-            setAutoCropOverrideIds(null);
-          }}
-          onItemUpdated={(updated) => {
-            applyLiveItemUpdate(activeDataset.id, updated);
-          }}
-          onCompleted={() => {
-            void loadDatasetContents(activeDataset.id);
-          }}
-        />
-      )}
-
-      {/* Upscale Modal */}
-      {activeDataset && (
-        <UpscaleModal
-          key={`upscale-${activeDataset.id}`}
-          open={upscaleOpen}
-          datasetId={activeDataset.id}
-          defaultThreshold={analytics?.resolution.low_res_threshold ?? 768}
-          lowResCount={analytics?.resolution.low_res_count ?? 0}
-          selectedIds={upscaleOverrideIds ?? Array.from(selectedIds)}
-          defaultOnlySelected={Boolean(upscaleOverrideIds && upscaleOverrideIds.length > 0)}
-          onClose={() => {
-            setUpscaleOpen(false);
-            setUpscaleOverrideIds(null);
-          }}
-          onItemUpdated={(updated) => {
-            applyLiveItemUpdate(activeDataset.id, updated);
-            setImageRevisions((prev) => ({
-              ...prev,
-              [updated.id]: (prev[updated.id] ?? 0) + 1,
-            }));
-          }}
-          onCompleted={() => {
-            void loadDatasetContents(activeDataset.id);
-          }}
-        />
-      )}
-
-      {/* VLM Auto-Tag Modal */}
-      {activeDataset && (
-        <AutotagModal
-          key={activeDataset.id}
-          open={autotagOpen}
-          datasetId={activeDataset.id}
-          defaultTriggerWord={activeDataset.trigger_word}
-          selectedIds={autotagOverrideIds ?? Array.from(selectedIds)}
-          defaultOnlySelected={Boolean(autotagOverrideIds && autotagOverrideIds.length > 0)}
-          onClose={() => {
-            setAutotagOpen(false);
-            setAutotagOverrideIds(null);
-          }}
-          onOpenSettings={onOpenSettings}
-          onItemUpdated={(updated) => {
-            applyLiveItemUpdate(activeDataset.id, updated);
-          }}
-          onCompleted={() => {
-            void loadDatasets();
-            void loadDatasetContents(activeDataset.id);
-          }}
-        />
-      )}
+      {modalsHostNode}
     </div>
   );
 }

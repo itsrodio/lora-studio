@@ -1,5 +1,7 @@
-import { AlertTriangle, Flame, Minimize2, Package, Power, Sparkles } from "lucide-react";
+import { AlertTriangle, Minimize2, Power } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { TaskIcon } from "@/components/TaskIcon";
+import { formatTaskTitle } from "@/lib/task-utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,17 +27,6 @@ import { readStoredBoolean, UI_STORAGE_KEYS } from "@/lib/ui-state";
 
 interface CloseGuardDialogProps {
   backendStatus: BackendLifecycleStatus;
-}
-
-function TaskIcon({ kind }: { kind: ActiveTaskInfo["kind"] }) {
-  switch (kind) {
-    case "training":
-      return <Flame className="size-3.5 shrink-0 text-orange-500" />;
-    case "autotag":
-      return <Sparkles className="size-3.5 shrink-0 text-sky-500" />;
-    case "runtime_install":
-      return <Package className="size-3.5 shrink-0 text-amber-500" />;
-  }
 }
 
 export function CloseGuardDialog({ backendStatus }: CloseGuardDialogProps) {
@@ -88,7 +79,7 @@ export function CloseGuardDialog({ backendStatus }: CloseGuardDialogProps) {
 
       if (!active) return;
 
-      unlisten = await listen<string>("app-close-requested", async (event) => {
+      const stop = await listen<string>("app-close-requested", async (event) => {
         if (!active || checkingRef.current) return;
         checkingRef.current = true;
 
@@ -136,6 +127,15 @@ export function CloseGuardDialog({ backendStatus }: CloseGuardDialogProps) {
           checkingRef.current = false;
         }
       });
+
+      if (!active) {
+        stop();
+        return;
+      }
+      unlisten = stop;
+      await invoke("register_close_guard").catch(() => {
+        // Older backend/shell without register_close_guard
+      });
     }
 
     void setupListener();
@@ -179,13 +179,7 @@ export function CloseGuardDialog({ backendStatus }: CloseGuardDialogProps) {
                 <TaskIcon kind={task.kind} />
               </ItemMedia>
               <ItemContent className="min-w-0">
-                <ItemTitle className="w-full truncate text-xs">
-                  {task.kind === "training"
-                    ? `Training: ${task.label}`
-                    : task.kind === "autotag"
-                      ? `Auto-Tagging (${task.subtitle || "VLM"}): ${task.label}`
-                      : task.label}
-                </ItemTitle>
+                <ItemTitle className="w-full truncate text-xs">{formatTaskTitle(task)}</ItemTitle>
               </ItemContent>
               {task.detail && (
                 <ItemActions>

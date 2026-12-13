@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { Download, FileCode2, Images, Square, Terminal } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
@@ -24,7 +24,7 @@ import {
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { LossChart } from "@/features/training/LossChart";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   api,
   resolveApiUrl,
@@ -33,6 +33,10 @@ import {
   type TrainingMetricPoint,
 } from "@/lib/api";
 import { formatEta } from "@/lib/format";
+
+const LossChart = lazy(() =>
+  import("@/features/training/LossChart").then((m) => ({ default: m.LossChart })),
+);
 
 interface TrainingMonitorProps {
   job: TrainingJob;
@@ -45,8 +49,14 @@ export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
   const [yamlOpen, setYamlOpen] = useState(false);
   const [lightboxSample, setLightboxSample] = useState<SampleImage | null>(null);
   const logContainerRef = useRef<HTMLPreElement>(null);
+  const onJobUpdatedRef = useRef(onJobUpdated);
 
   useEffect(() => {
+    onJobUpdatedRef.current = onJobUpdated;
+  });
+
+  useEffect(() => {
+    let cancelled = false;
     const es = new EventSource(resolveApiUrl(`/api/training/jobs/${job.id}/stream`));
 
     es.onmessage = (event) => {
@@ -97,10 +107,14 @@ export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
             return { ...prev, samples: [...existing, sample] };
           });
         } else if (msg.type === "status" && msg.status) {
-          void api.getTrainingJob(job.id).then((fresh) => {
-            setLiveJob(fresh);
-            onJobUpdated(fresh);
-          });
+          void api
+            .getTrainingJob(job.id)
+            .then((fresh) => {
+              if (cancelled) return;
+              setLiveJob(fresh);
+              onJobUpdatedRef.current(fresh);
+            })
+            .catch(() => {});
           if (msg.status === "completed" || msg.status === "stopped" || msg.status === "failed") {
             es.close();
           }
@@ -115,9 +129,10 @@ export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
     };
 
     return () => {
+      cancelled = true;
       es.close();
     };
-  }, [job.id, onJobUpdated]);
+  }, [job.id]);
 
   useEffect(() => {
     const el = logContainerRef.current;
@@ -127,10 +142,14 @@ export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
   }, [logs]);
 
   const handleStop = async () => {
-    const updated = await api.stopTrainingJob(liveJob.id);
-    setLiveJob(updated);
-    onJobUpdated(updated);
-    toast.info(`Stopped training run "${liveJob.name}"`);
+    try {
+      const updated = await api.stopTrainingJob(liveJob.id);
+      setLiveJob(updated);
+      onJobUpdatedRef.current(updated);
+      toast.info(`Stopped training run "${liveJob.name}"`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to stop training job");
+    }
   };
 
   const isRunning =
@@ -262,7 +281,9 @@ export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
             </Card>
           </div>
 
-          <LossChart metrics={liveJob.metrics ?? []} />
+          <Suspense fallback={<Skeleton className="h-56 w-full rounded-lg" />}>
+            <LossChart metrics={liveJob.metrics ?? []} />
+          </Suspense>
         </CardContent>
       </Card>
 

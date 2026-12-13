@@ -12,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,33 +59,37 @@ export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDas
   }, []);
 
   const handleInstallVlm = async () => {
-    const status = await api.installVlmRuntime();
-    setInstallStatus(status);
-    sseRef.current?.close();
-    const es = new EventSource(resolveApiUrl("/api/system/runtime/stream"));
-    sseRef.current = es;
-    es.onmessage = (event) => {
-      try {
-        const parsed = JSON.parse(event.data) as {
-          type: string;
-          status?: RuntimeInstallStatus;
-        };
-        if (parsed.status) {
-          setInstallStatus(parsed.status);
-          if (parsed.status.status === "ready" || parsed.status.status === "failed") {
-            es.close();
-            sseRef.current = null;
-            onRefresh();
+    try {
+      const status = await api.installVlmRuntime();
+      setInstallStatus(status);
+      sseRef.current?.close();
+      const es = new EventSource(resolveApiUrl("/api/system/runtime/stream"));
+      sseRef.current = es;
+      es.onmessage = (event) => {
+        try {
+          const parsed = JSON.parse(event.data) as {
+            type: string;
+            status?: RuntimeInstallStatus;
+          };
+          if (parsed.status) {
+            setInstallStatus(parsed.status);
+            if (parsed.status.status === "ready" || parsed.status.status === "failed") {
+              es.close();
+              sseRef.current = null;
+              onRefresh();
+            }
           }
+        } catch {
+          // ignore keepalive
         }
-      } catch {
-        // ignore keepalive
-      }
-    };
-    es.onerror = () => {
-      es.close();
-      sseRef.current = null;
-    };
+      };
+      es.onerror = () => {
+        es.close();
+        sseRef.current = null;
+      };
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to start ML runtime install");
+    }
   };
 
   const needsVlmRuntime = Boolean(

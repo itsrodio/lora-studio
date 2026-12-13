@@ -1,6 +1,7 @@
 import type { Update } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { api } from "@/lib/api";
 import { isTauriRuntime } from "@/lib/backend-lifecycle";
 import {
   readStoredBoolean,
@@ -192,9 +193,9 @@ export function useAppUpdater({
   // Run one silent check shortly after startup when auto-check is enabled
   useEffect(() => {
     if (!supported || !autoCheckUpdates || autoCheckedOnBootRef.current) return;
-    autoCheckedOnBootRef.current = true;
 
     const timer = window.setTimeout(() => {
+      autoCheckedOnBootRef.current = true;
       void checkForUpdates({ silent: true });
     }, 3500);
 
@@ -256,6 +257,9 @@ export function useAppUpdater({
   const restartToApply = useCallback(async () => {
     if (!supported) return;
     try {
+      await api.stopActiveTasks().catch(() => {
+        // Proceed with restart even if backend is unreachable
+      });
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("restart_app");
     } catch (err) {

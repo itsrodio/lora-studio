@@ -191,6 +191,7 @@ export function useSyncedResizablePanel({
     return () => {
       window.cancelAnimationFrame(syncFrame);
       if (releaseFrame) window.cancelAnimationFrame(releaseFrame);
+      syncingRef.current = false;
     };
   }, [isActive, enabled, isOpen, widthPx, panelRef]);
 
