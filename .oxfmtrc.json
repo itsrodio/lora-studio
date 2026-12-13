@@ -8,6 +8,8 @@
     "apps/desktop/target/**",
     "apps/desktop/gen/**",
     "backend/**",
+    "packages/shared-types/openapi.json",
+    "packages/shared-types/src/api.d.ts",
     "**/*.toml"
   ]
 }

@@ -6,6 +6,7 @@
     "**/node_modules/**",
     "apps/desktop/target/**",
     "apps/desktop/gen/**",
-    "backend/**"
+    "backend/**",
+    "packages/shared-types/src/api.d.ts"
   ]
 }

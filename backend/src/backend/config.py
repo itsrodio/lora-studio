@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+APP_VERSION = "0.1.0"
+APP_NAME = "LoRA Studio"
+
+
+def get_data_dir() -> Path:
+    """Resolve persistent application data directory."""
+    env_dir = os.environ.get("LORA_STUDIO_DATA_DIR")
+    if env_dir:
+        base = Path(env_dir).expanduser().resolve()
+    elif sys.platform == "win32":
+        appdata = os.environ.get("APPDATA") or os.environ.get("LOCALAPPDATA")
+        base = Path(appdata) / "lora-studio" if appdata else Path.home() / ".lora-studio"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support" / "lora-studio"
+    else:
+        xdg = os.environ.get("XDG_DATA_HOME")
+        base = (
+            Path(xdg) / "lora-studio" if xdg else Path.home() / ".local" / "share" / "lora-studio"
+        )
+
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+def get_db_path() -> Path:
+    return get_data_dir() / "lora_studio.db"
+
+
+def get_thumbs_dir() -> Path:
+    path = get_data_dir() / "thumbs"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def get_uploads_dir() -> Path:
+    path = get_data_dir() / "uploads"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def get_jobs_dir() -> Path:
+    path = get_data_dir() / "jobs"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def get_engines_dir() -> Path:
+    path = get_data_dir() / "engines"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def get_ml_venv_dir() -> Path:
+    return get_data_dir() / "ml-venv"
+
+
+def get_ml_python() -> Path | None:
+    venv = get_ml_venv_dir()
+    candidate = (
+        venv / "Scripts" / "python.exe" if sys.platform == "win32" else venv / "bin" / "python"
+    )
+    return candidate if candidate.is_file() else None
+
+
+def get_backend_src_dir() -> Path:
+    # config.py lives at <backend>/src/backend/config.py -> parents[1] is <backend>/src
+    return Path(__file__).resolve().parents[1]
