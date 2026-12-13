@@ -1,6 +1,7 @@
 import { Activity, Flame, FolderKanban, RefreshCw, Settings, WifiOff } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ActiveJobsDock } from "@/components/ActiveJobsDock";
+import { BrandMark } from "@/components/BrandMark";
 import { CloseGuardDialog } from "@/components/CloseGuardDialog";
 import { HardwareBar } from "@/components/HardwareBar";
 import { Badge } from "@/components/ui/badge";
@@ -191,17 +192,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigate({ tab: "system" })}
-              className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-xs">
-                LS
-              </div>
-              <div className="leading-none">
-                <div className="text-sm font-semibold tracking-tight">LoRA Studio</div>
-                <div className="hidden text-[10px] text-muted-foreground sm:block">
-                  v{updater.appVersion} · Photo LoRA
-                </div>
-              </div>
+              <BrandMark className="size-7 shrink-0" />
+              <span className="text-sm font-semibold tracking-tight">LoRA Studio</span>
             </button>
 
             <Tabs
