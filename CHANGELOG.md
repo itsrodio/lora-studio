@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/itsrodio/lora-studio/compare/v1.0.0...v1.0.1) (2026-12-13)
+
+
+### ⚙️ CI
+
+* **release:** set tauriScript to pnpm exec tauri for desktop builds ([#14](https://github.com/itsrodio/lora-studio/issues/14)) ([9573427](https://github.com/itsrodio/lora-studio/commit/9573427782f6cd117f973cdfaef8732ebe039fe8))
+
 ## 1.0.0 (2026-12-13)
 
 
