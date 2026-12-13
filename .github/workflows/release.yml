@@ -110,6 +110,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
+          tauriScript: pnpm exec tauri
           tagName: ${{ env.TAG_NAME }}
           includeUpdaterJson: true
           args: --config tauri.bundle-uv.conf.json ${{ matrix.args }}
