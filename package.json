@@ -1,11 +1,18 @@
 {
   "name": "lora-studio",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
-  "description": "",
-  "keywords": [],
-  "license": "ISC",
-  "author": "",
+  "description": "Local-first desktop workspace for preparing image datasets, configuring LoRA training runs, and monitoring hardware utilization.",
+  "keywords": [
+    "ai-toolkit",
+    "dataset",
+    "diffusion",
+    "fastapi",
+    "lora",
+    "tauri"
+  ],
+  "license": "MIT",
+  "author": "Nikita Rodionov <hey@rodio.sh>",
   "type": "module",
   "scripts": {
     "prepare": "lefthook install",
