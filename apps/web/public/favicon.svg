@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B2018" />
+      <stop offset="100%" stop-color="#0E110D" />
+    </linearGradient>
+    <linearGradient id="lime" x1="14" y1="14" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B6FF1A" />
+      <stop offset="100%" stop-color="#76C900" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)" stroke="#2C3626" stroke-width="2" />
+  <!-- Top-left viewfinder / LoRA frame bracket -->
+  <path
+    d="M18 33V22C18 19.7909 19.7909 18 22 18H33"
+    stroke="url(#lime)"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Bottom-right viewfinder / LoRA frame bracket -->
+  <path
+    d="M46 31V42C46 44.2091 44.2091 46 42 46H31"
+    stroke="#E8F3DC"
+    stroke-opacity="0.9"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Center focal prism / adapter core -->
+  <rect
+    x="26.5"
+    y="26.5"
+    width="11"
+    height="11"
+    rx="2.5"
+    transform="rotate(45 32 32)"
+    fill="url(#lime)"
+  />
+</svg>
