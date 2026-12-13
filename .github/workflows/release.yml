@@ -80,6 +80,28 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Download standalone uv binary for bundling (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          mkdir -p apps/desktop/bin
+          curl -fsSL https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xz --strip-components=1 -C apps/desktop/bin uv-x86_64-unknown-linux-gnu/uv
+          chmod +x apps/desktop/bin/uv
+          cat <<'EOF' > apps/desktop/tauri.bundle-uv.conf.json
+          {"bundle":{"resources":{"bin/uv":"bin/uv"}}}
+          EOF
+
+      - name: Download standalone uv binary for bundling (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force apps/desktop/bin | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip" -OutFile uv.zip
+          Expand-Archive -Path uv.zip -DestinationPath apps/desktop/bin -Force
+          Remove-Item uv.zip -Force
+          Set-Content -Path apps/desktop/tauri.bundle-uv.conf.json -Value '{"bundle":{"resources":{"bin/uv.exe":"bin/uv.exe"}}}'
+
       - name: Build & upload Tauri installers
         uses: tauri-apps/tauri-action@v0
         env:
@@ -90,7 +112,7 @@ jobs:
           projectPath: apps/desktop
           tagName: ${{ env.TAG_NAME }}
           includeUpdaterJson: true
-          args: ${{ matrix.args }}
+          args: --config tauri.bundle-uv.conf.json ${{ matrix.args }}
 
   # 3. Headless Linux Bundle (WebUI dist + FastAPI backend + uv binary + install.sh)
   build-headless:
@@ -127,7 +149,7 @@ jobs:
           cp -r apps/web/dist "$STAGE/dist"
 
           # Backend source & lockfile
-          cp backend/pyproject.toml backend/uv.lock backend/README.md "$STAGE/backend/"
+          cp backend/pyproject.toml backend/uv.lock backend/README.md backend/.python-version "$STAGE/backend/"
           cp -r backend/src "$STAGE/backend/src"
 
           # Standalone uv binary for Linux x86_64

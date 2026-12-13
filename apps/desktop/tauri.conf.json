@@ -22,13 +22,20 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:* http://localhost:*; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*"
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,
+    "resources": {
+      "../../backend/pyproject.toml": "backend/pyproject.toml",
+      "../../backend/uv.lock": "backend/uv.lock",
+      "../../backend/README.md": "backend/README.md",
+      "../../backend/.python-version": "backend/.python-version",
+      "../../backend/src": "backend/src"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

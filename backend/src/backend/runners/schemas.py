@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+BaseModelId = Literal["flux-dev", "flux-schnell", "sdxl", "sd35-large"]
+OptimizerType = Literal["adamw8bit", "prodigy", "adamw"]
+PrecisionType = Literal["bf16", "fp16"]
+TrainingJobStatus = Literal["pending", "exporting", "running", "completed", "stopped", "failed"]
+
+
+class BaseModelOption(BaseModel):
+    id: BaseModelId
+    name: str
+    hf_repo: str
+    arch: str
+    min_vram_gb: int
+    default_steps: int
+    default_lr: float
+    default_resolution: list[int]
+    description: str
+
+
+class TrainingConfig(BaseModel):
+    dataset_id: str
+    name: str = Field(min_length=1, max_length=120)
+    base_model: BaseModelId = "flux-dev"
+    custom_model_path: str | None = None
+    trigger_word: str = ""
+    lora_rank: int = Field(default=16, ge=4, le=128)
+    lora_alpha: int = Field(default=16, ge=4, le=128)
+    steps: int = Field(default=1000, ge=10, le=50000)
+    learning_rate: float = Field(default=1e-4, gt=0.0, le=1.0)
+    batch_size: int = Field(default=1, ge=1, le=16)
+    gradient_accumulation: int = Field(default=1, ge=1, le=32)
+    resolution: list[int] = Field(default_factory=lambda: [512, 768, 1024])
+    optimizer: OptimizerType = "adamw8bit"
+    dtype: PrecisionType = "bf16"
+    quantize: bool = True
+    low_vram: bool = True
+    gradient_checkpointing: bool = True
+    cache_text_embeddings: bool = True
+    sample_every: int = Field(default=250, ge=10, le=10000)
+    save_every: int = Field(default=250, ge=10, le=10000)
+    sample_prompts: list[str] = Field(
+        default_factory=lambda: [
+            "studio portrait photo, natural lighting, sharp focus",
+            "candid outdoor photograph, golden hour, 85mm lens",
+        ]
+    )
+    seed: int = 42
+    ai_toolkit_path: str | None = None
+    dry_run: bool = False
+
+
+class VramPresetOverrides(BaseModel):
+    lora_rank: int
+    lora_alpha: int
+    batch_size: int
+    gradient_accumulation: int
+    resolution: list[int]
+    optimizer: OptimizerType
+    dtype: PrecisionType
+    quantize: bool
+    low_vram: bool
+    gradient_checkpointing: bool
+    cache_text_embeddings: bool
+
+
+class VramPreset(BaseModel):
+    id: str
+    label: str
+    vram_gb: int
+    recommended: bool
+    description: str
+    overrides: VramPresetOverrides
+
+
+class TrainingPresetsResponse(BaseModel):
+    detected_gpu: str | None
+    detected_vram_mb: int
+    recommended_tier: str
+    supports_bf16: bool
+    supports_fp8: bool
+    ai_toolkit_installed: bool
+    ai_toolkit_path: str | None
+    models: list[BaseModelOption]
+    presets: list[VramPreset]
+
+
+class YamlPreviewResponse(BaseModel):
+    yaml_content: str
+    warnings: list[str] = Field(default_factory=list)
+
+
+class TrainingMetricPoint(BaseModel):
+    step: int
+    loss: float
+    learning_rate: float | None = None
+    steps_per_sec: float | None = None
+    timestamp: str
+
+
+class SampleImage(BaseModel):
+    filename: str
+    step: int | None = None
+    url: str
+    created_at: str
+
+
+class TrainingJob(BaseModel):
+    id: str
+    dataset_id: str
+    name: str
+    engine: str = "ai-toolkit"
+    base_model: str
+    status: TrainingJobStatus
+    config: TrainingConfig
+    yaml_config: str
+    work_dir: str
+    current_step: int = 0
+    total_steps: int = 0
+    last_loss: float | None = None
+    steps_per_sec: float | None = None
+    eta_seconds: int | None = None
+    has_artifact: bool = False
+    artifact_filename: str | None = None
+    error_message: str | None = None
+    metrics: list[TrainingMetricPoint] = Field(default_factory=list)
+    samples: list[SampleImage] = Field(default_factory=list)
+    created_at: str
+    started_at: str | None = None
+    finished_at: str | None = None

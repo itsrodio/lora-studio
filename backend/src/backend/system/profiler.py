@@ -1,0 +1,248 @@
+from __future__ import annotations
+
+import contextlib
+import importlib.metadata
+import importlib.util
+import os
+import platform
+import threading
+import time
+import warnings
+from datetime import UTC, datetime
+from pathlib import Path
+
+import psutil
+
+from backend.config import get_engines_dir
+from backend.system.ml_runtime import inspect_ml_venv
+from backend.system.schemas import (
+    CpuInfo,
+    EnvironmentInfo,
+    GpuInfo,
+    MemoryInfo,
+    SystemInfoResponse,
+    VramTier,
+)
+
+
+def _decode_str(value: bytes | str) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
+
+
+def _detect_ai_toolkit_path() -> str | None:
+    env_path = os.environ.get("AI_TOOLKIT_PATH")
+    candidates: list[Path] = []
+    if env_path:
+        candidates.append(Path(env_path).expanduser())
+    candidates.append(get_engines_dir() / "ai-toolkit")
+    candidates.append(Path.home() / "ai-toolkit")
+
+    for candidate in candidates:
+        if (candidate / "run.py").is_file():
+            return str(candidate.resolve())
+    return None
+
+
+_NVML_LOCK = threading.Lock()
+_ENV_CACHE_LOCK = threading.Lock()
+_ENV_CACHE: tuple[float, EnvironmentInfo] | None = None
+_ENV_CACHE_TTL_SECONDS = 15.0
+
+
+def invalidate_environment_cache() -> None:
+    global _ENV_CACHE
+    with _ENV_CACHE_LOCK:
+        _ENV_CACHE = None
+
+
+def _collect_environment() -> EnvironmentInfo:
+    global _ENV_CACHE
+    now = time.monotonic()
+    with _ENV_CACHE_LOCK:
+        if _ENV_CACHE is not None and (now - _ENV_CACHE[0]) < _ENV_CACHE_TTL_SECONDS:
+            return _ENV_CACHE[1]
+
+    ml_info = inspect_ml_venv()
+
+    torch_installed = bool(ml_info["torch_installed"])
+    torch_version: str | None = ml_info["torch_version"]
+    torch_cuda = bool(ml_info["torch_cuda_available"])
+    transformers_installed = bool(ml_info["transformers_installed"])
+    bitsandbytes_installed = bool(ml_info["bitsandbytes_installed"])
+    spandrel_installed = bool(ml_info["spandrel_installed"])
+
+    if not torch_installed and importlib.util.find_spec("torch") is not None:
+        torch_installed = True
+        try:
+            torch_version = importlib.metadata.version("torch")
+            torch_cuda = "+cu" in torch_version
+        except importlib.metadata.PackageNotFoundError:
+            torch_version = "installed"
+            torch_cuda = False
+
+    if not transformers_installed:
+        transformers_installed = importlib.util.find_spec("transformers") is not None
+    if not bitsandbytes_installed:
+        bitsandbytes_installed = importlib.util.find_spec("bitsandbytes") is not None
+    if not spandrel_installed:
+        spandrel_installed = importlib.util.find_spec("spandrel") is not None
+
+    ai_toolkit_path = _detect_ai_toolkit_path()
+
+    env_info = EnvironmentInfo(
+        os_name=platform.system(),
+        os_version=platform.release(),
+        python_version=platform.python_version(),
+        torch_installed=torch_installed,
+        torch_version=torch_version,
+        torch_cuda_available=torch_cuda,
+        transformers_installed=transformers_installed,
+        bitsandbytes_installed=bitsandbytes_installed,
+        spandrel_installed=spandrel_installed,
+        ml_venv_path=ml_info["python_path"],
+        ai_toolkit_installed=ai_toolkit_path is not None,
+        ai_toolkit_path=ai_toolkit_path,
+    )
+    with _ENV_CACHE_LOCK:
+        _ENV_CACHE = (now, env_info)
+    return env_info
+
+
+def _collect_gpus() -> tuple[list[GpuInfo], str | None]:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            import pynvml
+    except Exception as exc:
+        return [], f"NVML library unavailable: {exc}"
+
+    gpus: list[GpuInfo] = []
+    with _NVML_LOCK:
+        initialized = False
+        try:
+            pynvml.nvmlInit()
+            initialized = True
+
+            driver_version: str | None = None
+            cuda_version: str | None = None
+            try:
+                driver_version = _decode_str(pynvml.nvmlSystemGetDriverVersion())
+            except Exception:
+                driver_version = None
+
+            try:
+                raw_cuda = pynvml.nvmlSystemGetCudaDriverVersion_v2()
+                cuda_major = raw_cuda // 1000
+                cuda_minor = (raw_cuda % 1000) // 10
+                cuda_version = f"{cuda_major}.{cuda_minor}"
+            except Exception:
+                cuda_version = None
+
+            count = int(pynvml.nvmlDeviceGetCount())
+            for idx in range(count):
+                handle = pynvml.nvmlDeviceGetHandleByIndex(idx)
+                name = _decode_str(pynvml.nvmlDeviceGetName(handle))
+                mem = pynvml.nvmlDeviceGetMemoryInfo(handle)
+                vram_total_mb = int(mem.total // (1024 * 1024))
+                vram_used_mb = int(mem.used // (1024 * 1024))
+                vram_free_mb = int(mem.free // (1024 * 1024))
+
+                util_pct: int | None = None
+                try:
+                    util = pynvml.nvmlDeviceGetUtilizationRates(handle)
+                    util_pct = int(util.gpu)
+                except Exception:
+                    util_pct = None
+
+                temp_c: int | None = None
+                try:
+                    temp_c = int(
+                        pynvml.nvmlDeviceGetTemperature(handle, pynvml.NVML_TEMPERATURE_GPU)
+                    )
+                except Exception:
+                    temp_c = None
+
+                power_watts: float | None = None
+                try:
+                    power_mw = pynvml.nvmlDeviceGetPowerUsage(handle)
+                    power_watts = round(power_mw / 1000.0, 1)
+                except Exception:
+                    power_watts = None
+
+                cc_str: str | None = None
+                supports_bf16 = False
+                supports_fp8 = False
+                try:
+                    cc_major, cc_minor = pynvml.nvmlDeviceGetCudaComputeCapability(handle)
+                    cc_str = f"{cc_major}.{cc_minor}"
+                    # Ampere (8.0+) supports bf16; Ada/Hopper (8.9+) supports fp8
+                    supports_bf16 = cc_major >= 8
+                    supports_fp8 = (cc_major > 8) or (cc_major == 8 and cc_minor >= 9)
+                except Exception:
+                    cc_str = None
+
+                gpus.append(
+                    GpuInfo(
+                        index=idx,
+                        name=name,
+                        vram_total_mb=vram_total_mb,
+                        vram_used_mb=vram_used_mb,
+                        vram_free_mb=vram_free_mb,
+                        utilization_pct=util_pct,
+                        temperature_c=temp_c,
+                        power_watts=power_watts,
+                        compute_capability=cc_str,
+                        supports_bf16=supports_bf16,
+                        supports_fp8=supports_fp8,
+                        driver_version=driver_version,
+                        cuda_version=cuda_version,
+                    )
+                )
+        except Exception as exc:
+            return [], f"Unable to query NVIDIA GPU via NVML: {exc}"
+        finally:
+            if initialized:
+                with contextlib.suppress(Exception):
+                    pynvml.nvmlShutdown()
+
+    return gpus, None
+
+
+def compute_vram_tier(gpus: list[GpuInfo]) -> VramTier:
+    if not gpus:
+        return "cpu"
+    max_vram_mb = max(gpu.vram_total_mb for gpu in gpus)
+    if max_vram_mb >= 22_000:
+        return "24gb_plus"
+    if max_vram_mb >= 14_500:
+        return "16gb"
+    if max_vram_mb >= 10_500:
+        return "12gb"
+    return "8gb"
+
+
+def collect_system_info() -> SystemInfoResponse:
+    gpus, gpu_error = _collect_gpus()
+    vm = psutil.virtual_memory()
+    cpu = CpuInfo(
+        physical_cores=psutil.cpu_count(logical=False) or 1,
+        logical_cores=psutil.cpu_count(logical=True) or 1,
+        usage_pct=float(psutil.cpu_percent(interval=None)),
+    )
+    memory = MemoryInfo(
+        total_mb=int(vm.total // (1024 * 1024)),
+        used_mb=int(vm.used // (1024 * 1024)),
+        available_mb=int(vm.available // (1024 * 1024)),
+        usage_pct=float(vm.percent),
+    )
+    return SystemInfoResponse(
+        gpus=gpus,
+        gpu_error=gpu_error,
+        cpu=cpu,
+        memory=memory,
+        environment=_collect_environment(),
+        recommended_vram_tier=compute_vram_tier(gpus),
+        timestamp=datetime.now(UTC).isoformat(),
+    )

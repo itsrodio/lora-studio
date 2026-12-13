@@ -19,8 +19,12 @@
     "fmt:backend:check": "uv run --directory backend ruff format --check .",
     "fmt:desktop": "cargo fmt --manifest-path apps/desktop/Cargo.toml",
     "fmt:desktop:check": "cargo fmt --manifest-path apps/desktop/Cargo.toml -- --check",
+    "test:backend": "uv run --directory backend pytest",
     "typecheck": "pnpm --filter web exec tsc -b --noEmit",
-    "check": "pnpm run lint && pnpm run fmt:check && pnpm run typecheck && pnpm run lint:backend && pnpm run fmt:backend:check && pnpm run fmt:desktop:check && pnpm run lint:desktop",
+    "gen:types": "uv run --directory backend python -m backend.export_openapi ../packages/shared-types/openapi.json && pnpm --filter shared-types generate",
+    "check": "pnpm run lint && pnpm run fmt:check && pnpm run typecheck && pnpm run lint:backend && pnpm run fmt:backend:check && pnpm run test:backend && pnpm run fmt:desktop:check && pnpm run lint:desktop",
+    "dev": "concurrently --kill-others -n backend,web -c cyan,green \"pnpm dev:backend\" \"pnpm dev:web\"",
+    "dev:app": "concurrently --kill-others -n backend,desktop -c cyan,magenta \"pnpm dev:backend\" \"pnpm dev:desktop\"",
     "dev:web": "pnpm --filter web dev",
     "dev:backend": "uv run --directory backend uvicorn backend:app --reload",
     "dev:desktop": "pnpm --filter desktop exec tauri dev",
@@ -30,6 +34,7 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
+    "concurrently": "^10.1.0",
     "lefthook": "^2.3.2",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0"
