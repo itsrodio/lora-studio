@@ -1,6 +1,6 @@
 [package]
 name = "lora-studio"
-version = "0.1.0"
+version = "0.2.0"
 description = "LoRA Studio desktop application"
 authors = ["Nikita Rodionov <hey@rodio.sh>"]
 repository = "https://github.com/itsrodio/lora-studio"
