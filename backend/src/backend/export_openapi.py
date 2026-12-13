@@ -12,7 +12,7 @@ def main() -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     app = create_app()
     schema = app.openapi()
-    output_path.write_text(json.dumps(schema, indent=2) + "\n", encoding="utf-8")
+    output_path.write_text(json.dumps(schema, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"Wrote OpenAPI schema to {output_path}")
 
 

@@ -143,15 +143,29 @@ def init_db() -> None:
 
 
 @contextmanager
-def get_conn() -> Iterator[sqlite3.Connection]:
-    conn = sqlite3.connect(get_db_path(), timeout=30.0)
+def get_conn(*, immediate: bool = False) -> Iterator[sqlite3.Connection]:
+    conn = sqlite3.connect(
+        get_db_path(),
+        timeout=30.0,
+        isolation_level=None if immediate else "",
+    )
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON;")
     try:
+        conn.execute("PRAGMA busy_timeout = 30000;")
+        conn.execute("PRAGMA foreign_keys = ON;")
+        if immediate:
+            conn.execute("BEGIN IMMEDIATE")
         yield conn
-        conn.commit()
+        if immediate:
+            conn.execute("COMMIT")
+        else:
+            conn.commit()
     except Exception:
-        conn.rollback()
+        if immediate:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+        else:
+            conn.rollback()
         raise
     finally:
         conn.close()

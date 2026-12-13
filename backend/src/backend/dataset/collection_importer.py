@@ -82,19 +82,28 @@ def _load_hf_metadata_captions(root: Path) -> dict[str, str]:
             continue
         parent = meta_file.parent
         try:
-            for line in meta_file.read_text(encoding="utf-8", errors="replace").splitlines():
-                line = line.strip()
-                if not line:
-                    continue
+            lines = meta_file.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for raw_line in lines:
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
                 row = json.loads(line)
-                file_name = str(row.get("file_name", "")).strip()
-                text = str(row.get("text", "")).strip()
-                if file_name and text:
+            except ValueError:
+                continue
+            if not isinstance(row, dict):
+                continue
+            file_name = str(row.get("file_name", "")).strip()
+            text = str(row.get("text", "")).strip()
+            if file_name and text:
+                try:
                     rel = (parent / file_name).resolve()
                     captions[str(rel)] = text
-                    captions[file_name.lower()] = text
-        except Exception:
-            continue
+                except OSError:
+                    pass
+                captions[file_name.lower()] = text
     return captions
 
 
@@ -139,11 +148,15 @@ def _build_collection_from_root(
     hf_captions = _load_hf_metadata_captions(root)
 
     if manifest_data is not None:
-        ds_meta = manifest_data.get("dataset", {}) or {}
+        raw_ds_meta = manifest_data.get("dataset")
+        ds_meta = raw_ds_meta if isinstance(raw_ds_meta, dict) else {}
         raw_name = explicit_name or str(ds_meta.get("name") or fallback_name)
         description = str(ds_meta.get("description") or "")[:500]
         trigger_word = str(ds_meta.get("trigger_word") or "")[:120]
-        target_res_raw = int(ds_meta.get("target_resolution") or 1024)
+        try:
+            target_res_raw = int(ds_meta.get("target_resolution") or 1024)
+        except TypeError, ValueError:
+            target_res_raw = 1024
         target_resolution = max(256, min(2048, target_res_raw))
         inferred_source = "lora_studio_manifest"
         from_manifest = True
@@ -185,104 +198,144 @@ def _build_collection_from_root(
 
     # If we staged files in a temp dir, move them into the new dataset's uploads dir
     work_root = root
-    if cleanup_dir is not None:
-        dest_dir = get_uploads_dir() / created_ds.id / f"collection_{uuid.uuid4().hex[:8]}"
-        dest_dir.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(cleanup_dir), str(dest_dir))
-        if manifest_dir is not None:
-            manifest_rel = manifest_dir.relative_to(cleanup_dir)
-            manifest_dir = dest_dir / manifest_rel
-        rel_work = root.relative_to(cleanup_dir)
-        work_root = dest_dir / rel_work
-        # Refresh image paths & HF caption keys after move
-        image_paths = [
-            p
-            for p in sorted(work_root.rglob("*"))
-            if p.is_file()
-            and not is_ignored_metadata_path(p.relative_to(work_root).parts)
-            and is_supported_image(p)
-        ]
-        hf_captions = _load_hf_metadata_captions(work_root)
+    try:
+        if cleanup_dir is not None:
+            dest_dir = get_uploads_dir() / created_ds.id / f"collection_{uuid.uuid4().hex[:8]}"
+            dest_dir.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(cleanup_dir), str(dest_dir))
+            if manifest_dir is not None:
+                manifest_rel = manifest_dir.relative_to(cleanup_dir)
+                manifest_dir = dest_dir / manifest_rel
+            rel_work = root.relative_to(cleanup_dir)
+            work_root = dest_dir / rel_work
+            # Refresh image paths & HF caption keys after move
+            image_paths = [
+                p
+                for p in sorted(work_root.rglob("*"))
+                if p.is_file()
+                and not is_ignored_metadata_path(p.relative_to(work_root).parts)
+                and is_supported_image(p)
+            ]
+            hf_captions = _load_hf_metadata_captions(work_root)
 
-    existing_paths: set[str] = set()
-    imported: list[DatasetItem] = []
-    skipped = 0
-    errors: list[str] = []
+        existing_paths: set[str] = set()
+        imported: list[DatasetItem] = []
+        skipped = 0
+        errors: list[str] = []
 
-    for img_path in image_paths:
-        item, err = service.ingest_image_file(
-            created_ds.id,
-            created_ds.target_resolution,
-            img_path,
-            existing_paths,
+        for img_path in image_paths:
+            item, err = service.ingest_image_file(
+                created_ds.id,
+                created_ds.target_resolution,
+                img_path,
+                existing_paths,
+            )
+            if err:
+                errors.append(err)
+                continue
+            if item is None:
+                skipped += 1
+                continue
+
+            # Apply manifest metadata (crop, status, caption, tags) or HF metadata.jsonl caption
+            meta_entry: dict[str, Any] | None = None
+            if manifest_dir is not None:
+                try:
+                    rel_posix = img_path.relative_to(manifest_dir).as_posix().lower()
+                    meta_entry = manifest_by_rel.get(rel_posix)
+                except ValueError:
+                    meta_entry = None
+            if meta_entry is None:
+                meta_entry = manifest_by_name.get(img_path.name.lower())
+
+            update_payload: DatasetItemUpdate | None = None
+            if meta_entry is not None:
+                raw_crop = meta_entry.get("crop")
+                crop_obj: CropBox | None = None
+                if isinstance(raw_crop, dict):
+                    try:
+                        crop_obj = CropBox.model_validate(raw_crop)
+                    except Exception:
+                        crop_obj = None
+                caption_val = (
+                    str(meta_entry["caption"])
+                    if isinstance(meta_entry.get("caption"), str)
+                    else item.caption
+                )
+                tags_val = (
+                    [str(t) for t in meta_entry["tags"]]
+                    if isinstance(meta_entry.get("tags"), list)
+                    else None
+                )
+                status_val = meta_entry.get("status")
+                if status_val not in ("ready", "tagged", "excluded"):
+                    status_val = None
+                update_payload = DatasetItemUpdate(
+                    caption=caption_val,
+                    tags=tags_val,
+                    crop=crop_obj,
+                    status=status_val,
+                )
+            elif not item.caption:
+                hf_cap = hf_captions.get(str(img_path.resolve())) or hf_captions.get(
+                    img_path.name.lower()
+                )
+                if hf_cap:
+                    update_payload = DatasetItemUpdate(caption=hf_cap)
+
+            if update_payload is not None:
+                updated = service.update_item(created_ds.id, item.id, update_payload)
+                if updated is not None:
+                    item = updated
+
+            imported.append(item)
+
+        if not imported:
+            service.delete_dataset(created_ds.id)
+            raise ValueError("No readable images could be imported from the collection")
+
+        refreshed_ds = service.get_dataset(created_ds.id) or created_ds
+        return CollectionImportResult(
+            dataset=refreshed_ds,
+            import_result=ImportResult(
+                imported_count=len(imported),
+                skipped_count=skipped,
+                errors=errors,
+                items=imported,
+            ),
+            from_manifest=from_manifest,
+            inferred_source=inferred_source,
         )
-        if err:
-            errors.append(err)
-            continue
-        if item is None:
-            skipped += 1
-            continue
+    except Exception:
+        service.delete_dataset(created_ds.id)
+        raise
 
-        # Apply manifest metadata (crop, status, caption, tags) or HF metadata.jsonl caption
-        meta_entry: dict[str, Any] | None = None
-        if manifest_dir is not None:
-            try:
-                rel_posix = img_path.relative_to(manifest_dir).as_posix().lower()
-                meta_entry = manifest_by_rel.get(rel_posix)
-            except ValueError:
-                meta_entry = None
-        if meta_entry is None:
-            meta_entry = manifest_by_name.get(img_path.name.lower())
 
-        update_payload: DatasetItemUpdate | None = None
-        if meta_entry is not None:
-            raw_crop = meta_entry.get("crop")
-            crop_obj = CropBox.model_validate(raw_crop) if isinstance(raw_crop, dict) else None
-            caption_val = (
-                str(meta_entry["caption"])
-                if isinstance(meta_entry.get("caption"), str)
-                else item.caption
-            )
-            tags_val = (
-                [str(t) for t in meta_entry["tags"]]
-                if isinstance(meta_entry.get("tags"), list)
-                else None
-            )
-            status_val = meta_entry.get("status")
-            if status_val not in ("ready", "tagged", "excluded"):
-                status_val = None
-            update_payload = DatasetItemUpdate(
-                caption=caption_val,
-                tags=tags_val,
-                crop=crop_obj,
-                status=status_val,
-            )
-        elif not item.caption:
-            hf_cap = hf_captions.get(str(img_path.resolve())) or hf_captions.get(
-                img_path.name.lower()
-            )
-            if hf_cap:
-                update_payload = DatasetItemUpdate(caption=hf_cap)
+def import_collection_from_staged_dir(
+    staging_dir: Path,
+    staged_archives: list[Path],
+    *,
+    fallback_name: str = "Imported Dataset",
+    explicit_name: str | None = None,
+) -> CollectionImportResult:
+    """Finish importing a collection whose uploaded files are already streamed to staging_dir."""
+    try:
+        for archive_path in staged_archives:
+            if len(staged_archives) == 1:
+                fallback_name = _strip_archive_ext(archive_path.name)
+            extract_target = staging_dir / f"_extracted_{uuid.uuid4().hex[:6]}"
+            extract_archive(archive_path, extract_target)
+            archive_path.unlink(missing_ok=True)
 
-        if update_payload is not None:
-            updated = service.update_item(created_ds.id, item.id, update_payload)
-            if updated is not None:
-                item = updated
-
-        imported.append(item)
-
-    refreshed_ds = service.get_dataset(created_ds.id) or created_ds
-    return CollectionImportResult(
-        dataset=refreshed_ds,
-        import_result=ImportResult(
-            imported_count=len(imported),
-            skipped_count=skipped,
-            errors=errors,
-            items=imported,
-        ),
-        from_manifest=from_manifest,
-        inferred_source=inferred_source,
-    )
+        return _build_collection_from_root(
+            staging_dir,
+            fallback_name=fallback_name,
+            explicit_name=explicit_name,
+            cleanup_dir=staging_dir,
+        )
+    except Exception:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        raise
 
 
 def import_collection_from_uploads(
@@ -298,14 +351,14 @@ def import_collection_from_uploads(
     staging_dir.mkdir(parents=True, exist_ok=True)
     staging_root = staging_dir.resolve()
     staged_archives: list[Path] = []
-    fallback_name = "Imported Dataset"
+    fallback_name: str | None = None
 
     try:
-        for idx, (filename, content) in enumerate(files):
+        for filename, content in files:
             rel = sanitize_relative_path(filename)
             if rel is None:
                 continue
-            if idx == 0:
+            if fallback_name is None:
                 fallback_name = rel.parts[0] if len(rel.parts) > 1 else _strip_archive_ext(rel.name)
             dest = (staging_root / rel).resolve()
             if not dest.is_relative_to(staging_root):
@@ -321,18 +374,11 @@ def import_collection_from_uploads(
                     f"{dest.name}: .rar/.7z archives are not supported (use .zip or .tar.gz)"
                 )
 
-        for archive_path in staged_archives:
-            if len(staged_archives) == 1:
-                fallback_name = _strip_archive_ext(archive_path.name)
-            extract_target = staging_dir / f"_extracted_{uuid.uuid4().hex[:6]}"
-            extract_archive(archive_path, extract_target)
-            archive_path.unlink(missing_ok=True)
-
-        return _build_collection_from_root(
+        return import_collection_from_staged_dir(
             staging_dir,
-            fallback_name=fallback_name,
+            staged_archives,
+            fallback_name=fallback_name or "Imported Dataset",
             explicit_name=explicit_name,
-            cleanup_dir=staging_dir,
         )
     except Exception:
         shutil.rmtree(staging_dir, ignore_errors=True)

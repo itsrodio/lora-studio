@@ -1806,6 +1806,11 @@ export interface components {
              * @default false
              */
             bitsandbytes_installed: boolean;
+            /**
+             * Spandrel Installed
+             * @default false
+             */
+            spandrel_installed: boolean;
             /** Ml Venv Path */
             ml_venv_path?: string | null;
             /**

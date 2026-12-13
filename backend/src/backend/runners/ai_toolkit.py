@@ -6,8 +6,11 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
+import threading
+import time
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -21,6 +24,7 @@ from PIL import Image, ImageDraw, ImageOps
 from backend.config import get_engines_dir, get_jobs_dir, get_ml_python
 from backend.dataset import service as dataset_service
 from backend.db import get_conn
+from backend.process_utils import terminate_process_tree
 from backend.runners.presets import BASE_MODELS
 from backend.runners.schemas import (
     SampleImage,
@@ -282,22 +286,43 @@ def _resolve_ai_toolkit_run_py(custom_path: str | None) -> Path | None:
     return None
 
 
-def _scan_samples(job_id: str, work_dir: Path) -> list[SampleImage]:
-    if not work_dir.is_dir():
+_SAMPLE_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+_UPDATABLE_JOB_COLUMNS = frozenset(
+    {
+        "status",
+        "current_step",
+        "total_steps",
+        "last_loss",
+        "steps_per_sec",
+        "eta_seconds",
+        "output_path",
+        "error_message",
+        "started_at",
+        "finished_at",
+    }
+)
+
+
+def _scan_samples(job_id: str, work_dir: Path | None) -> list[SampleImage]:
+    if work_dir is None or not work_dir.is_dir():
         return []
+    output_dir = work_dir / "output"
+    scan_root = output_dir if output_dir.is_dir() else work_dir
     images: list[SampleImage] = []
-    for path in sorted(work_dir.rglob("*")):
+    for path in sorted(scan_root.rglob("*")):
         if not path.is_file():
             continue
-        if path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+        if path.suffix.lower() not in _SAMPLE_IMAGE_EXTS:
             continue
-        # Only pick generated samples inside output/ or samples/, never the exported dataset/
-        rel_parts = path.relative_to(work_dir).parts
-        if rel_parts and rel_parts[0] == "dataset":
+        try:
+            rel_parts = path.relative_to(work_dir).parts
+            if rel_parts and rel_parts[0] == "dataset":
+                continue
+            stat = path.stat()
+        except OSError, ValueError:
             continue
         step_match = _STEP_FROM_FILENAME_RE.search(path.stem)
         step = int(step_match.group("step")) if step_match else None
-        stat = path.stat()
         images.append(
             SampleImage(
                 filename=path.name,
@@ -309,22 +334,32 @@ def _scan_samples(job_id: str, work_dir: Path) -> list[SampleImage]:
     return images
 
 
-def _find_latest_safetensors(work_dir: Path) -> Path | None:
-    if not work_dir.is_dir():
+def _find_latest_safetensors(work_dir: Path | None) -> Path | None:
+    if work_dir is None or not work_dir.is_dir():
         return None
-    files = [p for p in work_dir.rglob("*.safetensors") if p.is_file()]
+    output_dir = work_dir / "output"
+    scan_root = output_dir if output_dir.is_dir() else work_dir
+    files: list[tuple[float, Path]] = []
+    for p in scan_root.rglob("*.safetensors"):
+        try:
+            if p.is_file():
+                files.append((p.stat().st_mtime, p))
+        except OSError:
+            continue
     if not files:
         return None
-    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    return files[0]
+    files.sort(key=lambda pair: pair[0], reverse=True)
+    return files[0][1]
 
 
 @dataclass
 class _ActiveJob:
     process: subprocess.Popen[str] | None = None
+    task: asyncio.Task[None] | None = None
     cancelled: bool = False
     logs: list[str] = field(default_factory=list)
     subscribers: set[asyncio.Queue[dict[str, Any]]] = field(default_factory=set)
+    lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class TrainingManager:
@@ -341,7 +376,7 @@ class TrainingManager:
 
     def _row_to_job(self, row: dict[str, Any], include_details: bool = True) -> TrainingJob:
         job_id = row["id"]
-        work_dir = Path(row["work_dir"]) if row["work_dir"] else Path(".")
+        work_dir = Path(row["work_dir"]) if row["work_dir"] else None
         metrics: list[TrainingMetricPoint] = []
         samples: list[SampleImage] = []
 
@@ -369,7 +404,9 @@ class TrainingManager:
             samples = _scan_samples(job_id, work_dir)
 
         artifact = (
-            Path(row["output_path"]) if row["output_path"] else _find_latest_safetensors(work_dir)
+            Path(row["output_path"])
+            if row["output_path"]
+            else (_find_latest_safetensors(work_dir) if include_details else None)
         )
         has_artifact = bool(artifact and artifact.is_file())
 
@@ -411,20 +448,29 @@ class TrainingManager:
         return self._row_to_job(dict(row), include_details=True)
 
     def get_sample_path(self, job_id: str, filename: str) -> Path | None:
-        job = self.get_job(job_id)
-        if job is None:
-            return None
         safe_name = Path(filename).name
-        work_dir = Path(job.work_dir)
-        for path in work_dir.rglob(safe_name):
-            if path.is_file() and path.relative_to(work_dir).parts[0] != "dataset":
-                return path
+        if safe_name != filename or Path(safe_name).suffix.lower() not in _SAMPLE_IMAGE_EXTS:
+            return None
+        job = self.get_job(job_id)
+        if job is None or not job.work_dir:
+            return None
+        work_dir = Path(job.work_dir).resolve()
+        scan_root = (work_dir / "output") if (work_dir / "output").is_dir() else work_dir
+        for path in scan_root.rglob("*"):
+            if path.name != safe_name or not path.is_file():
+                continue
+            try:
+                resolved = path.resolve()
+                if not resolved.is_relative_to(work_dir):
+                    continue
+                if resolved.relative_to(work_dir).parts[0] == "dataset":
+                    continue
+                return resolved
+            except OSError, ValueError:
+                continue
         return None
 
     def get_artifact_path(self, job_id: str) -> Path | None:
-        job = self.get_job(job_id)
-        if job is None:
-            return None
         with get_conn() as conn:
             row = conn.execute(
                 "SELECT output_path, work_dir FROM training_jobs WHERE id = ?", (job_id,)
@@ -435,19 +481,47 @@ class TrainingManager:
             p = Path(row["output_path"])
             if p.is_file():
                 return p
-        return _find_latest_safetensors(Path(row["work_dir"]))
+        work_dir = Path(row["work_dir"]) if row["work_dir"] else None
+        return _find_latest_safetensors(work_dir)
 
     def delete_job(self, job_id: str) -> bool:
         active = self._active.get(job_id)
-        if active and active.process and active.process.poll() is None:
-            raise RuntimeError("Cannot delete a running training job. Stop it first.")
-        with get_conn() as conn:
+        if active is not None:
+            with active.lock:
+                proc_running = active.process is not None and active.process.poll() is None
+                task_running = active.task is not None and not active.task.done()
+            if proc_running or task_running:
+                raise RuntimeError("Cannot delete a running training job. Stop it first.")
+
+        with get_conn(immediate=True) as conn:
+            row = conn.execute(
+                "SELECT status, work_dir FROM training_jobs WHERE id = ?", (job_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            if row["status"] in ("pending", "exporting", "running"):
+                raise RuntimeError("Cannot delete a running training job. Stop it first.")
             cursor = conn.execute("DELETE FROM training_jobs WHERE id = ?", (job_id,))
-            return cursor.rowcount > 0
+            deleted = cursor.rowcount > 0
+
+        if deleted:
+            self._active.pop(job_id, None)
+            if row["work_dir"]:
+                try:
+                    work_dir = Path(row["work_dir"]).resolve()
+                    jobs_root = get_jobs_dir().resolve()
+                    if work_dir.is_relative_to(jobs_root) and work_dir != jobs_root:
+                        shutil.rmtree(work_dir, ignore_errors=True)
+                except OSError:
+                    pass
+        return deleted
 
     def _update_job_fields(self, job_id: str, **fields: Any) -> None:
         if not fields:
             return
+        invalid = set(fields) - _UPDATABLE_JOB_COLUMNS
+        if invalid:
+            raise ValueError(f"Unsupported training_jobs column(s): {', '.join(sorted(invalid))}")
         set_clause = ", ".join(f"{k} = ?" for k in fields)
         values = [*fields.values(), job_id]
         with get_conn() as conn:
@@ -494,7 +568,7 @@ class TrainingManager:
         )
 
     async def start_job(self, config: TrainingConfig) -> TrainingJob:
-        ds = dataset_service.get_dataset(config.dataset_id)
+        ds = await asyncio.to_thread(dataset_service.get_dataset, config.dataset_id)
         if ds is None:
             raise ValueError("Dataset not found")
 
@@ -504,41 +578,48 @@ class TrainingManager:
         output_dir = work_dir / "output"
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        preview = build_ai_toolkit_yaml(config, str(dataset_dir), str(output_dir))
+        preview = await asyncio.to_thread(
+            build_ai_toolkit_yaml, config, str(dataset_dir), str(output_dir)
+        )
         now = _now_iso()
 
-        with get_conn() as conn:
-            conn.execute(
-                """
-                INSERT INTO training_jobs (
-                    id, dataset_id, name, engine, base_model, status, config_json,
-                    yaml_config, work_dir, current_step, total_steps, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    job_id,
-                    config.dataset_id,
-                    config.name.strip(),
-                    "ai-toolkit",
-                    config.base_model,
-                    "exporting",
-                    config.model_dump_json(),
-                    preview.yaml_content,
-                    str(work_dir),
-                    0,
-                    config.steps,
-                    now,
-                ),
-            )
+        def _insert_job() -> None:
+            with get_conn() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO training_jobs (
+                        id, dataset_id, name, engine, base_model, status, config_json,
+                        yaml_config, work_dir, current_step, total_steps, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        job_id,
+                        config.dataset_id,
+                        config.name.strip(),
+                        "ai-toolkit",
+                        config.base_model,
+                        "exporting",
+                        config.model_dump_json(),
+                        preview.yaml_content,
+                        str(work_dir),
+                        0,
+                        config.steps,
+                        now,
+                    ),
+                )
 
-        self._active[job_id] = _ActiveJob()
-        asyncio.create_task(
+        await asyncio.to_thread(_insert_job)
+
+        active = _ActiveJob()
+        self._active[job_id] = active
+        active.task = asyncio.create_task(
             self._execute_job(
                 job_id, config, work_dir, dataset_dir, output_dir, preview.yaml_content
-            )
+            ),
+            name=f"training-{job_id}",
         )
 
-        job = self.get_job(job_id)
+        job = await asyncio.to_thread(self.get_job, job_id)
         assert job is not None
         return job
 
@@ -549,6 +630,19 @@ class TrainingManager:
             if len(active.logs) > 500:
                 active.logs = active.logs[-500:]
         self._broadcast(job_id, {"type": "log", "line": line})
+
+    def _maybe_evict_active(self, job_id: str) -> None:
+        active = self._active.get(job_id)
+        if active is None:
+            return
+        with active.lock:
+            done = (
+                active.process is None
+                and (active.task is None or active.task.done())
+                and not active.subscribers
+            )
+        if done:
+            self._active.pop(job_id, None)
 
     async def _execute_job(
         self,
@@ -568,15 +662,26 @@ class TrainingManager:
                 dataset_dir,
                 config.trigger_word,
             )
+            with active.lock:
+                cancelled_after_export = active.cancelled
+            if cancelled_after_export:
+                await asyncio.to_thread(
+                    self._update_job_fields, job_id, status="stopped", finished_at=_now_iso()
+                )
+                self._broadcast(job_id, {"type": "status", "status": "stopped"})
+                return
+
             config_file = work_dir / "config.yaml"
-            config_file.write_text(yaml_content, encoding="utf-8")
+            await asyncio.to_thread(config_file.write_text, yaml_content, "utf-8")
             self._emit_log(
                 job_id,
                 f"[LoRA Studio] Exported {exported_count} image/caption pair(s) to {dataset_dir}",
             )
             self._emit_log(job_id, f"[LoRA Studio] Wrote ai-toolkit config to {config_file}")
 
-            self._update_job_fields(job_id, status="running", started_at=_now_iso())
+            await asyncio.to_thread(
+                self._update_job_fields, job_id, status="running", started_at=_now_iso()
+            )
             self._broadcast(job_id, {"type": "status", "status": "running"})
 
             if config.dry_run:
@@ -591,13 +696,19 @@ class TrainingManager:
                     "or enable Dry-Run Simulation to test the export and monitoring pipeline."
                 )
                 self._emit_log(job_id, f"[Error] {err}")
-                self._update_job_fields(
-                    job_id, status="failed", error_message=err, finished_at=_now_iso()
+                await asyncio.to_thread(
+                    self._update_job_fields,
+                    job_id,
+                    status="failed",
+                    error_message=err,
+                    finished_at=_now_iso(),
                 )
                 self._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
                 return
 
-            runner_py = str(get_ml_python() or sys.executable)
+            ml_py = get_ml_python()
+            runner_py = str(ml_py or sys.executable)
+            uses_ml_venv = ml_py is not None
             self._emit_log(
                 job_id,
                 f"[LoRA Studio] Launching: {runner_py} {run_py} {config_file}",
@@ -609,13 +720,17 @@ class TrainingManager:
                 job_id,
                 active,
                 runner_py,
+                uses_ml_venv,
                 run_py,
                 config_file,
                 work_dir,
             )
-            artifact = _find_latest_safetensors(work_dir)
-            if active.cancelled:
-                self._update_job_fields(
+            artifact = await asyncio.to_thread(_find_latest_safetensors, work_dir)
+            with active.lock:
+                was_cancelled = active.cancelled
+            if was_cancelled:
+                await asyncio.to_thread(
+                    self._update_job_fields,
                     job_id,
                     status="stopped",
                     output_path=str(artifact) if artifact else None,
@@ -623,7 +738,8 @@ class TrainingManager:
                 )
                 self._broadcast(job_id, {"type": "status", "status": "stopped"})
             elif rc == 0:
-                self._update_job_fields(
+                await asyncio.to_thread(
+                    self._update_job_fields,
                     job_id,
                     status="completed",
                     current_step=config.steps,
@@ -633,7 +749,8 @@ class TrainingManager:
                 self._broadcast(job_id, {"type": "status", "status": "completed"})
             else:
                 err = f"ai-toolkit exited with code {rc}"
-                self._update_job_fields(
+                await asyncio.to_thread(
+                    self._update_job_fields,
                     job_id,
                     status="failed",
                     error_message=err,
@@ -644,12 +761,17 @@ class TrainingManager:
         except Exception as exc:
             err = format_exception(exc)
             self._emit_log(job_id, f"[Error] {err}")
-            self._update_job_fields(
-                job_id, status="failed", error_message=err, finished_at=_now_iso()
+            await asyncio.to_thread(
+                self._update_job_fields,
+                job_id,
+                status="failed",
+                error_message=err,
+                finished_at=_now_iso(),
             )
             self._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
         finally:
-            active.process = None
+            with active.lock:
+                active.process = None
 
     def _run_ai_toolkit_subprocess(
         self,
@@ -657,62 +779,116 @@ class TrainingManager:
         job_id: str,
         active: _ActiveJob,
         runner_py: str,
+        uses_ml_venv: bool,
         run_py: Path,
         config_file: Path,
         work_dir: Path,
     ) -> int:
-        creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-        proc = subprocess.Popen(
-            [runner_py, str(run_py), str(config_file)],
-            cwd=str(run_py.parent),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=build_hf_env(),
-            creationflags=creationflags,
-        )
-        active.process = proc
-        seen_samples: set[str] = set()
+        with active.lock:
+            if active.cancelled:
+                return 0
 
-        assert proc.stdout is not None
-        for raw_line in proc.stdout:
-            line = raw_line.rstrip()
-            if not line:
-                continue
-            loop.call_soon_threadsafe(self._emit_log, job_id, line)
-            parsed = parse_training_log_line(line)
-            if parsed:
-                point = self._record_metric(
-                    job_id,
-                    step=parsed["step"],
-                    total_steps=parsed["total_steps"],
-                    loss=parsed["loss"],
-                    lr=parsed["learning_rate"],
-                    steps_per_sec=parsed["steps_per_sec"],
-                )
-                loop.call_soon_threadsafe(
-                    self._broadcast,
-                    job_id,
-                    {
-                        "type": "metric",
-                        "metric": point.model_dump(),
-                        "current_step": parsed["step"],
-                        "total_steps": parsed["total_steps"],
-                        "steps_per_sec": parsed["steps_per_sec"],
-                    },
-                )
+        env = build_hf_env()
+        env["PYTHONUNBUFFERED"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+        if uses_ml_venv:
+            env.pop("PYTHONPATH", None)
+            env.pop("PYTHONHOME", None)
+            env.pop("VIRTUAL_ENV", None)
+
+        creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        proc: subprocess.Popen[str] | None = None
+        try:
+            proc = subprocess.Popen(
+                [runner_py, str(run_py), str(config_file)],
+                cwd=str(run_py.parent),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+                creationflags=creationflags,
+            )
+            with active.lock:
+                if active.cancelled:
+                    active.process = None
+                    should_abort = True
+                else:
+                    active.process = proc
+                    should_abort = False
+            if should_abort:
+                terminate_process_tree(proc)
+                return 0
+
+            seen_samples: set[str] = set()
+            last_sample_scan = 0.0
+
+            assert proc.stdout is not None
+            for raw_line in proc.stdout:
+                line = raw_line.rstrip()
+                if not line:
+                    continue
+                with contextlib.suppress(RuntimeError):
+                    loop.call_soon_threadsafe(self._emit_log, job_id, line)
+                parsed = parse_training_log_line(line)
+                if parsed:
+                    point = self._record_metric(
+                        job_id,
+                        step=parsed["step"],
+                        total_steps=parsed["total_steps"],
+                        loss=parsed["loss"],
+                        lr=parsed["learning_rate"],
+                        steps_per_sec=parsed["steps_per_sec"],
+                    )
+                    with contextlib.suppress(RuntimeError):
+                        loop.call_soon_threadsafe(
+                            self._broadcast,
+                            job_id,
+                            {
+                                "type": "metric",
+                                "metric": point.model_dump(),
+                                "current_step": parsed["step"],
+                                "total_steps": parsed["total_steps"],
+                                "steps_per_sec": parsed["steps_per_sec"],
+                            },
+                        )
+
+                now_mono = time.monotonic()
+                if now_mono - last_sample_scan >= 2.5 or "sample" in line.lower():
+                    last_sample_scan = now_mono
+                    for sample in _scan_samples(job_id, work_dir):
+                        if sample.filename not in seen_samples:
+                            seen_samples.add(sample.filename)
+                            with contextlib.suppress(RuntimeError):
+                                loop.call_soon_threadsafe(
+                                    self._broadcast,
+                                    job_id,
+                                    {"type": "sample", "sample": sample.model_dump()},
+                                )
+
+            # Final sample pass after process exit
             for sample in _scan_samples(job_id, work_dir):
                 if sample.filename not in seen_samples:
                     seen_samples.add(sample.filename)
-                    loop.call_soon_threadsafe(
-                        self._broadcast,
-                        job_id,
-                        {"type": "sample", "sample": sample.model_dump()},
-                    )
+                    with contextlib.suppress(RuntimeError):
+                        loop.call_soon_threadsafe(
+                            self._broadcast,
+                            job_id,
+                            {"type": "sample", "sample": sample.model_dump()},
+                        )
 
-        return proc.wait()
+            return proc.wait()
+        finally:
+            if proc is not None:
+                if proc.poll() is None:
+                    terminate_process_tree(proc)
+                if proc.stdout is not None:
+                    with contextlib.suppress(Exception):
+                        proc.stdout.close()
+            with active.lock:
+                if active.process is proc:
+                    active.process = None
 
     async def _run_dry_run(
         self,
@@ -732,7 +908,9 @@ class TrainingManager:
         self._emit_log(job_id, "[Dry-Run] Validated exported dataset and ai-toolkit YAML config.")
         for tick in range(1, num_ticks + 1):
             if active.cancelled:
-                self._update_job_fields(job_id, status="stopped", finished_at=_now_iso())
+                await asyncio.to_thread(
+                    self._update_job_fields, job_id, status="stopped", finished_at=_now_iso()
+                )
                 self._broadcast(job_id, {"type": "status", "status": "stopped"})
                 return
             await asyncio.sleep(0.25)
@@ -749,7 +927,9 @@ class TrainingManager:
                 f"{rate:.2f}it/s, lr: {config.learning_rate:.1e} loss: {loss:.4f}]"
             )
             self._emit_log(job_id, line)
-            point = self._record_metric(job_id, step, total, loss, config.learning_rate, rate)
+            point = await asyncio.to_thread(
+                self._record_metric, job_id, step, total, loss, config.learning_rate, rate
+            )
             self._broadcast(
                 job_id,
                 {
@@ -762,7 +942,9 @@ class TrainingManager:
             )
             if tick in (5, 10, 15, 20):
                 sample_file = samples_dir / f"sample_step_{step:05d}.png"
-                self._create_dry_run_sample(sample_file, config.name, step, loss)
+                await asyncio.to_thread(
+                    self._create_dry_run_sample, sample_file, config.name, step, loss
+                )
                 sample = SampleImage(
                     filename=sample_file.name,
                     step=step,
@@ -783,10 +965,13 @@ class TrainingManager:
                 }
             }
         ).encode("utf-8")
-        artifact_path.write_bytes(len(header).to_bytes(8, "little") + header)
+        await asyncio.to_thread(
+            artifact_path.write_bytes, len(header).to_bytes(8, "little") + header
+        )
 
         self._emit_log(job_id, f"[Dry-Run] Saved checkpoint artifact: {artifact_path.name}")
-        self._update_job_fields(
+        await asyncio.to_thread(
+            self._update_job_fields,
             job_id,
             status="completed",
             current_step=total,
@@ -808,17 +993,20 @@ class TrainingManager:
         img.save(path, format="PNG")
 
     def list_active_jobs(self) -> list[TrainingJob]:
-        active_ids = {job_id for job_id, state in self._active.items() if not state.cancelled}
+        active_ids = [job_id for job_id, state in list(self._active.items()) if not state.cancelled]
         if not active_ids:
             return []
-        return [
-            job
-            for job in self.list_jobs()
-            if job.id in active_ids and job.status in ("pending", "exporting", "running")
-        ]
+        placeholders = ",".join("?" for _ in active_ids)
+        with get_conn() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM training_jobs WHERE id IN ({placeholders}) "
+                f"AND status IN ('pending', 'exporting', 'running') ORDER BY created_at DESC",
+                active_ids,
+            ).fetchall()
+        return [self._row_to_job(dict(r), include_details=False) for r in rows]
 
     async def stop_all_active(self) -> int:
-        active_jobs = self.list_active_jobs()
+        active_jobs = await asyncio.to_thread(self.list_active_jobs)
         for job in active_jobs:
             await self.stop_job(job.id)
         return len(active_jobs)
@@ -826,24 +1014,26 @@ class TrainingManager:
     async def stop_job(self, job_id: str) -> TrainingJob | None:
         active = self._active.get(job_id)
         if active is not None:
-            active.cancelled = True
-            proc = active.process
+            with active.lock:
+                active.cancelled = True
+                proc = active.process
             if proc is not None and proc.poll() is None:
-                proc.terminate()
-                try:
-                    await asyncio.to_thread(proc.wait, 5.0)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-        job = self.get_job(job_id)
+                await asyncio.to_thread(terminate_process_tree, proc, 5.0)
+        job = await asyncio.to_thread(self.get_job, job_id)
         if job is None:
             return None
         if job.status in ("pending", "exporting", "running"):
-            self._update_job_fields(job_id, status="stopped", finished_at=_now_iso())
+            await asyncio.to_thread(
+                self._update_job_fields, job_id, status="stopped", finished_at=_now_iso()
+            )
             self._broadcast(job_id, {"type": "status", "status": "stopped"})
-        return self.get_job(job_id)
+        return await asyncio.to_thread(self.get_job, job_id)
+
+    def clear_active_for_tests(self) -> None:
+        self._active.clear()
 
     async def subscribe(self, job_id: str) -> AsyncIterator[str]:
-        job = self.get_job(job_id)
+        job = await asyncio.to_thread(self.get_job, job_id)
         if job is None:
             yield f"data: {json.dumps({'type': 'error', 'error': 'Job not found'})}\n\n"
             return
@@ -872,6 +1062,7 @@ class TrainingManager:
                     yield ": keepalive\n\n"
         finally:
             active.subscribers.discard(queue)
+            self._maybe_evict_active(job_id)
 
 
 training_manager = TrainingManager()

@@ -241,5 +241,7 @@ def build_hf_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
     managed_models_dir = raw.get("managed_models_dir", "").strip()
     if managed_models_dir:
         env["HF_HOME"] = managed_models_dir
+        # Ensure an inherited HUGGINGFACE_HUB_CACHE does not override managed HF_HOME
+        env.pop("HUGGINGFACE_HUB_CACHE", None)
 
     return env

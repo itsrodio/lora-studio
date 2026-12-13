@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 ItemStatus = Literal["ready", "tagged", "excluded"]
 TriggerWordAction = Literal["prepend", "append", "remove"]
@@ -39,11 +39,17 @@ WarningSeverity = Literal["error", "warning", "info"]
 
 
 class CropBox(BaseModel):
-    x: float = Field(ge=0.0, le=1.0)
-    y: float = Field(ge=0.0, le=1.0)
+    x: float = Field(ge=0.0, lt=1.0)
+    y: float = Field(ge=0.0, lt=1.0)
     width: float = Field(gt=0.0, le=1.0)
     height: float = Field(gt=0.0, le=1.0)
     aspect_label: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_bounds(self) -> CropBox:
+        if self.x + self.width > 1.001 or self.y + self.height > 1.001:
+            raise ValueError("CropBox exceeds normalized image bounds (x+width and y+height <= 1)")
+        return self
 
 
 class DatasetCreate(BaseModel):
@@ -52,12 +58,30 @@ class DatasetCreate(BaseModel):
     trigger_word: str = Field(default="", max_length=120)
     target_resolution: int = Field(default=1024, ge=256, le=2048)
 
+    @field_validator("name")
+    @classmethod
+    def _non_blank_name(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("Dataset name cannot be blank")
+        return stripped
+
 
 class DatasetUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
     trigger_word: str | None = Field(default=None, max_length=120)
     target_resolution: int | None = Field(default=None, ge=256, le=2048)
+
+    @field_validator("name")
+    @classmethod
+    def _non_blank_name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("Dataset name cannot be blank")
+        return stripped
 
 
 class DatasetSummary(BaseModel):
@@ -159,6 +183,14 @@ class BatchTriggerWordRequest(BaseModel):
     trigger_word: str = Field(min_length=1, max_length=120)
     separator: str = ", "
     item_ids: list[str] | None = None
+
+    @field_validator("trigger_word")
+    @classmethod
+    def _non_blank_trigger(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("Trigger word cannot be blank")
+        return stripped
 
 
 class BatchReplaceRequest(BaseModel):
@@ -340,7 +372,7 @@ class AutotagStartRequest(BaseModel):
     item_ids: list[str] | None = None
 
 
-class AutotagJobStatus(BaseModel):
+class WorkerJobStatus(BaseModel):
     job_id: str | None = None
     dataset_id: str
     status: AutotagStatusType = "idle"
@@ -349,6 +381,10 @@ class AutotagJobStatus(BaseModel):
     total: int = 0
     message: str = ""
     error: str | None = None
+
+
+class AutotagJobStatus(WorkerJobStatus):
+    pass
 
 
 class AutoCropStartRequest(BaseModel):
@@ -360,15 +396,8 @@ class AutoCropStartRequest(BaseModel):
     item_ids: list[str] | None = None
 
 
-class AutoCropJobStatus(BaseModel):
-    job_id: str | None = None
-    dataset_id: str
-    status: AutotagStatusType = "idle"
-    model: str | None = None
-    processed: int = 0
-    total: int = 0
-    message: str = ""
-    error: str | None = None
+class AutoCropJobStatus(WorkerJobStatus):
+    pass
 
 
 class UpscaleStartRequest(BaseModel):
@@ -379,15 +408,8 @@ class UpscaleStartRequest(BaseModel):
     item_ids: list[str] | None = None
 
 
-class UpscaleJobStatus(BaseModel):
-    job_id: str | None = None
-    dataset_id: str
-    status: AutotagStatusType = "idle"
-    model: str | None = None
-    processed: int = 0
-    total: int = 0
-    message: str = ""
-    error: str | None = None
+class UpscaleJobStatus(WorkerJobStatus):
+    pass
 
 
 class DatasetExportRequest(BaseModel):

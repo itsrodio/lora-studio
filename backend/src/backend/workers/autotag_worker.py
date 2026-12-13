@@ -18,6 +18,28 @@ from typing import Any
 
 from PIL import Image, ImageOps, ImageStat
 
+try:
+    from backend.workers._common import (
+        best_4bit_compute_dtype,
+        emit,
+        from_pretrained_cached,
+        patch_florence2_transformers_compat,
+        tie_florence2_weights,
+        transformers_dtype_kwarg,
+    )
+except ImportError:
+    from _common import (  # type: ignore[no-redef]
+        best_4bit_compute_dtype,
+        emit,
+        from_pretrained_cached,
+        patch_florence2_transformers_compat,
+        tie_florence2_weights,
+        transformers_dtype_kwarg,
+    )
+
+# Backward-compatible alias for unit tests
+_from_pretrained_cached = from_pretrained_cached
+
 # Prevent transformers>=5 from hitting HF /api/kernels/... unless explicitly enabled.
 os.environ.setdefault("USE_HUB_KERNELS", "0")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -25,28 +47,6 @@ os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 _UPLOAD_PREFIX_RE = re.compile(r"^[0-9a-f]{8}_", re.IGNORECASE)
 _CAMERA_TOKENS = {"img", "dsc", "pxl", "dcim", "photo", "image", "pic", "mvimg", "wa", "vid"}
 _RETRY_AFTER_RE = re.compile(r"Retry after\s+(\d+)\s+seconds?", re.IGNORECASE)
-
-
-def _from_pretrained_cached(
-    loader: Any,
-    model_id: str,
-    *,
-    offline_first: bool = True,
-    label: str = "model",
-    **kwargs: Any,
-) -> Any:
-    """Load from local Hugging Face cache first to avoid unnecessary Hub API calls."""
-    if offline_first:
-        try:
-            return loader.from_pretrained(model_id, local_files_only=True, **kwargs)
-        except OSError:
-            emit(
-                {
-                    "type": "status",
-                    "message": f"Downloading {model_id} ({label}) from Hugging Face Hub...",
-                }
-            )
-    return loader.from_pretrained(model_id, **kwargs)
 
 
 def _format_worker_error(exc: Exception) -> str:
@@ -76,10 +76,6 @@ def _format_worker_error(exc: Exception) -> str:
         )
 
     return f"Auto-tagger failed: {raw}"
-
-
-def emit(event: dict[str, Any]) -> None:
-    print(json.dumps(event, ensure_ascii=False), flush=True)
 
 
 def _strip_phrases(text: str, phrases: list[str]) -> str:
@@ -192,47 +188,12 @@ def _heuristic_caption(item: dict[str, Any], prompt_style: str) -> str:
     )
 
 
-def _patch_florence2_transformers_compat() -> None:
-    """Apply runtime compatibility shims so Florence-2 remote code works on transformers>=5.x."""
-    from transformers import PretrainedConfig, PreTrainedTokenizerBase  # type: ignore[import-not-found]
-
-    if not hasattr(PretrainedConfig, "forced_bos_token_id"):
-        PretrainedConfig.forced_bos_token_id = None  # type: ignore[attr-defined]
-
-    if not hasattr(PreTrainedTokenizerBase, "additional_special_tokens"):
-        PreTrainedTokenizerBase.additional_special_tokens = property(  # type: ignore[attr-defined]
-            lambda self: list(getattr(self, "extra_special_tokens", []) or [])
-        )
-
-
-def _tie_florence2_weights(model: Any) -> None:
-    """Ensure tied language-model embeddings & lm_head share weights on transformers>=5.x."""
-    lm = getattr(model, "language_model", None)
-    if lm is None:
-        return
-    inner = getattr(lm, "model", None)
-    shared = getattr(inner, "shared", None) if inner is not None else None
-    if shared is None or not hasattr(shared, "weight"):
-        return
-    for target in (
-        getattr(getattr(inner, "encoder", None), "embed_tokens", None),
-        getattr(getattr(inner, "decoder", None), "embed_tokens", None),
-        getattr(lm, "lm_head", None),
-    ):
-        if (
-            target is not None
-            and hasattr(target, "weight")
-            and target.weight.data_ptr() != shared.weight.data_ptr()
-        ):
-            target.weight = shared.weight
-
-
 def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     import torch  # type: ignore[import-not-found]
     import transformers  # type: ignore[import-not-found]
     from transformers import AutoModelForCausalLM, AutoProcessor  # type: ignore[import-not-found]
 
-    _patch_florence2_transformers_compat()
+    patch_florence2_transformers_compat()
 
     model_id = cfg.get("hf_model_id") or "microsoft/Florence-2-base"
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -244,17 +205,15 @@ def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
 
     offline_first = bool(cfg.get("offline_first", True))
     emit({"type": "status", "message": f"Loading {model_id} on {device}..."})
-    processor = _from_pretrained_cached(
+    processor = from_pretrained_cached(
         AutoProcessor,
         model_id,
         offline_first=offline_first,
         label="processor",
         trust_remote_code=True,
     )
-    dtype_kw = (
-        "dtype" if str(getattr(transformers, "__version__", "")).startswith("5.") else "torch_dtype"
-    )
-    model = _from_pretrained_cached(
+    dtype_kw = transformers_dtype_kwarg(transformers)
+    model = from_pretrained_cached(
         AutoModelForCausalLM,
         model_id,
         offline_first=offline_first,
@@ -263,7 +222,7 @@ def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
         attn_implementation="eager",
         trust_remote_code=True,
     )
-    _tie_florence2_weights(model)
+    tie_florence2_weights(model)
     model = model.to(device)
     model.eval()
 
@@ -306,6 +265,7 @@ def _run_qwen25vl(
     default_model_id: str = "Qwen/Qwen2.5-VL-7B-Instruct",
 ) -> None:
     import torch  # type: ignore[import-not-found]
+    import transformers  # type: ignore[import-not-found]
     from transformers import (  # type: ignore[import-not-found]
         AutoProcessor,
         BitsAndBytesConfig,
@@ -316,28 +276,29 @@ def _run_qwen25vl(
     quant = cfg.get("quantization", "4bit")
     emit({"type": "status", "message": f"Loading {model_id} ({quant})..."})
 
+    dtype_kw = transformers_dtype_kwarg(transformers)
     kwargs: dict[str, Any] = {"device_map": "auto"}
     if quant == "4bit":
         kwargs["quantization_config"] = BitsAndBytesConfig(
             load_in_4bit=True,
-            bnb_4bit_compute_dtype=torch.bfloat16,
+            bnb_4bit_compute_dtype=best_4bit_compute_dtype(torch),
             bnb_4bit_quant_type="nf4",
             bnb_4bit_use_double_quant=True,
         )
     elif quant == "bf16":
-        kwargs["dtype"] = torch.bfloat16
+        kwargs[dtype_kw] = torch.bfloat16
     elif quant == "fp16":
-        kwargs["dtype"] = torch.float16
+        kwargs[dtype_kw] = torch.float16
 
     offline_first = bool(cfg.get("offline_first", True))
-    processor = _from_pretrained_cached(
+    processor = from_pretrained_cached(
         AutoProcessor,
         model_id,
         offline_first=offline_first,
         label="processor",
         max_pixels=768 * 768,
     )
-    model = _from_pretrained_cached(
+    model = from_pretrained_cached(
         Qwen2_5_VLForConditionalGeneration,
         model_id,
         offline_first=offline_first,
@@ -395,6 +356,7 @@ def _run_qwen25vl(
 
 def _run_joycaption(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     import torch  # type: ignore[import-not-found]
+    import transformers  # type: ignore[import-not-found]
     from transformers import (  # type: ignore[import-not-found]
         AutoProcessor,
         BitsAndBytesConfig,
@@ -405,24 +367,28 @@ def _run_joycaption(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     quant = cfg.get("quantization", "4bit")
     emit({"type": "status", "message": f"Loading {model_id} ({quant})..."})
 
+    dtype_kw = transformers_dtype_kwarg(transformers)
+    compute_dtype = best_4bit_compute_dtype(torch)
     kwargs: dict[str, Any] = {"device_map": "auto"}
     if quant == "4bit":
         kwargs["quantization_config"] = BitsAndBytesConfig(
             load_in_4bit=True,
-            bnb_4bit_compute_dtype=torch.bfloat16,
+            bnb_4bit_compute_dtype=compute_dtype,
             bnb_4bit_quant_type="nf4",
         )
     elif quant == "bf16":
-        kwargs["torch_dtype"] = torch.bfloat16
+        kwargs[dtype_kw] = torch.bfloat16
+    elif quant == "fp16":
+        kwargs[dtype_kw] = torch.float16
 
     offline_first = bool(cfg.get("offline_first", True))
-    processor = _from_pretrained_cached(
+    processor = from_pretrained_cached(
         AutoProcessor,
         model_id,
         offline_first=offline_first,
         label="processor",
     )
-    model = _from_pretrained_cached(
+    model = from_pretrained_cached(
         LlavaForConditionalGeneration,
         model_id,
         offline_first=offline_first,
@@ -436,16 +402,35 @@ def _run_joycaption(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
         "Write a descriptive caption for this image in a formal tone.",
     )
     total = len(items)
+    emit({"type": "status", "message": f"Model loaded on {model.device}. Captioning 1/{total}..."})
     for idx, item in enumerate(items, start=1):
+        emit({"type": "status", "message": f"Captioning image {idx}/{total}..."})
         image = _load_item_image(item)
         convo = [
             {"role": "system", "content": "You are a helpful image captioner."},
-            {"role": "user", "content": prompt},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "image"},
+                    {"type": "text", "text": prompt},
+                ],
+            },
         ]
-        chat_text = processor.tokenizer.apply_chat_template(
-            convo, tokenize=False, add_generation_prompt=True
-        )
+        try:
+            chat_text = processor.apply_chat_template(
+                convo, tokenize=False, add_generation_prompt=True
+            )
+        except Exception:
+            fallback_convo = [
+                {"role": "system", "content": "You are a helpful image captioner."},
+                {"role": "user", "content": f"<image>\n{prompt}"},
+            ]
+            chat_text = processor.tokenizer.apply_chat_template(
+                fallback_convo, tokenize=False, add_generation_prompt=True
+            )
         inputs = processor(text=[chat_text], images=[image], return_tensors="pt").to(model.device)
+        if "pixel_values" in inputs and hasattr(model, "dtype"):
+            inputs["pixel_values"] = inputs["pixel_values"].to(model.dtype)
         with torch.inference_mode():
             out_ids = model.generate(**inputs, max_new_tokens=200, do_sample=False)
         trimmed = out_ids[:, inputs["input_ids"].shape[1] :]

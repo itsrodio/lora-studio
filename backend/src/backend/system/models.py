@@ -4,6 +4,7 @@ import json
 import os
 import struct
 import sys
+import threading
 import uuid
 from collections import Counter
 from datetime import UTC, datetime
@@ -543,8 +544,14 @@ def _classify_transformers_dir(
     return (arch, component, precision, hf_repo, total_size)
 
 
-def _scan_single_path(path_id: str, root_dir: Path) -> int:
+def _scan_single_path(
+    path_id: str,
+    root_dir: Path,
+    cancel_event: threading.Event | None = None,
+) -> int:
     """Incrementally index .safetensors files and Diffusers folders under root_dir."""
+    if cancel_event is not None and cancel_event.is_set():
+        return 0
     if not root_dir.is_dir():
         with get_conn() as conn:
             conn.execute("DELETE FROM indexed_models WHERE source_path_id = ?", (path_id,))
@@ -565,6 +572,8 @@ def _scan_single_path(path_id: str, root_dir: Path) -> int:
 
     root_depth = len(root_dir.parts)
     for current_root, dirnames, filenames in os.walk(root_dir):
+        if cancel_event is not None and cancel_event.is_set():
+            return 0
         cur_path = Path(current_root)
         depth = len(cur_path.parts) - root_depth
 
@@ -573,7 +582,11 @@ def _scan_single_path(path_id: str, root_dir: Path) -> int:
 
         # If this folder is a Diffusers pipeline root, index it as one unit and don't descend
         if "model_index.json" in filenames:
-            norm = str(cur_path.resolve())
+            try:
+                norm = str(cur_path.resolve())
+            except OSError:
+                dirnames.clear()
+                continue
             seen_paths.add(norm)
             try:
                 mtime = (cur_path / "model_index.json").stat().st_mtime
@@ -609,36 +622,39 @@ def _scan_single_path(path_id: str, root_dir: Path) -> int:
             for f in filenames
         )
         if "config.json" in filenames and has_weight_files:
-            norm = str(cur_path.resolve())
+            try:
+                norm = str(cur_path.resolve())
+            except OSError:
+                dirnames.clear()
+                continue
             seen_paths.add(norm)
             try:
                 mtime = (cur_path / "config.json").stat().st_mtime
             except OSError:
                 mtime = 0.0
-            arch, component, precision, hf_repo, size_bytes = _classify_transformers_dir(
-                cur_path, filenames
-            )
             cached = existing_cache.get(norm)
-            if size_bytes >= 1024 * 1024 and (
-                cached is None or abs(cached[0] - mtime) > 1e-3 or cached[1] != size_bytes
-            ):
-                display_name = hf_repo or cur_path.name
-                upserts.append(
-                    (
-                        str(uuid.uuid4()),
-                        norm,
-                        display_name,
-                        path_id,
-                        "transformers",
-                        arch,
-                        component,
-                        precision,
-                        size_bytes,
-                        mtime,
-                        hf_repo,
-                        now,
-                    )
+            if cached is None or abs(cached[0] - mtime) > 1e-3:
+                arch, component, precision, hf_repo, size_bytes = _classify_transformers_dir(
+                    cur_path, filenames
                 )
+                if size_bytes >= 1024 * 1024:
+                    display_name = hf_repo or cur_path.name
+                    upserts.append(
+                        (
+                            str(uuid.uuid4()),
+                            norm,
+                            display_name,
+                            path_id,
+                            "transformers",
+                            arch,
+                            component,
+                            precision,
+                            size_bytes,
+                            mtime,
+                            hf_repo,
+                            now,
+                        )
+                    )
             dirnames.clear()
             continue
 
@@ -651,13 +667,13 @@ def _scan_single_path(path_id: str, root_dir: Path) -> int:
             fpath = cur_path / fname
             try:
                 st = fpath.stat()
+                norm = str(fpath.resolve())
             except OSError:
                 continue
             # Skip tiny non-weight files (< 1 MB)
             if st.st_size < 1024 * 1024:
                 continue
 
-            norm = str(fpath.resolve())
             seen_paths.add(norm)
             cached = existing_cache.get(norm)
             if (
@@ -685,6 +701,9 @@ def _scan_single_path(path_id: str, root_dir: Path) -> int:
                     now,
                 )
             )
+
+    if cancel_event is not None and cancel_event.is_set():
+        return 0
 
     stale_paths = set(existing_cache.keys()) - seen_paths
     with get_conn() as conn:
@@ -803,10 +822,16 @@ def add_model_path(
     now = _now_iso()
 
     with get_conn() as conn:
-        existing = conn.execute(
-            "SELECT id FROM model_paths WHERE LOWER(path) = LOWER(?)",
-            (norm,),
-        ).fetchone()
+        if sys.platform == "win32":
+            existing = conn.execute(
+                "SELECT id FROM model_paths WHERE LOWER(path) = LOWER(?)",
+                (norm,),
+            ).fetchone()
+        else:
+            existing = conn.execute(
+                "SELECT id FROM model_paths WHERE path = ?",
+                (norm,),
+            ).fetchone()
         if existing:
             path_id = str(existing["id"])
             conn.execute("UPDATE model_paths SET enabled = 1 WHERE id = ?", (path_id,))
@@ -814,7 +839,7 @@ def add_model_path(
             path_id = str(uuid.uuid4())
             conn.execute(
                 """
-                INSERT INTO model_paths (id, path, label, source, enabled, created_at)
+                INSERT OR IGNORE INTO model_paths (id, path, label, source, enabled, created_at)
                 VALUES (?, ?, ?, ?, 1, ?)
                 """,
                 (path_id, norm, display_label, source, now),
@@ -845,40 +870,51 @@ def remove_model_path(path_id: str) -> ModelStorageResponse:
     return get_model_storage()
 
 
-def scan_all_model_paths() -> ModelStorageResponse:
+def scan_all_model_paths(
+    cancel_event: threading.Event | None = None,
+) -> ModelStorageResponse:
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT id, path FROM model_paths WHERE enabled = 1 ORDER BY created_at ASC"
         ).fetchall()
 
     for row in rows:
-        _scan_single_path(str(row["id"]), Path(str(row["path"])))
+        if cancel_event is not None and cancel_event.is_set():
+            break
+        _scan_single_path(str(row["id"]), Path(str(row["path"])), cancel_event=cancel_event)
     return get_model_storage()
 
 
-def discover_and_scan_model_paths() -> ModelDiscoveryResponse:
+def discover_and_scan_model_paths(
+    cancel_event: threading.Event | None = None,
+) -> ModelDiscoveryResponse:
     candidates = discover_candidate_paths()
     added = 0
     now = _now_iso()
 
+    def _path_key(p: str) -> str:
+        return p.lower() if sys.platform == "win32" else p
+
     with get_conn() as conn:
         existing_rows = conn.execute("SELECT path FROM model_paths").fetchall()
-        existing_lower = {str(r["path"]).lower() for r in existing_rows}
+        existing_keys = {_path_key(str(r["path"])) for r in existing_rows}
 
         for norm_path, label, source in candidates:
-            if norm_path.lower() in existing_lower:
+            key = _path_key(norm_path)
+            if key in existing_keys:
                 continue
-            conn.execute(
+            cursor = conn.execute(
                 """
-                INSERT INTO model_paths (id, path, label, source, enabled, created_at)
+                INSERT OR IGNORE INTO model_paths (id, path, label, source, enabled, created_at)
                 VALUES (?, ?, ?, ?, 1, ?)
                 """,
                 (str(uuid.uuid4()), norm_path, label, source, now),
             )
-            existing_lower.add(norm_path.lower())
-            added += 1
+            existing_keys.add(key)
+            if cursor.rowcount > 0:
+                added += 1
 
-    storage = scan_all_model_paths()
+    storage = scan_all_model_paths(cancel_event=cancel_event)
     return ModelDiscoveryResponse(
         added_paths=added,
         scanned_models=storage.total_models,
@@ -886,13 +922,16 @@ def discover_and_scan_model_paths() -> ModelDiscoveryResponse:
     )
 
 
-def ensure_initial_model_discovery() -> None:
+def ensure_initial_model_discovery(cancel_event: threading.Event | None = None) -> None:
     """Run one-time automatic discovery & scan on first launch or after indexer upgrade."""
+    if cancel_event is not None and cancel_event.is_set():
+        return
     if _read_setting(_KEY_MODELS_AUTO_DISCOVERED) == "1":
         return
     try:
-        discover_and_scan_model_paths()
-        _upsert_setting(_KEY_MODELS_AUTO_DISCOVERED, "1")
+        discover_and_scan_model_paths(cancel_event=cancel_event)
+        if cancel_event is None or not cancel_event.is_set():
+            _upsert_setting(_KEY_MODELS_AUTO_DISCOVERED, "1")
     except Exception:
         # Never block backend startup if filesystem discovery encounters an issue
         return

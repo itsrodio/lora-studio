@@ -14,7 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from backend.config import get_ml_python, get_ml_venv_dir
+from backend.process_utils import terminate_process_tree
 from backend.system.schemas import RuntimeInstallStatus
+
+_PYTORCH_CU124_INDEX = "https://download.pytorch.org/whl/cu124"
 
 
 def format_exception(exc: Exception) -> str:
@@ -34,6 +37,7 @@ def inspect_ml_venv() -> dict[str, Any]:
             "torch_cuda_available": False,
             "transformers_installed": False,
             "bitsandbytes_installed": False,
+            "spandrel_installed": False,
         }
 
     venv_dir = get_ml_venv_dir()
@@ -69,16 +73,21 @@ def inspect_ml_venv() -> dict[str, Any]:
         "torch_cuda_available": torch_cuda,
         "transformers_installed": _has_pkg("transformers"),
         "bitsandbytes_installed": _has_pkg("bitsandbytes"),
+        "spandrel_installed": _has_pkg("spandrel"),
     }
 
 
 def _find_uv() -> str | None:
+    env_uv = os.environ.get("LORA_STUDIO_UV_BIN", "").strip()
+    if env_uv and Path(env_uv).is_file():
+        return env_uv
     found = shutil.which("uv")
     if found:
         return found
+    bin_name = "uv.exe" if sys.platform == "win32" else "uv"
     for candidate in [
-        Path.home() / ".local" / "bin" / ("uv.exe" if sys.platform == "win32" else "uv"),
-        Path.home() / ".cargo" / "bin" / ("uv.exe" if sys.platform == "win32" else "uv"),
+        Path.home() / ".local" / "bin" / bin_name,
+        Path.home() / ".cargo" / "bin" / bin_name,
     ]:
         if candidate.is_file():
             return str(candidate)
@@ -110,12 +119,20 @@ def _resolve_python_312_arg() -> str:
     return "3.12"
 
 
+class _InstallCancelledError(RuntimeError):
+    pass
+
+
 @dataclass
 class _InstallState:
     status: RuntimeInstallStatus = field(default_factory=RuntimeInstallStatus)
     logs: list[str] = field(default_factory=list)
     subscribers: set[asyncio.Queue[dict[str, Any]]] = field(default_factory=set)
     process: subprocess.Popen[str] | None = None
+    thread: threading.Thread | None = None
+    loop: asyncio.AbstractEventLoop | None = None
+    cancelled: bool = False
+    cancel_reason: str = "Installation cancelled."
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -126,9 +143,13 @@ class MlRuntimeManager:
         self._state = _InstallState()
 
     def get_status(self) -> RuntimeInstallStatus:
-        return self._state.status
+        with self._state.lock:
+            return self._state.status.model_copy()
 
-    def _emit(self, loop: asyncio.AbstractEventLoop, event: dict[str, Any]) -> None:
+    def _emit(self, loop: asyncio.AbstractEventLoop | None, event: dict[str, Any]) -> None:
+        if loop is None:
+            return
+
         def _deliver() -> None:
             for q in list(self._state.subscribers):
                 with contextlib.suppress(asyncio.QueueFull):
@@ -138,9 +159,10 @@ class MlRuntimeManager:
             loop.call_soon_threadsafe(_deliver)
 
     def _append_log(self, loop: asyncio.AbstractEventLoop, line: str) -> None:
-        self._state.logs.append(line)
-        if len(self._state.logs) > 300:
-            self._state.logs = self._state.logs[-300:]
+        with self._state.lock:
+            self._state.logs.append(line)
+            if len(self._state.logs) > 300:
+                self._state.logs = self._state.logs[-300:]
         self._emit(loop, {"type": "log", "line": line})
 
     def _update_status(
@@ -151,38 +173,48 @@ class MlRuntimeManager:
         progress: int | None = None,
         message: str | None = None,
         error: str | None = None,
-    ) -> None:
-        if status is not None:
-            self._state.status.status = status  # type: ignore[assignment]
-        if progress is not None:
-            self._state.status.progress = progress
-        if message is not None:
-            self._state.status.message = message
-        if error is not None:
-            self._state.status.error = error
-        self._emit(loop, {"type": "status", "status": self._state.status.model_dump()})
+    ) -> dict[str, Any]:
+        with self._state.lock:
+            if status is not None:
+                self._state.status.status = status  # type: ignore[assignment]
+            if progress is not None:
+                self._state.status.progress = progress
+            if message is not None:
+                self._state.status.message = message
+            if error is not None:
+                self._state.status.error = error
+            snap = self._state.status.model_dump()
+        self._emit(loop, {"type": "status", "status": snap})
+        return snap
 
     async def start_vlm_install(self, has_nvidia_gpu: bool = True) -> RuntimeInstallStatus:
+        loop = asyncio.get_running_loop()
         with self._state.lock:
-            if self._state.status.status == "installing":
-                return self._state.status
+            if self._state.status.status == "installing" or (
+                self._state.thread is not None and self._state.thread.is_alive()
+            ):
+                return self._state.status.model_copy()
             self._state.logs.clear()
+            self._state.cancelled = False
+            self._state.cancel_reason = "Installation cancelled."
+            self._state.loop = loop
             self._state.status = RuntimeInstallStatus(
                 status="installing",
                 progress=5,
                 message="Preparing isolated Python 3.12 ML environment via uv...",
                 error=None,
             )
+            thread = threading.Thread(
+                target=self._run_install_thread,
+                args=(loop, has_nvidia_gpu),
+                daemon=True,
+                name="ml-runtime-installer",
+            )
+            self._state.thread = thread
+            initial = self._state.status.model_copy()
 
-        loop = asyncio.get_running_loop()
-        thread = threading.Thread(
-            target=self._run_install_thread,
-            args=(loop, has_nvidia_gpu),
-            daemon=True,
-            name="ml-runtime-installer",
-        )
         thread.start()
-        return self._state.status
+        return initial
 
     def _run_cmd(
         self,
@@ -192,46 +224,75 @@ class MlRuntimeManager:
         start_pct: int,
         end_pct: int,
     ) -> None:
+        with self._state.lock:
+            if self._state.cancelled:
+                raise _InstallCancelledError(self._state.cancel_reason)
+
         self._update_status(loop, progress=start_pct, message=step_msg)
         self._append_log(loop, f"$ {' '.join(args)}")
 
-        creationflags = 0
-        if sys.platform == "win32":
-            creationflags = subprocess.CREATE_NO_WINDOW
+        creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        proc: subprocess.Popen[str] | None = None
+        try:
+            proc = subprocess.Popen(
+                args,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                creationflags=creationflags,
+            )
+            with self._state.lock:
+                if self._state.cancelled:
+                    self._state.process = None
+                    should_abort = True
+                    reason = self._state.cancel_reason
+                else:
+                    self._state.process = proc
+                    should_abort = False
+                    reason = ""
+            if should_abort:
+                terminate_process_tree(proc)
+                raise _InstallCancelledError(reason)
 
-        proc = subprocess.Popen(
-            args,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            creationflags=creationflags,
-        )
-        self._state.process = proc
-        pct = start_pct
-        tail_lines: list[str] = []
-        assert proc.stdout is not None
-        for raw in proc.stdout:
-            line = raw.rstrip()
-            if not line:
-                continue
-            self._append_log(loop, line)
-            tail_lines.append(line)
-            if len(tail_lines) > 5:
-                tail_lines = tail_lines[-5:]
-            if pct < end_pct:
-                pct = min(end_pct, pct + 1)
-                self._update_status(loop, progress=pct, message=line[:140])
+            pct = start_pct
+            tail_lines: list[str] = []
+            assert proc.stdout is not None
+            for raw in proc.stdout:
+                line = raw.rstrip()
+                if not line:
+                    continue
+                self._append_log(loop, line)
+                tail_lines.append(line)
+                if len(tail_lines) > 5:
+                    tail_lines = tail_lines[-5:]
+                if pct < end_pct:
+                    pct = min(end_pct, pct + 1)
+                    self._update_status(loop, progress=pct, message=line[:140])
 
-        rc = proc.wait()
-        self._state.process = None
-        if rc != 0:
-            detail = " | ".join(line.strip() for line in tail_lines[-3:] if line.strip())
-            suffix = f" — {detail}" if detail else ""
-            raise RuntimeError(f"Command failed with exit code {rc}{suffix}")
+            rc = proc.wait()
+            with self._state.lock:
+                if self._state.cancelled:
+                    raise _InstallCancelledError(self._state.cancel_reason)
+            if rc != 0:
+                detail = " | ".join(line.strip() for line in tail_lines[-3:] if line.strip())
+                suffix = f" — {detail}" if detail else ""
+                raise RuntimeError(f"Command failed with exit code {rc}{suffix}")
+        finally:
+            if proc is not None:
+                if proc.poll() is None:
+                    terminate_process_tree(proc)
+                if proc.stdout is not None:
+                    with contextlib.suppress(Exception):
+                        proc.stdout.close()
+            with self._state.lock:
+                if self._state.process is proc:
+                    self._state.process = None
 
     def _run_install_thread(self, loop: asyncio.AbstractEventLoop, has_nvidia_gpu: bool) -> None:
+        from backend.system.profiler import invalidate_environment_cache
+
         try:
             uv_bin = _find_uv()
             if not uv_bin:
@@ -263,7 +324,7 @@ class MlRuntimeManager:
                 "torchvision",
             ]
             if has_nvidia_gpu:
-                torch_cmd.extend(["--index-url", "https://download.pytorch.org/whl/cu124"])
+                torch_cmd.extend(["--index-url", _PYTORCH_CU124_INDEX])
 
             self._run_cmd(
                 loop,
@@ -273,7 +334,7 @@ class MlRuntimeManager:
                 65,
             )
 
-            # 2. Install VLM stack (transformers, accelerate, bitsandbytes, pillow, helpers)
+            # 2. Install VLM stack (keep CUDA index so uv does not replace torch with CPU wheel)
             vlm_pkgs = [
                 "transformers>=4.49.0",
                 "accelerate>=1.2.0",
@@ -291,60 +352,98 @@ class MlRuntimeManager:
                 if sys.platform == "win32":
                     vlm_pkgs.append("triton-windows")
 
+            vlm_cmd = [uv_bin, "pip", "install", "--python", str(py_path)]
+            if has_nvidia_gpu:
+                vlm_cmd.extend(
+                    [
+                        "--extra-index-url",
+                        _PYTORCH_CU124_INDEX,
+                        "--index-strategy",
+                        "unsafe-best-match",
+                    ]
+                )
+            vlm_cmd.extend(vlm_pkgs)
+
             self._run_cmd(
                 loop,
-                [uv_bin, "pip", "install", "--python", str(py_path), *vlm_pkgs],
+                vlm_cmd,
                 "Installing Transformers, Accelerate, bitsandbytes (4-bit), and VLM helpers...",
                 65,
                 98,
             )
 
-            self._update_status(
+            invalidate_environment_cache()
+            snap = self._update_status(
                 loop,
                 status="ready",
                 progress=100,
                 message="Isolated ML VLM runtime installed and ready!",
             )
-            self._emit(loop, {"type": "done", "status": self._state.status.model_dump()})
+            self._emit(loop, {"type": "done", "status": snap})
+        except _InstallCancelledError as exc:
+            invalidate_environment_cache()
+            msg = str(exc) or "Installation cancelled."
+            self._append_log(loop, f"[Cancelled] {msg}")
+            snap = self._update_status(loop, status="failed", message=msg, error="Cancelled")
+            self._emit(loop, {"type": "error", "status": snap})
         except Exception as exc:
+            invalidate_environment_cache()
             err = format_exception(exc)
             self._append_log(loop, f"[Error] {err}")
-            self._update_status(loop, status="failed", message=err, error=err)
-            self._emit(loop, {"type": "error", "status": self._state.status.model_dump()})
+            snap = self._update_status(loop, status="failed", message=err, error=err)
+            self._emit(loop, {"type": "error", "status": snap})
+        finally:
+            with self._state.lock:
+                self._state.process = None
+                self._state.thread = None
 
     def is_installing(self) -> bool:
         with self._state.lock:
             return self._state.status.status == "installing"
 
-    async def stop_install(self) -> bool:
+    async def stop_install(self, reason: str = "Installation cancelled by user.") -> bool:
         with self._state.lock:
             proc = self._state.process
-            installing = self._state.status.status == "installing"
-        if not installing:
-            return False
+            installing = self._state.status.status == "installing" or (
+                self._state.thread is not None and self._state.thread.is_alive()
+            )
+            if not installing:
+                return False
+            self._state.cancelled = True
+            self._state.cancel_reason = reason
+            loop = self._state.loop
         if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                await asyncio.to_thread(proc.wait, 5.0)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+            await asyncio.to_thread(terminate_process_tree, proc, 5.0)
         with self._state.lock:
             self._state.status.status = "failed"
-            self._state.status.message = "Installation cancelled on app exit."
+            self._state.status.message = reason
             self._state.status.error = "Cancelled"
+            snap = self._state.status.model_dump()
+        self._emit(loop or asyncio.get_running_loop(), {"type": "error", "status": snap})
         return True
+
+    def reset_for_tests(self) -> None:
+        with self._state.lock:
+            self._state.status = RuntimeInstallStatus()
+            self._state.logs.clear()
+            self._state.cancelled = False
+            self._state.process = None
 
     async def subscribe(self) -> AsyncIterator[str]:
         queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=256)
         self._state.subscribers.add(queue)
         try:
+            with self._state.lock:
+                status_snap = self._state.status.model_dump()
+                logs_snap = list(self._state.logs[-80:])
+                current_status = self._state.status.status
             snap = {
                 "type": "snapshot",
-                "status": self._state.status.model_dump(),
-                "logs": self._state.logs[-80:],
+                "status": status_snap,
+                "logs": logs_snap,
             }
             yield f"data: {json.dumps(snap, ensure_ascii=False)}\n\n"
-            if self._state.status.status in ("idle", "ready", "failed"):
+            if current_status in ("idle", "ready", "failed"):
                 return
             while True:
                 try:

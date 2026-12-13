@@ -5,6 +5,7 @@ import json
 import re
 import tempfile
 import zipfile
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -26,10 +27,12 @@ MANIFEST_FILENAME = "lora_studio_manifest.json"
 _SAFE_SLUG_RE = re.compile(r"[^a-zA-Z0-9._-]+")
 
 
-def slugify_name(name: str, fallback: str = "dataset") -> str:
+def slugify_name(name: str, fallback: str = "dataset", max_length: int = 64) -> str:
     translit = transliterate_text(name.strip())
     cleaned = _SAFE_SLUG_RE.sub("_", translit).strip("._-")
     cleaned = re.sub(r"_{2,}", "_", cleaned)
+    if max_length > 0 and len(cleaned) > max_length:
+        cleaned = cleaned[:max_length].rstrip("._-")
     return cleaned or fallback
 
 
@@ -42,14 +45,18 @@ def build_export_zip_filename(
         raw = req.custom_filename.strip()
         if raw.lower().endswith(".zip"):
             raw = raw[:-4]
-        custom_slug = slugify_name(raw, fallback="dataset_export")
+        custom_slug = slugify_name(raw, fallback="dataset_export", max_length=80)
         return f"{custom_slug}.zip"
 
-    ds_slug = slugify_name(ds.name, fallback=slugify_name(ds.trigger_word, fallback=ds.id))
+    ds_slug = slugify_name(
+        ds.name,
+        fallback=slugify_name(ds.trigger_word, fallback=ds.id, max_length=40),
+        max_length=48,
+    )
     date_str = datetime.now(UTC).strftime("%Y%m%d")
     parts = [ds_slug]
     if ds.trigger_word.strip():
-        trig_slug = slugify_name(ds.trigger_word, fallback="")
+        trig_slug = slugify_name(ds.trigger_word, fallback="", max_length=32)
         if trig_slug and trig_slug.lower() not in ds_slug.lower():
             parts.append(trig_slug)
     parts.append(f"{exported_count}img")
@@ -71,7 +78,7 @@ def _select_items(dataset_id: str, req: DatasetExportRequest) -> list[DatasetIte
 
 
 def _unique_stem(raw_stem: str, used: set[str]) -> str:
-    base = slugify_name(raw_stem, fallback="image")
+    base = slugify_name(raw_stem, fallback="image", max_length=64)
     candidate = base
     counter = 2
     while candidate.lower() in used:
@@ -146,25 +153,26 @@ def _encode_image(
 
 
 def _kohya_subdir_name(ds: DatasetSummary, repeats: int) -> str:
-    concept = slugify_name(ds.trigger_word or ds.name, fallback="concept")
+    concept = slugify_name(ds.trigger_word or ds.name, fallback="concept", max_length=48)
     return f"{repeats}_{concept}"
 
 
-def _prepare_export_entries(
+def _stream_export(
     ds: DatasetSummary,
     items: list[DatasetItem],
     req: DatasetExportRequest,
-) -> tuple[list[tuple[str, bytes]], int, int]:
-    """Build (relative_posix_path, file_bytes) entries for ZIP or folder export."""
+    write_entry: Callable[[str, bytes], int],
+) -> tuple[int, int, int]:
+    """Stream encoded dataset entries one-by-one into writer without buffering all images in RAM."""
     prefix = f"{_kohya_subdir_name(ds, req.kohya_repeats)}/" if req.format == "kohya" else ""
     used_stems: set[str] = set()
-    entries: list[tuple[str, bytes]] = []
     metadata_rows: list[str] = []
     manifest_items: list[dict[str, object]] = []
     exported = 0
     skipped = 0
+    total_bytes = 0
 
-    for idx, item in enumerate(items, start=1):
+    for item in items:
         source = Path(item.source_path)
         if not source.is_file():
             skipped += 1
@@ -177,10 +185,15 @@ def _prepare_export_entries(
             skipped += 1
             continue
 
-        stem = f"{idx:04d}" if req.rename_sequential else _unique_stem(source.stem, used_stems)
+        stem = (
+            f"{exported + 1:04d}"
+            if req.rename_sequential
+            else _unique_stem(source.stem, used_stems)
+        )
         image_filename = f"{stem}{ext}"
         rel_image_path = f"{prefix}{image_filename}"
-        entries.append((rel_image_path, img_bytes))
+        total_bytes += write_entry(rel_image_path, img_bytes)
+        del img_bytes
 
         caption_text = item.caption.strip()
         if req.format == "huggingface":
@@ -191,7 +204,7 @@ def _prepare_export_entries(
                 )
             )
         else:
-            entries.append((f"{prefix}{stem}.txt", caption_text.encode("utf-8")))
+            total_bytes += write_entry(f"{prefix}{stem}.txt", caption_text.encode("utf-8"))
 
         manifest_items.append(
             {
@@ -208,7 +221,10 @@ def _prepare_export_entries(
         exported += 1
 
     if req.format == "huggingface" and metadata_rows:
-        entries.append(("metadata.jsonl", ("\n".join(metadata_rows) + "\n").encode("utf-8")))
+        total_bytes += write_entry(
+            "metadata.jsonl",
+            ("\n".join(metadata_rows) + "\n").encode("utf-8"),
+        )
 
     if req.include_manifest and exported > 0:
         manifest_payload = {
@@ -226,32 +242,25 @@ def _prepare_export_entries(
             },
             "items": manifest_items,
         }
-        entries.append(
-            (
-                MANIFEST_FILENAME,
-                json.dumps(manifest_payload, ensure_ascii=False, indent=2).encode("utf-8"),
-            )
+        total_bytes += write_entry(
+            MANIFEST_FILENAME,
+            json.dumps(manifest_payload, ensure_ascii=False, indent=2).encode("utf-8"),
         )
 
-    return entries, exported, skipped
+    return exported, skipped, total_bytes
 
 
 def export_dataset_to_zip(dataset_id: str, req: DatasetExportRequest) -> tuple[Path, str]:
-    """Create a temporary ZIP archive and return (zip_path, download_filename)."""
+    """Create a temporary ZIP archive by streaming each item and return (zip_path, filename)."""
     ds = service.get_dataset(dataset_id)
     if ds is None:
-        raise ValueError("Dataset not found")
+        raise service.DatasetNotFoundError("Dataset not found")
 
     items = _select_items(dataset_id, req)
     if not items:
         raise LookupError("No matching images to export")
 
-    entries, exported, _skipped = _prepare_export_entries(ds, items, req)
-    if exported == 0:
-        raise LookupError("No readable source images found to export")
-
-    download_name = build_export_zip_filename(ds, req, exported)
-    slug = slugify_name(ds.name, fallback=ds.id)
+    slug = slugify_name(ds.name, fallback=ds.id, max_length=40)
 
     with tempfile.NamedTemporaryFile(
         prefix=f"lora_export_{slug}_",
@@ -262,12 +271,20 @@ def export_dataset_to_zip(dataset_id: str, req: DatasetExportRequest) -> tuple[P
 
     try:
         with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for rel_path, content in entries:
+
+            def _write_zip(rel_path: str, content: bytes) -> int:
                 zf.writestr(rel_path, content)
+                return len(content)
+
+            exported, _skipped, _total_bytes = _stream_export(ds, items, req, _write_zip)
+        if exported == 0:
+            tmp_path.unlink(missing_ok=True)
+            raise LookupError("No readable source images found to export")
     except Exception:
         tmp_path.unlink(missing_ok=True)
         raise
 
+    download_name = build_export_zip_filename(ds, req, exported)
     return tmp_path, download_name
 
 
@@ -277,7 +294,7 @@ def export_dataset_to_folder(
     """Export dataset images and captions directly into a local folder."""
     ds = service.get_dataset(dataset_id)
     if ds is None:
-        raise ValueError("Dataset not found")
+        raise service.DatasetNotFoundError("Dataset not found")
 
     dest_dir = Path(req.destination_path).expanduser()
     if dest_dir.exists() and not dest_dir.is_dir():
@@ -287,21 +304,20 @@ def export_dataset_to_folder(
     if not items:
         raise LookupError("No matching images to export")
 
-    entries, exported, skipped = _prepare_export_entries(ds, items, req)
-    if exported == 0:
-        raise LookupError("No readable source images found to export")
-
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_root = dest_dir.resolve()
-    total_bytes = 0
 
-    for rel_path, content in entries:
+    def _write_disk(rel_path: str, content: bytes) -> int:
         target = (dest_root / rel_path).resolve()
         if not target.is_relative_to(dest_root):
-            continue
+            return 0
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
-        total_bytes += len(content)
+        return len(content)
+
+    exported, skipped, total_bytes = _stream_export(ds, items, req, _write_disk)
+    if exported == 0:
+        raise LookupError("No readable source images found to export")
 
     return DatasetExportResult(
         exported_count=exported,

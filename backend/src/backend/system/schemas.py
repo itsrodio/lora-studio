@@ -52,6 +52,7 @@ class EnvironmentInfo(BaseModel):
     torch_cuda_available: bool = False
     transformers_installed: bool = False
     bitsandbytes_installed: bool = False
+    spandrel_installed: bool = False
     ml_venv_path: str | None = None
     ai_toolkit_installed: bool = False
     ai_toolkit_path: str | None = None

@@ -263,6 +263,18 @@ def analyze_image_file(path: Path) -> tuple[int, int, str, str, float]:
     return w, h, sha, dhash, blur
 
 
+def _compile_phrase_pattern(phrase: str) -> re.Pattern[str]:
+    escaped = re.escape(phrase)
+    prefix_boundary = r"(?<![a-zA-Z0-9])" if phrase[0].isalnum() else ""
+    suffix_boundary = r"(?![a-zA-Z0-9])" if phrase[-1].isalnum() else ""
+    return re.compile(f"{prefix_boundary}{escaped}{suffix_boundary}", re.IGNORECASE)
+
+
+_DEFAULT_VLM_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    _compile_phrase_pattern(p) for p in DEFAULT_VLM_BLACKLIST
+)
+
+
 def clean_caption_text(
     caption: str,
     phrases: list[str],
@@ -279,11 +291,7 @@ def clean_caption_text(
         reverse=True,
     )
     for phrase in cleaned_phrases:
-        escaped = re.escape(phrase)
-        # Match whole phrase boundaries where alphanumeric edges exist
-        prefix_boundary = r"(?<![a-zA-Z0-9])" if phrase[0].isalnum() else ""
-        suffix_boundary = r"(?![a-zA-Z0-9])" if phrase[-1].isalnum() else ""
-        pattern = re.compile(f"{prefix_boundary}{escaped}{suffix_boundary}", re.IGNORECASE)
+        pattern = _compile_phrase_pattern(phrase)
         text = pattern.sub("", text)
 
     if normalize_whitespace:
@@ -308,8 +316,9 @@ def clean_caption_text(
 
 
 def has_vlm_filler(caption: str) -> bool:
-    low = caption.lower()
-    return any(phrase in low for phrase in DEFAULT_VLM_BLACKLIST)
+    if not caption.strip():
+        return False
+    return any(pattern.search(caption) is not None for pattern in _DEFAULT_VLM_PATTERNS)
 
 
 def classify_shot_framing(caption: str) -> str:

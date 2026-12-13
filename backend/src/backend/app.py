@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -15,6 +17,7 @@ from backend.config import APP_NAME, APP_VERSION
 from backend.dataset.autocrop_manager import autocrop_manager
 from backend.dataset.autotag_manager import autotag_manager
 from backend.dataset.router import router as dataset_router
+from backend.dataset.thumbnails import shutdown_thumbnail_executor
 from backend.dataset.upscale_manager import upscale_manager
 from backend.db import init_db
 from backend.runners.ai_toolkit import training_manager
@@ -23,20 +26,40 @@ from backend.system.ml_runtime import ml_runtime_manager
 from backend.system.models import ensure_initial_model_discovery
 from backend.system.router import router as system_router
 
+_LOCAL_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$|^tauri://localhost$|^https?://tauri\.localhost$"
+
+
+def _extra_cors_origins() -> list[str]:
+    raw = os.environ.get("LORA_STUDIO_CORS_ORIGINS", "")
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
-    discovery_task = asyncio.create_task(asyncio.to_thread(ensure_initial_model_discovery))
+    discovery_cancel = threading.Event()
+    discovery_task: asyncio.Task[None] | None = None
+    if os.environ.get("LORA_STUDIO_DISABLE_AUTO_DISCOVERY") != "1":
+        discovery_task = asyncio.create_task(
+            asyncio.to_thread(ensure_initial_model_discovery, discovery_cancel)
+        )
     try:
         yield
     finally:
-        discovery_task.cancel()
-        await training_manager.stop_all_active()
-        await autotag_manager.stop_all_active()
-        await autocrop_manager.stop_all_active()
-        await upscale_manager.stop_all_active()
-        await ml_runtime_manager.stop_install()
+        discovery_cancel.set()
+        if discovery_task is not None:
+            discovery_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await asyncio.wait_for(discovery_task, timeout=3.0)
+        await asyncio.gather(
+            training_manager.stop_all_active(),
+            autotag_manager.stop_all_active(),
+            autocrop_manager.stop_all_active(),
+            upscale_manager.stop_all_active(),
+            ml_runtime_manager.stop_install(reason="Installation cancelled on app exit."),
+            return_exceptions=True,
+        )
+        shutdown_thumbnail_executor()
 
 
 def create_app() -> FastAPI:
@@ -49,8 +72,9 @@ def create_app() -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
+        allow_origins=_extra_cors_origins(),
+        allow_origin_regex=_LOCAL_ORIGIN_REGEX,
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=["Content-Disposition"],
@@ -76,8 +100,10 @@ def create_app() -> FastAPI:
                 if full_path.startswith("api/"):
                     raise HTTPException(status_code=404, detail="Not found")
                 candidate = (dist_path / full_path).resolve()
-                if full_path and candidate.is_file() and str(candidate).startswith(str(dist_path)):
+                if full_path and candidate.is_file() and candidate.is_relative_to(dist_path):
                     return FileResponse(candidate)
+                if not index_file.is_file():
+                    raise HTTPException(status_code=404, detail="Web UI index not found")
                 return FileResponse(index_file)
 
     return app

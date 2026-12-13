@@ -4,7 +4,7 @@ import asyncio
 import re
 import time
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 
 from backend.config import APP_VERSION, get_data_dir
@@ -90,7 +90,8 @@ def patch_app_settings(body: AppSettingsUpdate) -> AppSettingsResponse:
     response_model=HfTokenRevealResponse,
     operation_id="revealHfToken",
 )
-def get_revealed_hf_token() -> HfTokenRevealResponse:
+def get_revealed_hf_token(response: Response) -> HfTokenRevealResponse:
+    response.headers["Cache-Control"] = "no-store"
     return reveal_hf_token()
 
 
@@ -359,12 +360,15 @@ async def stop_active_tasks() -> ActiveTasksResponse:
     from backend.dataset.upscale_manager import upscale_manager
     from backend.runners.ai_toolkit import training_manager
 
-    await training_manager.stop_all_active()
-    await autotag_manager.stop_all_active()
-    await autocrop_manager.stop_all_active()
-    await upscale_manager.stop_all_active()
-    await ml_runtime_manager.stop_install()
-    return collect_active_tasks()
+    await asyncio.gather(
+        training_manager.stop_all_active(),
+        autotag_manager.stop_all_active(),
+        autocrop_manager.stop_all_active(),
+        upscale_manager.stop_all_active(),
+        ml_runtime_manager.stop_install(),
+        return_exceptions=True,
+    )
+    return await asyncio.to_thread(collect_active_tasks)
 
 
 @router.websocket("/api/system/ws")
@@ -375,5 +379,5 @@ async def system_telemetry_ws(websocket: WebSocket) -> None:
             info = await asyncio.to_thread(collect_system_info)
             await websocket.send_json(info.model_dump())
             await asyncio.sleep(2.0)
-    except WebSocketDisconnect:
+    except WebSocketDisconnect, RuntimeError, OSError:
         return

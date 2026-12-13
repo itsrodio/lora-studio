@@ -18,6 +18,11 @@ from typing import Any
 
 from PIL import Image, ImageFilter, ImageOps
 
+try:
+    from backend.workers._common import emit
+except ImportError:
+    from _common import emit  # type: ignore[no-redef]
+
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 _MODEL_REGISTRY: dict[str, tuple[str, str]] = {
@@ -25,10 +30,6 @@ _MODEL_REGISTRY: dict[str, tuple[str, str]] = {
     "realesrgan_x4": ("ai-forever/Real-ESRGAN", "RealESRGAN_x4.pth"),
     "ultrasharp_x4": ("Kim2091/UltraSharp", "4x-UltraSharp.pth"),
 }
-
-
-def emit(event: dict[str, Any]) -> None:
-    print(json.dumps(event, ensure_ascii=False), flush=True)
 
 
 def _save_atomic(img: Image.Image, target_path: Path) -> None:
@@ -81,21 +82,26 @@ def _run_lanczos(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
 
 def _tiled_upscale_tensor(
     model: Any,
-    tensor: Any,
+    cpu_tensor: Any,
     model_scale: int,
+    *,
+    device: str,
+    use_fp16: bool,
     tile_size: int = 512,
     overlap: int = 32,
 ) -> Any:
+    """Upscale a CPU float32 tensor tile-by-tile on GPU to keep VRAM bounded on large photos."""
     import torch  # type: ignore[import-not-found]
 
-    _, c, h, w = tensor.shape
+    _, c, h, w = cpu_tensor.shape
     if h <= tile_size and w <= tile_size:
+        tile = cpu_tensor.to(device, dtype=torch.float16 if use_fp16 else torch.float32)
         with torch.inference_mode():
-            return model(tensor).clamp(0.0, 1.0)
+            out_tile = model(tile).clamp(0.0, 1.0).float().cpu()
+        del tile
+        return out_tile
 
-    out = torch.zeros(
-        (1, c, h * model_scale, w * model_scale), device=tensor.device, dtype=tensor.dtype
-    )
+    out = torch.zeros((1, c, h * model_scale, w * model_scale), dtype=torch.float32)
     step = max(64, tile_size - overlap * 2)
 
     for y in range(0, h, step):
@@ -105,9 +111,12 @@ def _tiled_upscale_tensor(
             x1 = min(w, x + step + overlap)
             y1 = min(h, y + step + overlap)
 
-            tile = tensor[:, :, y0:y1, x0:x1]
+            tile = cpu_tensor[:, :, y0:y1, x0:x1].to(
+                device, dtype=torch.float16 if use_fp16 else torch.float32
+            )
             with torch.inference_mode():
-                tile_out = model(tile).clamp(0.0, 1.0)
+                tile_out = model(tile).clamp(0.0, 1.0).float().cpu()
+            del tile
 
             valid_x0 = (x - x0) * model_scale
             valid_y0 = (y - y0) * model_scale
@@ -120,6 +129,7 @@ def _tiled_upscale_tensor(
                 y * model_scale : min(h, y + step) * model_scale,
                 x * model_scale : min(w, x + step) * model_scale,
             ] = tile_out[:, :, valid_y0:valid_y1, valid_x0:valid_x1]
+            del tile_out
 
     return out
 
@@ -166,16 +176,23 @@ def _run_spandrel(items: list[dict[str, Any]], cfg: dict[str, Any], model_key: s
             img = ImageOps.exif_transpose(raw).convert("RGB")
             orig_w, orig_h = img.size
             arr = np.asarray(img, dtype=np.float32) / 255.0
-            tensor = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0).to(device)
-            if use_fp16:
-                tensor = tensor.half()
+            cpu_tensor = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0)
 
-            out_tensor = _tiled_upscale_tensor(descriptor.model, tensor, model_scale)
+            out_tensor = _tiled_upscale_tensor(
+                descriptor.model,
+                cpu_tensor,
+                model_scale,
+                device=device,
+                use_fp16=use_fp16,
+            )
             out_np = (
-                (out_tensor.squeeze(0).float().permute(1, 2, 0).cpu().numpy() * 255.0)
+                (out_tensor.squeeze(0).permute(1, 2, 0).numpy() * 255.0)
                 .clip(0, 255)
                 .astype(np.uint8)
             )
+            del cpu_tensor, out_tensor
+            if device == "cuda":
+                torch.cuda.empty_cache()
             up_img = Image.fromarray(out_np, mode="RGB")
 
             if req_scale != model_scale:

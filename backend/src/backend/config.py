@@ -1,10 +1,19 @@
 from __future__ import annotations
 
+import importlib.metadata
 import os
 import sys
 from pathlib import Path
 
-APP_VERSION = "0.1.0"
+
+def _resolve_app_version() -> str:
+    try:
+        return importlib.metadata.version("backend")
+    except importlib.metadata.PackageNotFoundError:
+        return "0.1.0"
+
+
+APP_VERSION = _resolve_app_version()
 APP_NAME = "LoRA Studio"
 
 

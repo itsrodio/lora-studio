@@ -1,13 +1,22 @@
 from __future__ import annotations
 
+import asyncio
+import shutil
+import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from starlette.background import BackgroundTask
 
+from backend.config import get_uploads_dir
 from backend.dataset import collection_importer, exporter, service
 from backend.dataset.analysis import DEFAULT_VLM_BLACKLIST
+from backend.dataset.archives import (
+    is_supported_archive,
+    is_unsupported_archive,
+    sanitize_relative_path,
+)
 from backend.dataset.autocrop_manager import autocrop_manager
 from backend.dataset.autotag_manager import autotag_manager
 from backend.dataset.schemas import (
@@ -51,6 +60,71 @@ from backend.dataset.upscale_manager import upscale_manager
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
+_UPLOAD_CHUNK_BYTES = 1024 * 1024  # 1 MiB
+_MAX_UPLOAD_TOTAL_BYTES = 4 * 1024 * 1024 * 1024  # 4 GiB per upload request
+
+
+async def _stream_uploads_to_dir(
+    uploads: list[UploadFile],
+    dest_dir: Path,
+    *,
+    default_filename: str,
+    reject_unsupported_archive: bool = False,
+) -> tuple[list[Path], list[str], int, str | None]:
+    """Stream multipart uploads to disk in chunks without buffering entire payloads in RAM."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest_root = dest_dir.resolve()
+    staged_archives: list[Path] = []
+    errors: list[str] = []
+    skipped = 0
+    total_written = 0
+    first_rel_name: str | None = None
+
+    for upload in uploads:
+        rel = sanitize_relative_path(upload.filename or default_filename)
+        if rel is None:
+            await upload.close()
+            continue
+        if first_rel_name is None:
+            first_rel_name = (
+                rel.parts[0]
+                if len(rel.parts) > 1
+                else collection_importer._strip_archive_ext(rel.name)
+            )
+        dest = (dest_root / rel).resolve()
+        if not dest.is_relative_to(dest_root):
+            skipped += 1
+            await upload.close()
+            continue
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with dest.open("wb") as fh:
+                while True:
+                    chunk = await upload.read(_UPLOAD_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    total_written += len(chunk)
+                    if total_written > _MAX_UPLOAD_TOTAL_BYTES:
+                        raise ValueError("Upload exceeds maximum allowed size (4 GiB).")
+                    fh.write(chunk)
+        except Exception:
+            dest.unlink(missing_ok=True)
+            raise
+        finally:
+            await upload.close()
+
+        if is_supported_archive(dest):
+            staged_archives.append(dest)
+        elif is_unsupported_archive(dest):
+            dest.unlink(missing_ok=True)
+            msg = f"{dest.name}: .rar/.7z archives are not supported (use .zip or .tar.gz)"
+            if reject_unsupported_archive:
+                raise ValueError(msg)
+            errors.append(msg)
+
+    return staged_archives, errors, skipped, first_rel_name
+
 
 @router.get("", response_model=list[DatasetSummary], operation_id="listDatasets")
 def list_datasets() -> list[DatasetSummary]:
@@ -81,17 +155,29 @@ async def import_dataset_collection(
     files: list[UploadFile] = File(...),  # noqa: B008
     name: str | None = Form(default=None),
 ) -> CollectionImportResult:
-    file_blobs: list[tuple[str, bytes]] = []
-    for upload in files:
-        content = await upload.read()
-        file_blobs.append((upload.filename or "collection.zip", content))
+    if not files:
+        raise HTTPException(status_code=400, detail="No files provided")
+    staging_dir = get_uploads_dir() / "_staging" / f"col_{uuid.uuid4().hex[:10]}"
     try:
-        return collection_importer.import_collection_from_uploads(
-            file_blobs,
+        staged_archives, _errors, _skipped, fallback_name = await _stream_uploads_to_dir(
+            files,
+            staging_dir,
+            default_filename="collection.zip",
+            reject_unsupported_archive=True,
+        )
+        return await asyncio.to_thread(
+            collection_importer.import_collection_from_staged_dir,
+            staging_dir,
+            staged_archives,
+            fallback_name=fallback_name or "Imported Dataset",
             explicit_name=name.strip() if name and name.strip() else None,
         )
     except ValueError as exc:
+        shutil.rmtree(staging_dir, ignore_errors=True)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        raise
 
 
 @router.post(
@@ -129,8 +215,16 @@ def update_dataset(dataset_id: str, payload: DatasetUpdate) -> DatasetSummary:
 
 
 @router.delete("/{dataset_id}", status_code=204, operation_id="deleteDataset")
-def delete_dataset(dataset_id: str) -> None:
-    if not service.delete_dataset(dataset_id):
+async def delete_dataset(dataset_id: str) -> None:
+    if await asyncio.to_thread(service.get_dataset, dataset_id) is None:
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    await asyncio.gather(
+        autotag_manager.stop_and_clear(dataset_id),
+        autocrop_manager.stop_and_clear(dataset_id),
+        upscale_manager.stop_and_clear(dataset_id),
+        return_exceptions=True,
+    )
+    if not await asyncio.to_thread(service.delete_dataset, dataset_id):
         raise HTTPException(status_code=404, detail="Dataset not found")
 
 
@@ -165,9 +259,9 @@ def list_dataset_items(
 def import_dataset_folder(dataset_id: str, payload: ImportFolderRequest) -> ImportResult:
     try:
         return service.import_folder(dataset_id, payload.folder_path, recursive=payload.recursive)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
@@ -179,8 +273,10 @@ def import_dataset_folder(dataset_id: str, payload: ImportFolderRequest) -> Impo
 def import_dataset_paths(dataset_id: str, payload: ImportPathsRequest) -> ImportResult:
     try:
         return service.import_paths(dataset_id, payload.paths, recursive=payload.recursive)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post(
@@ -192,13 +288,32 @@ async def upload_dataset_images(
     dataset_id: str,
     files: list[UploadFile] = File(...),  # noqa: B008
 ) -> ImportResult:
-    if service.get_dataset(dataset_id) is None:
+    if await asyncio.to_thread(service.get_dataset, dataset_id) is None:
         raise HTTPException(status_code=404, detail="Dataset not found")
-    file_blobs: list[tuple[str, bytes]] = []
-    for upload in files:
-        content = await upload.read()
-        file_blobs.append((upload.filename or "image.png", content))
-    return service.import_uploaded_files(dataset_id, file_blobs)
+    batch_dir = get_uploads_dir() / dataset_id / f"batch_{uuid.uuid4().hex[:8]}"
+    try:
+        staged_archives, errors, skipped, _ = await _stream_uploads_to_dir(
+            files,
+            batch_dir,
+            default_filename="image.png",
+        )
+        return await asyncio.to_thread(
+            service.import_staged_dir,
+            dataset_id,
+            batch_dir,
+            staged_archives,
+            initial_errors=errors,
+            initial_skipped=skipped,
+        )
+    except service.DatasetNotFoundError as exc:
+        shutil.rmtree(batch_dir, ignore_errors=True)
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        shutil.rmtree(batch_dir, ignore_errors=True)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception:
+        shutil.rmtree(batch_dir, ignore_errors=True)
+        raise
 
 
 @router.get(
@@ -385,7 +500,7 @@ def get_dataset_tags(
 def get_dataset_buckets(dataset_id: str) -> BucketDistributionResponse:
     try:
         return service.get_bucket_distribution(dataset_id)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
@@ -400,7 +515,7 @@ def analyze_dataset_quality(
 ) -> AnalyzeDatasetResult:
     try:
         return service.analyze_dataset_items(dataset_id, force=force)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
@@ -415,7 +530,7 @@ def get_dataset_duplicates(
 ) -> DuplicatesResponse:
     try:
         return service.find_duplicates(dataset_id, threshold=threshold)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
@@ -427,7 +542,7 @@ def get_dataset_duplicates(
 def get_dataset_analytics(dataset_id: str) -> DatasetAnalyticsResponse:
     try:
         return service.get_dataset_analytics(dataset_id)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
@@ -438,7 +553,7 @@ def get_dataset_analytics(dataset_id: str) -> DatasetAnalyticsResponse:
 def export_dataset_zip(dataset_id: str, payload: DatasetExportRequest) -> FileResponse:
     try:
         zip_path, download_name = exporter.export_dataset_to_zip(dataset_id, payload)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -460,7 +575,7 @@ def export_dataset_folder(
 ) -> DatasetExportResult:
     try:
         return exporter.export_dataset_to_folder(dataset_id, payload)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except (LookupError, FileExistsError, OSError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -474,7 +589,7 @@ def export_dataset_folder(
 async def start_autotag(dataset_id: str, payload: AutotagStartRequest) -> AutotagJobStatus:
     try:
         return await autotag_manager.start(dataset_id, payload)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -522,7 +637,7 @@ async def stream_autotag(dataset_id: str) -> StreamingResponse:
 async def start_autocrop(dataset_id: str, payload: AutoCropStartRequest) -> AutoCropJobStatus:
     try:
         return await autocrop_manager.start(dataset_id, payload)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -570,7 +685,7 @@ async def stream_autocrop(dataset_id: str) -> StreamingResponse:
 async def start_upscale(dataset_id: str, payload: UpscaleStartRequest) -> UpscaleJobStatus:
     try:
         return await upscale_manager.start(dataset_id, payload)
-    except ValueError as exc:
+    except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

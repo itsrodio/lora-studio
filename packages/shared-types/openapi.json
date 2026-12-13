@@ -3717,13 +3717,13 @@
         "properties": {
           "x": {
             "type": "number",
-            "maximum": 1.0,
+            "exclusiveMaximum": 1.0,
             "minimum": 0.0,
             "title": "X"
           },
           "y": {
             "type": "number",
-            "maximum": 1.0,
+            "exclusiveMaximum": 1.0,
             "minimum": 0.0,
             "title": "Y"
           },
@@ -4679,6 +4679,11 @@
           "bitsandbytes_installed": {
             "type": "boolean",
             "title": "Bitsandbytes Installed",
+            "default": false
+          },
+          "spandrel_installed": {
+            "type": "boolean",
+            "title": "Spandrel Installed",
             "default": false
           },
           "ml_venv_path": {

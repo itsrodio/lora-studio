@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import statistics
+import threading
 import uuid
 from collections import Counter
 from dataclasses import dataclass
@@ -12,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from backend.config import get_uploads_dir
+from backend.config import get_thumbs_dir, get_uploads_dir
 from backend.dataset.analysis import (
     DEFAULT_BLUR_THRESHOLD,
     DEFAULT_VLM_BLACKLIST,
@@ -93,8 +94,18 @@ class _CaptionUndoSnapshot:
     entries: list[_CaptionUndoEntry]
 
 
+class DatasetNotFoundError(ValueError):
+    """Raised when an operation references a non-existent dataset."""
+
+
 # Per-dataset single-step undo snapshot for batch text edits
 _BATCH_UNDO_STORE: dict[str, _CaptionUndoSnapshot] = {}
+_BATCH_UNDO_LOCK = threading.Lock()
+
+
+def clear_batch_undo_store() -> None:
+    with _BATCH_UNDO_LOCK:
+        _BATCH_UNDO_STORE.clear()
 
 
 def _now_iso() -> str:
@@ -294,10 +305,15 @@ def update_dataset(dataset_id: str, payload: DatasetUpdate) -> DatasetSummary | 
 
 
 def delete_dataset(dataset_id: str) -> bool:
-    _BATCH_UNDO_STORE.pop(dataset_id, None)
-    with get_conn() as conn:
+    with _BATCH_UNDO_LOCK:
+        _BATCH_UNDO_STORE.pop(dataset_id, None)
+    with get_conn(immediate=True) as conn:
         cursor = conn.execute("DELETE FROM datasets WHERE id = ?", (dataset_id,))
-        return cursor.rowcount > 0
+        deleted = cursor.rowcount > 0
+    if deleted:
+        shutil.rmtree(get_uploads_dir() / dataset_id, ignore_errors=True)
+        shutil.rmtree(get_thumbs_dir() / dataset_id, ignore_errors=True)
+    return deleted
 
 
 def list_items(
@@ -463,7 +479,7 @@ def ingest_image_file(
 def import_folder(dataset_id: str, folder_path: str, recursive: bool = False) -> ImportResult:
     ds = get_dataset(dataset_id)
     if ds is None:
-        raise ValueError("Dataset not found")
+        raise DatasetNotFoundError("Dataset not found")
 
     root = Path(folder_path).expanduser().resolve()
     if not root.is_dir():
@@ -553,7 +569,7 @@ def import_paths(
 ) -> ImportResult:
     ds = get_dataset(dataset_id)
     if ds is None:
-        raise ValueError("Dataset not found")
+        raise DatasetNotFoundError("Dataset not found")
 
     with get_conn() as conn:
         rows = conn.execute(
@@ -634,18 +650,18 @@ def import_paths(
     )
 
 
-def import_uploaded_files(
+def import_staged_dir(
     dataset_id: str,
-    files: list[tuple[str, bytes]],
+    batch_dir: Path,
+    staged_archives: list[Path],
+    *,
+    initial_errors: list[str] | None = None,
+    initial_skipped: int = 0,
 ) -> ImportResult:
     ds = get_dataset(dataset_id)
     if ds is None:
-        raise ValueError("Dataset not found")
-
-    ds_upload_dir = get_uploads_dir() / dataset_id
-    batch_dir = ds_upload_dir / f"batch_{uuid.uuid4().hex[:8]}"
-    batch_dir.mkdir(parents=True, exist_ok=True)
-    batch_root = batch_dir.resolve()
+        shutil.rmtree(batch_dir, ignore_errors=True)
+        raise DatasetNotFoundError("Dataset not found")
 
     with get_conn() as conn:
         rows = conn.execute(
@@ -655,26 +671,8 @@ def import_uploaded_files(
     existing_paths = {row["source_path"] for row in rows}
 
     imported: list[DatasetItem] = []
-    skipped = 0
-    errors: list[str] = []
-    staged_archives: list[Path] = []
-
-    for filename, content in files:
-        rel = sanitize_relative_path(filename)
-        if rel is None:
-            continue
-        dest = (batch_root / rel).resolve()
-        if not dest.is_relative_to(batch_root):
-            skipped += 1
-            continue
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(content)
-
-        if is_supported_archive(dest):
-            staged_archives.append(dest)
-        elif is_unsupported_archive(dest):
-            dest.unlink(missing_ok=True)
-            errors.append(f"{dest.name}: .rar/.7z archives are not supported (use .zip or .tar.gz)")
+    skipped = initial_skipped
+    errors: list[str] = list(initial_errors or [])
 
     for archive_path in staged_archives:
         extract_target = batch_dir / f"_extracted_{uuid.uuid4().hex[:6]}"
@@ -715,6 +713,49 @@ def import_uploaded_files(
         skipped_count=skipped,
         errors=errors,
         items=imported,
+    )
+
+
+def import_uploaded_files(
+    dataset_id: str,
+    files: list[tuple[str, bytes]],
+) -> ImportResult:
+    ds = get_dataset(dataset_id)
+    if ds is None:
+        raise DatasetNotFoundError("Dataset not found")
+
+    ds_upload_dir = get_uploads_dir() / dataset_id
+    batch_dir = ds_upload_dir / f"batch_{uuid.uuid4().hex[:8]}"
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    batch_root = batch_dir.resolve()
+
+    skipped = 0
+    errors: list[str] = []
+    staged_archives: list[Path] = []
+
+    for filename, content in files:
+        rel = sanitize_relative_path(filename)
+        if rel is None:
+            continue
+        dest = (batch_root / rel).resolve()
+        if not dest.is_relative_to(batch_root):
+            skipped += 1
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(content)
+
+        if is_supported_archive(dest):
+            staged_archives.append(dest)
+        elif is_unsupported_archive(dest):
+            dest.unlink(missing_ok=True)
+            errors.append(f"{dest.name}: .rar/.7z archives are not supported (use .zip or .tar.gz)")
+
+    return import_staged_dir(
+        dataset_id,
+        batch_dir,
+        staged_archives,
+        initial_errors=errors,
+        initial_skipped=skipped,
     )
 
 
@@ -816,7 +857,12 @@ def commit_modified_item_image(
 
     file_size = new_source_path.stat().st_size if new_source_path.exists() else 0
     aspect_ratio = new_w / max(new_h, 1)
-    bucket, _ = assign_bucket(new_w, new_h, ds.target_resolution, None)
+    effective_crop: CropBox | None = None
+    if not clear_crop:
+        existing_item = get_item(dataset_id, item_id)
+        if existing_item is not None:
+            effective_crop = existing_item.crop
+    bucket, _ = assign_bucket(new_w, new_h, ds.target_resolution, effective_crop)
     now = _now_iso()
 
     with get_conn() as conn:
@@ -890,16 +936,28 @@ def transform_item_image(
         orig = Path(existing.original_path).resolve()
         cur = Path(existing.source_path).resolve()
         uploads_root = get_uploads_dir().resolve()
+        cleanup_after_commit: Path | None = None
         if orig.is_relative_to(uploads_root) and cur.is_relative_to(uploads_root) and cur != orig:
-            shutil.copy2(orig, cur)
-            orig.unlink(missing_ok=True)
+            tmp_restore = cur.with_name(f".{cur.stem}.{uuid.uuid4().hex[:8]}.tmp{cur.suffix}")
+            try:
+                shutil.copy2(orig, tmp_restore)
+                tmp_restore.replace(cur)
+            except Exception:
+                tmp_restore.unlink(missing_ok=True)
+                raise
             restored_path = cur
+            cleanup_after_commit = orig
         else:
-            # External original -> point source_path back to external file and clean up edited copy
-            if cur.is_relative_to(uploads_root) and cur != orig:
-                cur.unlink(missing_ok=True)
+            # External original -> point source_path back; clean edited copy after DB commit
             restored_path = orig
-        return commit_modified_item_image(dataset_id, item_id, restored_path, None, clear_crop=True)
+            if cur.is_relative_to(uploads_root) and cur != orig:
+                cleanup_after_commit = cur
+        result = commit_modified_item_image(
+            dataset_id, item_id, restored_path, None, clear_crop=True
+        )
+        if cleanup_after_commit is not None:
+            cleanup_after_commit.unlink(missing_ok=True)
+        return result
 
     source = Path(existing.source_path)
     if not source.is_file():
@@ -938,8 +996,12 @@ def transform_item_image(
                     img = img.convert("RGB")
                 img.save(temp_path, format="JPEG", quality=95)
             elif suffix == ".webp":
+                if img.mode not in ("RGB", "RGBA"):
+                    img = img.convert("RGBA" if "A" in img.getbands() else "RGB")
                 img.save(temp_path, format="WEBP", quality=95)
             elif suffix == ".png":
+                if img.mode not in ("RGB", "RGBA", "L"):
+                    img = img.convert("RGBA" if "A" in img.getbands() else "RGB")
                 img.save(temp_path, format="PNG")
             elif suffix == ".bmp":
                 if img.mode not in ("RGB", "L"):
@@ -949,11 +1011,11 @@ def transform_item_image(
                 img.save(temp_path, format="TIFF")
             else:
                 img.save(temp_path)
+            temp_path.replace(target_path)
         except Exception:
             temp_path.unlink(missing_ok=True)
             raise
 
-    temp_path.replace(target_path)
     return commit_modified_item_image(
         dataset_id, item_id, target_path, backup_path, clear_crop=True
     )
@@ -962,22 +1024,46 @@ def transform_item_image(
 def delete_items(dataset_id: str, item_ids: list[str]) -> int:
     if not item_ids:
         return 0
-    placeholders = ",".join("?" for _ in item_ids)
-    with get_conn() as conn:
-        rows = conn.execute(
-            f"SELECT thumb_path FROM dataset_items WHERE dataset_id = ? AND id IN ({placeholders})",
-            [dataset_id, *item_ids],
-        ).fetchall()
-        cursor = conn.execute(
-            f"DELETE FROM dataset_items WHERE dataset_id = ? AND id IN ({placeholders})",
-            [dataset_id, *item_ids],
-        )
-        conn.execute("UPDATE datasets SET updated_at = ? WHERE id = ?", (_now_iso(), dataset_id))
+    unique_ids = list(dict.fromkeys(item_ids))
+    deleted_total = 0
+    files_to_unlink: list[Path] = []
+    ds_uploads_root = (get_uploads_dir() / dataset_id).resolve()
 
-    for row in rows:
-        if row["thumb_path"]:
-            Path(row["thumb_path"]).unlink(missing_ok=True)
-    return int(cursor.rowcount)
+    with get_conn(immediate=True) as conn:
+        for start in range(0, len(unique_ids), 500):
+            chunk = unique_ids[start : start + 500]
+            placeholders = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                f"SELECT thumb_path, source_path, original_path FROM dataset_items "
+                f"WHERE dataset_id = ? AND id IN ({placeholders})",
+                [dataset_id, *chunk],
+            ).fetchall()
+            cursor = conn.execute(
+                f"DELETE FROM dataset_items WHERE dataset_id = ? AND id IN ({placeholders})",
+                [dataset_id, *chunk],
+            )
+            deleted_total += int(cursor.rowcount)
+            for row in rows:
+                if row["thumb_path"]:
+                    files_to_unlink.append(Path(row["thumb_path"]))
+                for col in ("source_path", "original_path"):
+                    raw_path = row[col]
+                    if not raw_path:
+                        continue
+                    try:
+                        resolved = Path(raw_path).resolve()
+                        if resolved.is_relative_to(ds_uploads_root):
+                            files_to_unlink.append(resolved)
+                    except OSError:
+                        continue
+        if deleted_total:
+            conn.execute(
+                "UPDATE datasets SET updated_at = ? WHERE id = ?", (_now_iso(), dataset_id)
+            )
+
+    for path in files_to_unlink:
+        path.unlink(missing_ok=True)
+    return deleted_total
 
 
 def batch_set_status(dataset_id: str, req: BatchStatusRequest) -> BatchResult:
@@ -1006,7 +1092,8 @@ def batch_set_status(dataset_id: str, req: BatchStatusRequest) -> BatchResult:
 
 
 def get_batch_undo_status(dataset_id: str) -> BatchUndoStatus:
-    snap = _BATCH_UNDO_STORE.get(dataset_id)
+    with _BATCH_UNDO_LOCK:
+        snap = _BATCH_UNDO_STORE.get(dataset_id)
     if snap is None or not snap.entries:
         return BatchUndoStatus(can_undo=False)
     return BatchUndoStatus(
@@ -1017,12 +1104,13 @@ def get_batch_undo_status(dataset_id: str) -> BatchUndoStatus:
 
 
 def undo_last_batch_caption(dataset_id: str) -> BatchResult:
-    snap = _BATCH_UNDO_STORE.pop(dataset_id, None)
+    with _BATCH_UNDO_LOCK:
+        snap = _BATCH_UNDO_STORE.pop(dataset_id, None)
     if snap is None or not snap.entries:
         return BatchResult(updated_count=0, can_undo=False)
 
     restored = 0
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         for entry in snap.entries:
             cursor = conn.execute(
                 """
@@ -1040,6 +1128,34 @@ def undo_last_batch_caption(dataset_id: str) -> BatchResult:
     return BatchResult(updated_count=restored, matched_count=restored, can_undo=False)
 
 
+def _has_trigger_at_start(caption: str, trigger: str) -> bool:
+    escaped = re.escape(trigger)
+    suffix = r"(?![a-zA-Z0-9])" if trigger[-1].isalnum() else ""
+    return re.match(rf"^{escaped}{suffix}", caption, re.IGNORECASE) is not None
+
+
+def _has_trigger_at_end(caption: str, trigger: str) -> bool:
+    escaped = re.escape(trigger)
+    prefix = r"(?<![a-zA-Z0-9])" if trigger[0].isalnum() else ""
+    return re.search(rf"{prefix}{escaped}$", caption, re.IGNORECASE) is not None
+
+
+def _remove_trigger_phrase(caption: str, trigger: str) -> str:
+    parts = [p.strip() for p in caption.split(",") if p.strip()]
+    filtered = [p for p in parts if p.lower() != trigger.lower()]
+    if len(filtered) != len(parts):
+        return ", ".join(filtered)
+    escaped = re.escape(trigger)
+    prefix = r"(?<![a-zA-Z0-9])" if trigger[0].isalnum() else ""
+    suffix = r"(?![a-zA-Z0-9])" if trigger[-1].isalnum() else ""
+    pattern = re.compile(rf"{prefix}{escaped}{suffix}", re.IGNORECASE)
+    cleaned = pattern.sub("", caption)
+    cleaned = re.sub(r"\s*,\s*(?:,\s*)+", ", ", cleaned)
+    cleaned = re.sub(r"\s+([,.;!?])", r"\1", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    return cleaned.strip(" ,;:-")
+
+
 def apply_trigger_word(dataset_id: str, req: BatchTriggerWordRequest) -> BatchResult:
     items = list_items(dataset_id)
     if req.item_ids is not None:
@@ -1051,7 +1167,7 @@ def apply_trigger_word(dataset_id: str, req: BatchTriggerWordRequest) -> BatchRe
     updated = 0
     undo_entries: list[_CaptionUndoEntry] = []
 
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         for item in items:
             old_caption = item.caption.strip()
             new_caption = old_caption
@@ -1059,22 +1175,15 @@ def apply_trigger_word(dataset_id: str, req: BatchTriggerWordRequest) -> BatchRe
             if req.action == "prepend":
                 if not old_caption:
                     new_caption = trigger
-                elif not old_caption.lower().startswith(trigger.lower()):
+                elif not _has_trigger_at_start(old_caption, trigger):
                     new_caption = f"{trigger}{sep}{old_caption}"
             elif req.action == "append":
                 if not old_caption:
                     new_caption = trigger
-                elif not old_caption.lower().endswith(trigger.lower()):
+                elif not _has_trigger_at_end(old_caption, trigger):
                     new_caption = f"{old_caption}{sep}{trigger}"
             elif req.action == "remove":
-                parts = [p.strip() for p in old_caption.split(",") if p.strip()]
-                filtered = [p for p in parts if p.lower() != trigger.lower()]
-                if len(filtered) != len(parts):
-                    new_caption = ", ".join(filtered)
-                else:
-                    pattern = re.compile(re.escape(trigger), re.IGNORECASE)
-                    cleaned = pattern.sub("", old_caption).strip(" ,.")
-                    new_caption = re.sub(r"\s*,\s*,\s*", ", ", cleaned)
+                new_caption = _remove_trigger_phrase(old_caption, trigger)
 
             if new_caption != item.caption:
                 undo_entries.append(
@@ -1105,15 +1214,19 @@ def apply_trigger_word(dataset_id: str, req: BatchTriggerWordRequest) -> BatchRe
             conn.execute(
                 "UPDATE datasets SET updated_at = ? WHERE id = ?", (_now_iso(), dataset_id)
             )
-            _BATCH_UNDO_STORE[dataset_id] = _CaptionUndoSnapshot(
-                label=f"Trigger word ({req.action})",
-                entries=undo_entries,
-            )
+            with _BATCH_UNDO_LOCK:
+                _BATCH_UNDO_STORE[dataset_id] = _CaptionUndoSnapshot(
+                    label=f"Trigger word ({req.action})",
+                    entries=undo_entries,
+                )
+
+    with _BATCH_UNDO_LOCK:
+        can_undo = dataset_id in _BATCH_UNDO_STORE
 
     return BatchResult(
         updated_count=updated,
         matched_count=updated,
-        can_undo=dataset_id in _BATCH_UNDO_STORE,
+        can_undo=can_undo,
     )
 
 
@@ -1132,9 +1245,11 @@ def batch_find_replace(dataset_id: str, req: BatchReplaceRequest) -> BatchResult
     changes: list[tuple[DatasetItem, str]] = []
     for item in items:
         try:
-            new_caption = pattern.sub(req.replace, item.caption)
+            new_caption, match_count = pattern.subn(req.replace, item.caption)
         except re.error as exc:
             raise ValueError(f"Invalid replacement template: {exc}") from exc
+        if match_count == 0:
+            continue
         new_caption = re.sub(r"\s*,\s*(?:,\s*)+", ", ", new_caption)
         new_caption = re.sub(r"\s{2,}", " ", new_caption).strip(" ,")
         if new_caption != item.caption:
@@ -1151,15 +1266,17 @@ def batch_find_replace(dataset_id: str, req: BatchReplaceRequest) -> BatchResult
     ]
 
     if req.dry_run:
+        with _BATCH_UNDO_LOCK:
+            can_undo = dataset_id in _BATCH_UNDO_STORE
         return BatchResult(
             updated_count=0,
             matched_count=len(changes),
-            can_undo=dataset_id in _BATCH_UNDO_STORE,
+            can_undo=can_undo,
             preview_samples=preview,
         )
 
     undo_entries: list[_CaptionUndoEntry] = []
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         for item, new_caption in changes:
             undo_entries.append(
                 _CaptionUndoEntry(
@@ -1188,15 +1305,19 @@ def batch_find_replace(dataset_id: str, req: BatchReplaceRequest) -> BatchResult
             conn.execute(
                 "UPDATE datasets SET updated_at = ? WHERE id = ?", (_now_iso(), dataset_id)
             )
-            _BATCH_UNDO_STORE[dataset_id] = _CaptionUndoSnapshot(
-                label=f"Find & Replace ({'Regex' if req.use_regex else 'Text'})",
-                entries=undo_entries,
-            )
+            with _BATCH_UNDO_LOCK:
+                _BATCH_UNDO_STORE[dataset_id] = _CaptionUndoSnapshot(
+                    label=f"Find & Replace ({'Regex' if req.use_regex else 'Text'})",
+                    entries=undo_entries,
+                )
+
+    with _BATCH_UNDO_LOCK:
+        can_undo = dataset_id in _BATCH_UNDO_STORE
 
     return BatchResult(
         updated_count=len(changes),
         matched_count=len(changes),
-        can_undo=dataset_id in _BATCH_UNDO_STORE,
+        can_undo=can_undo,
         preview_samples=preview,
     )
 
@@ -1236,15 +1357,17 @@ def batch_clean_captions(dataset_id: str, req: BatchCleanRequest) -> BatchResult
     ]
 
     if req.dry_run:
+        with _BATCH_UNDO_LOCK:
+            can_undo = dataset_id in _BATCH_UNDO_STORE
         return BatchResult(
             updated_count=0,
             matched_count=len(changes),
-            can_undo=dataset_id in _BATCH_UNDO_STORE,
+            can_undo=can_undo,
             preview_samples=preview,
         )
 
     undo_entries: list[_CaptionUndoEntry] = []
-    with get_conn() as conn:
+    with get_conn(immediate=True) as conn:
         for item, new_caption in changes:
             undo_entries.append(
                 _CaptionUndoEntry(
@@ -1273,15 +1396,19 @@ def batch_clean_captions(dataset_id: str, req: BatchCleanRequest) -> BatchResult
             conn.execute(
                 "UPDATE datasets SET updated_at = ? WHERE id = ?", (_now_iso(), dataset_id)
             )
-            _BATCH_UNDO_STORE[dataset_id] = _CaptionUndoSnapshot(
-                label="Blacklist / VLM cleanup",
-                entries=undo_entries,
-            )
+            with _BATCH_UNDO_LOCK:
+                _BATCH_UNDO_STORE[dataset_id] = _CaptionUndoSnapshot(
+                    label="Blacklist / VLM cleanup",
+                    entries=undo_entries,
+                )
+
+    with _BATCH_UNDO_LOCK:
+        can_undo = dataset_id in _BATCH_UNDO_STORE
 
     return BatchResult(
         updated_count=len(changes),
         matched_count=len(changes),
-        can_undo=dataset_id in _BATCH_UNDO_STORE,
+        can_undo=can_undo,
         preview_samples=preview,
     )
 
@@ -1314,60 +1441,13 @@ def get_tag_frequencies(
     ]
 
 
-def analyze_dataset_items(dataset_id: str, force: bool = False) -> AnalyzeDatasetResult:
-    """Backfill SHA-256, dHash, and Laplacian blur score for dataset items."""
-    ds = get_dataset(dataset_id)
-    if ds is None:
-        raise ValueError("Dataset not found")
-
-    items = list_items(dataset_id)
-    analyzed = 0
-    skipped = 0
-
-    with get_conn() as conn:
-        for item in items:
-            if not force and item.dhash and item.sha256 and item.blur_score is not None:
-                skipped += 1
-                continue
-            source = Path(item.source_path)
-            if not source.is_file():
-                skipped += 1
-                continue
-            try:
-                width, height, sha256, dhash, blur_score = analyze_image_file(source)
-            except Exception:
-                skipped += 1
-                continue
-            conn.execute(
-                """
-                UPDATE dataset_items
-                SET width = ?, height = ?, sha256 = ?, dhash = ?, blur_score = ?
-                WHERE dataset_id = ? AND id = ?
-                """,
-                (width, height, sha256, dhash, blur_score, dataset_id, item.id),
-            )
-            analyzed += 1
-
-    return AnalyzeDatasetResult(analyzed_count=analyzed, skipped_count=skipped)
-
-
-def find_duplicates(dataset_id: str, threshold: int = 8) -> DuplicatesResponse:
-    """Cluster exact (SHA-256) and near-duplicate (dHash Hamming distance) images."""
-    if get_dataset(dataset_id) is None:
-        raise ValueError("Dataset not found")
-
-    # Ensure hashes & blur scores are populated
-    analyze_dataset_items(dataset_id, force=False)
-    items = list_items(dataset_id)
-    if len(items) < 2:
-        return DuplicatesResponse(
-            threshold=threshold,
-            total_groups=0,
-            total_duplicate_items=0,
-            groups=[],
-        )
-
-    parent = list(range(len(items)))
+def _cluster_duplicate_indices(
+    items: list[DatasetItem], threshold: int
+) -> tuple[list[list[int]], set[tuple[int, int]]]:
+    n = len(items)
+    if n < 2:
+        return [], set()
+    parent = list(range(n))
 
     def _find(x: int) -> int:
         while parent[x] != x:
@@ -1381,30 +1461,93 @@ def find_duplicates(dataset_id: str, threshold: int = 8) -> DuplicatesResponse:
             parent[rb] = ra
 
     exact_pairs: set[tuple[int, int]] = set()
-    for i in range(len(items)):
+    for i in range(n):
         it_a = items[i]
-        for j in range(i + 1, len(items)):
+        for j in range(i + 1, n):
             it_b = items[j]
             if it_a.sha256 and it_b.sha256 and it_a.sha256 == it_b.sha256:
                 _union(i, j)
                 exact_pairs.add((i, j))
-            elif it_a.dhash and it_b.dhash:
-                dist = hamming_distance(it_a.dhash, it_b.dhash)
-                if dist <= threshold:
-                    _union(i, j)
+            elif (
+                it_a.dhash and it_b.dhash and hamming_distance(it_a.dhash, it_b.dhash) <= threshold
+            ):
+                _union(i, j)
 
     clusters: dict[int, list[int]] = {}
-    for idx in range(len(items)):
-        root = _find(idx)
-        clusters.setdefault(root, []).append(idx)
+    for idx in range(n):
+        clusters.setdefault(_find(idx), []).append(idx)
+    return [members for members in clusters.values() if len(members) >= 2], exact_pairs
+
+
+def analyze_dataset_items(dataset_id: str, force: bool = False) -> AnalyzeDatasetResult:
+    """Backfill SHA-256, dHash, and Laplacian blur score without holding SQLite write locks."""
+    ds = get_dataset(dataset_id)
+    if ds is None:
+        raise DatasetNotFoundError("Dataset not found")
+
+    items = list_items(dataset_id)
+    updates: list[tuple[int, int, float, int, str, str, float, str, str]] = []
+    skipped = 0
+
+    for item in items:
+        if not force and item.dhash and item.sha256 and item.blur_score is not None:
+            skipped += 1
+            continue
+        source = Path(item.source_path)
+        if not source.is_file():
+            skipped += 1
+            continue
+        try:
+            width, height, sha256, dhash, blur_score = analyze_image_file(source)
+            file_size = source.stat().st_size
+        except Exception:
+            skipped += 1
+            continue
+        aspect_ratio = width / max(height, 1)
+        updates.append(
+            (width, height, aspect_ratio, file_size, sha256, dhash, blur_score, dataset_id, item.id)
+        )
+
+    if updates:
+        with get_conn(immediate=True) as conn:
+            conn.executemany(
+                """
+                UPDATE dataset_items
+                SET width = ?, height = ?, aspect_ratio = ?, file_size = ?,
+                    sha256 = ?, dhash = ?, blur_score = ?
+                WHERE dataset_id = ? AND id = ?
+                """,
+                updates,
+            )
+
+    return AnalyzeDatasetResult(analyzed_count=len(updates), skipped_count=skipped)
+
+
+def find_duplicates(dataset_id: str, threshold: int = 8) -> DuplicatesResponse:
+    """Cluster exact (SHA-256) and near-duplicate (dHash Hamming distance) images."""
+    if get_dataset(dataset_id) is None:
+        raise DatasetNotFoundError("Dataset not found")
+
+    # Backfill missing hashes only if needed (I/O happens outside SQLite write lock)
+    items = list_items(dataset_id)
+    if any(not (it.dhash and it.sha256 and it.blur_score is not None) for it in items):
+        analyze_dataset_items(dataset_id, force=False)
+        items = list_items(dataset_id)
+
+    if len(items) < 2:
+        return DuplicatesResponse(
+            threshold=threshold,
+            total_groups=0,
+            total_duplicate_items=0,
+            groups=[],
+        )
+
+    cluster_list, exact_pairs = _cluster_duplicate_indices(items, threshold)
 
     groups: list[DuplicateGroup] = []
     total_dup_items = 0
 
-    for g_idx, member_indices in enumerate(clusters.values(), start=1):
-        if len(member_indices) < 2:
-            continue
-
+    for g_idx, member_indices in enumerate(cluster_list, start=1):
         # Choose the best representative to keep: active > highest pixels > sharpest > largest file
         def _keep_rank(idx: int) -> tuple[int, int, float, int]:
             it = items[idx]
@@ -1477,7 +1620,7 @@ def find_duplicates(dataset_id: str, threshold: int = 8) -> DuplicatesResponse:
 def get_bucket_distribution(dataset_id: str) -> BucketDistributionResponse:
     ds = get_dataset(dataset_id)
     if ds is None:
-        raise ValueError("Dataset not found")
+        raise DatasetNotFoundError("Dataset not found")
 
     items = [it for it in list_items(dataset_id) if it.status != "excluded"]
     buckets = get_buckets_for_resolution(ds.target_resolution)
@@ -1530,7 +1673,7 @@ def get_bucket_distribution(dataset_id: str) -> BucketDistributionResponse:
 def get_dataset_analytics(dataset_id: str) -> DatasetAnalyticsResponse:
     ds = get_dataset(dataset_id)
     if ds is None:
-        raise ValueError("Dataset not found")
+        raise DatasetNotFoundError("Dataset not found")
 
     all_items = list_items(dataset_id)
     active = [it for it in all_items if it.status != "excluded"]
@@ -1590,33 +1733,10 @@ def get_dataset_analytics(dataset_id: str) -> DatasetAnalyticsResponse:
             missing_trigger += 1
 
     # Count duplicates only among already-hashed items (fast, no forced re-read)
-    dup_groups_count = 0
-    dup_items_count = 0
     hashed_active = [it for it in active if it.dhash or it.sha256]
-    if len(hashed_active) >= 2:
-        parent = list(range(len(hashed_active)))
-
-        def _find(x: int) -> int:
-            while parent[x] != x:
-                parent[x] = parent[parent[x]]
-                x = parent[x]
-            return x
-
-        for i in range(len(hashed_active)):
-            a = hashed_active[i]
-            for j in range(i + 1, len(hashed_active)):
-                b = hashed_active[j]
-                if (a.sha256 and b.sha256 and a.sha256 == b.sha256) or (
-                    a.dhash and b.dhash and hamming_distance(a.dhash, b.dhash) <= 8
-                ):
-                    ra, rb = _find(i), _find(j)
-                    if ra != rb:
-                        parent[rb] = ra
-        c_sizes = Counter(_find(i) for i in range(len(hashed_active)))
-        for sz in c_sizes.values():
-            if sz >= 2:
-                dup_groups_count += 1
-                dup_items_count += sz - 1
+    dup_clusters, _ = _cluster_duplicate_indices(hashed_active, threshold=8)
+    dup_groups_count = len(dup_clusters)
+    dup_items_count = sum(len(cluster) - 1 for cluster in dup_clusters)
 
     def _pct(val: int) -> float:
         return round((val / total_active) * 100.0, 1) if total_active > 0 else 0.0

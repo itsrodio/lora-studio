@@ -17,6 +17,23 @@ from typing import Any
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
+try:
+    from backend.workers._common import (
+        emit,
+        from_pretrained_cached,
+        patch_florence2_transformers_compat,
+        tie_florence2_weights,
+        transformers_dtype_kwarg,
+    )
+except ImportError:
+    from _common import (  # type: ignore[no-redef]
+        emit,
+        from_pretrained_cached,
+        patch_florence2_transformers_compat,
+        tie_florence2_weights,
+        transformers_dtype_kwarg,
+    )
+
 os.environ.setdefault("USE_HUB_KERNELS", "0")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
@@ -31,10 +48,6 @@ _ASPECT_MAP: dict[str, float] = {
     "9:16": 9.0 / 16.0,
     "16:9": 16.0 / 9.0,
 }
-
-
-def emit(event: dict[str, Any]) -> None:
-    print(json.dumps(event, ensure_ascii=False), flush=True)
 
 
 def _clamp(val: float, lo: float, hi: float) -> float:
@@ -193,48 +206,12 @@ def _run_heuristic(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
         )
 
 
-def _patch_florence2_transformers_compat() -> None:
-    """Apply runtime compatibility shims so Microsoft's Florence-2 remote code works on
-    transformers>=5.x without modifying cached Hugging Face module files."""
-    from transformers import PretrainedConfig, PreTrainedTokenizerBase  # type: ignore[import-not-found]
-
-    if not hasattr(PretrainedConfig, "forced_bos_token_id"):
-        PretrainedConfig.forced_bos_token_id = None  # type: ignore[attr-defined]
-
-    if not hasattr(PreTrainedTokenizerBase, "additional_special_tokens"):
-        PreTrainedTokenizerBase.additional_special_tokens = property(  # type: ignore[attr-defined]
-            lambda self: list(getattr(self, "extra_special_tokens", []) or [])
-        )
-
-
-def _tie_florence2_weights(model: Any) -> None:
-    """Ensure tied language-model embeddings & lm_head share weights on transformers>=5.x."""
-    lm = getattr(model, "language_model", None)
-    if lm is None:
-        return
-    inner = getattr(lm, "model", None)
-    shared = getattr(inner, "shared", None) if inner is not None else None
-    if shared is None or not hasattr(shared, "weight"):
-        return
-    for target in (
-        getattr(getattr(inner, "encoder", None), "embed_tokens", None),
-        getattr(getattr(inner, "decoder", None), "embed_tokens", None),
-        getattr(lm, "lm_head", None),
-    ):
-        if (
-            target is not None
-            and hasattr(target, "weight")
-            and target.weight.data_ptr() != shared.weight.data_ptr()
-        ):
-            target.weight = shared.weight
-
-
 def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     import torch  # type: ignore[import-not-found]
     import transformers  # type: ignore[import-not-found]
     from transformers import AutoModelForCausalLM, AutoProcessor  # type: ignore[import-not-found]
 
-    _patch_florence2_transformers_compat()
+    patch_florence2_transformers_compat()
 
     model_id = cfg.get("hf_model_id") or "microsoft/Florence-2-base"
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -243,26 +220,24 @@ def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
 
     emit({"type": "status", "message": f"Loading {model_id} on {device} for subject detection..."})
 
-    def _load(loader: Any, label: str, **kwargs: Any) -> Any:
-        if offline_first:
-            try:
-                return loader.from_pretrained(model_id, local_files_only=True, **kwargs)
-            except OSError:
-                emit({"type": "status", "message": f"Downloading {model_id} ({label})..."})
-        return loader.from_pretrained(model_id, **kwargs)
-
-    processor = _load(AutoProcessor, "processor", trust_remote_code=True)
-    dtype_kw = (
-        "dtype" if str(getattr(transformers, "__version__", "")).startswith("5.") else "torch_dtype"
+    processor = from_pretrained_cached(
+        AutoProcessor,
+        model_id,
+        offline_first=offline_first,
+        label="processor",
+        trust_remote_code=True,
     )
-    model = _load(
+    dtype_kw = transformers_dtype_kwarg(transformers)
+    model = from_pretrained_cached(
         AutoModelForCausalLM,
-        "weights",
+        model_id,
+        offline_first=offline_first,
+        label="weights",
         **{dtype_kw: dtype},
         attn_implementation="eager",
         trust_remote_code=True,
     )
-    _tie_florence2_weights(model)
+    tie_florence2_weights(model)
     model = model.to(device)
     model.eval()
 

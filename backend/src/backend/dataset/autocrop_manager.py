@@ -1,75 +1,44 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import json
-import os
-import subprocess
-import sys
-import tempfile
-import threading
 import uuid
-from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
-from backend.config import get_backend_src_dir, get_ml_python
+from backend.config import get_backend_src_dir
 from backend.dataset import service
 from backend.dataset.schemas import (
     AutoCropJobStatus,
     AutoCropStartRequest,
     CropBox,
+    DatasetItem,
     DatasetItemUpdate,
 )
-from backend.system.ml_runtime import format_exception
-from backend.system.settings import build_hf_env, get_app_settings
-
-_WORKER_SCRIPT = get_backend_src_dir() / "backend" / "workers" / "autocrop_worker.py"
+from backend.dataset.worker_base import BaseDatasetWorkerManager
+from backend.system.settings import get_app_settings
 
 
-@dataclass
-class _AutoCropSession:
-    status: AutoCropJobStatus
-    process: subprocess.Popen[str] | None = None
-    subscribers: set[asyncio.Queue[dict[str, Any]]] = field(default_factory=set)
-    cancelled: bool = False
-
-
-class AutoCropManager:
-    def __init__(self) -> None:
-        self._sessions: dict[str, _AutoCropSession] = {}
-
-    def get_status(self, dataset_id: str) -> AutoCropJobStatus:
-        session = self._sessions.get(dataset_id)
-        if session is None:
-            return AutoCropJobStatus(dataset_id=dataset_id, status="idle")
-        return session.status
-
-    def _broadcast(self, session: _AutoCropSession, event: dict[str, Any]) -> None:
-        for queue in list(session.subscribers):
-            with contextlib.suppress(asyncio.QueueFull):
-                queue.put_nowait(event)
-
-    def _broadcast_threadsafe(
-        self,
-        loop: asyncio.AbstractEventLoop,
-        session: _AutoCropSession,
-        event: dict[str, Any],
-    ) -> None:
-        with contextlib.suppress(RuntimeError):
-            loop.call_soon_threadsafe(self._broadcast, session, event)
+class AutoCropManager(BaseDatasetWorkerManager[AutoCropJobStatus]):
+    status_cls = AutoCropJobStatus
+    worker_script = get_backend_src_dir() / "backend" / "workers" / "autocrop_worker.py"
+    job_label = "auto-crop"
+    manifest_prefix = "lora_studio_autocrop"
+    item_progress_verb = "Auto-cropped"
+    offline_models = frozenset({"heuristic"})
+    cancelled_message = "Auto-crop cancelled and VRAM released."
+    finished_message = "Auto-crop finished."
 
     async def start(self, dataset_id: str, req: AutoCropStartRequest) -> AutoCropJobStatus:
-        existing = self._sessions.get(dataset_id)
-        if existing is not None and existing.status.status == "running":
-            raise RuntimeError("An auto-crop job is already running for this dataset")
+        self._check_not_running(dataset_id)
 
-        ds = service.get_dataset(dataset_id)
+        ds = await asyncio.to_thread(service.get_dataset, dataset_id)
         if ds is None:
-            raise ValueError("Dataset not found")
+            raise service.DatasetNotFoundError("Dataset not found")
 
-        all_items = [it for it in service.list_items(dataset_id) if it.status != "excluded"]
+        all_items = [
+            it
+            for it in await asyncio.to_thread(service.list_items, dataset_id)
+            if it.status != "excluded"
+        ]
         if req.item_ids is not None:
             selected = set(req.item_ids)
             all_items = [it for it in all_items if it.id in selected]
@@ -78,26 +47,13 @@ class AutoCropManager:
             all_items if req.overwrite_existing else [it for it in all_items if it.crop is None]
         )
 
-        job_id = uuid.uuid4().hex[:10]
-        status = AutoCropJobStatus(
-            job_id=job_id,
-            dataset_id=dataset_id,
-            status="running",
-            model=req.model,
-            processed=0,
-            total=len(target_items),
-            message=f"Starting {req.model} auto-crop worker...",
-        )
-        session = _AutoCropSession(status=status)
-        self._sessions[dataset_id] = session
-
         if not target_items:
-            session.status.status = "completed"
-            session.status.message = "All selected images already have crop frames."
-            self._broadcast(session, {"type": "status", "status": session.status.model_dump()})
-            return session.status
+            return self._complete_empty(
+                dataset_id, req.model, "All selected images already have crop frames."
+            )
 
-        settings = get_app_settings()
+        job_id = uuid.uuid4().hex[:10]
+        settings = await asyncio.to_thread(get_app_settings)
         manifest = {
             "job_id": job_id,
             "dataset_id": dataset_id,
@@ -117,210 +73,28 @@ class AutoCropManager:
             ],
         }
 
-        manifest_file = Path(tempfile.gettempdir()) / f"lora_studio_autocrop_{job_id}.json"
-        manifest_file.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
-
-        loop = asyncio.get_running_loop()
-        thread = threading.Thread(
-            target=self._run_worker_thread,
-            args=(loop, dataset_id, session, manifest_file, req.model),
-            daemon=True,
-            name=f"autocrop-{job_id}",
+        return self._launch_worker(
+            dataset_id=dataset_id,
+            job_id=job_id,
+            model_name=req.model,
+            total=len(target_items),
+            start_message=f"Starting {req.model} auto-crop worker...",
+            manifest=manifest,
         )
-        thread.start()
-        return session.status
 
-    def _select_worker_python(self, model_name: str) -> tuple[str, dict[str, str]]:
-        env = build_hf_env(os.environ.copy())
-        env["PYTHONIOENCODING"] = "utf-8"
-        if model_name != "heuristic":
-            ml_py = get_ml_python()
-            if ml_py is not None:
-                env.pop("PYTHONPATH", None)
-                env.pop("PYTHONHOME", None)
-                env.pop("VIRTUAL_ENV", None)
-                return str(ml_py), env
-        return sys.executable, env
-
-    def _run_worker_thread(
+    def _handle_item_event(
         self,
-        loop: asyncio.AbstractEventLoop,
         dataset_id: str,
-        session: _AutoCropSession,
-        manifest_file: Path,
-        model_name: str,
-    ) -> None:
-        try:
-            worker_py, env = self._select_worker_python(model_name)
-            creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-            proc = subprocess.Popen(
-                [worker_py, str(_WORKER_SCRIPT), "--manifest", str(manifest_file)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                env=env,
-                creationflags=creationflags,
-            )
-            session.process = proc
-
-            assert proc.stdout is not None
-            for raw_line in proc.stdout:
-                line = raw_line.strip()
-                if not line:
-                    continue
-                try:
-                    payload = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-
-                ev_type = payload.get("type")
-                if ev_type == "status":
-                    session.status.message = str(payload.get("message", ""))
-                    self._broadcast_threadsafe(
-                        loop,
-                        session,
-                        {"type": "status", "status": session.status.model_dump()},
-                    )
-                elif ev_type == "item":
-                    item_id = str(payload["item_id"])
-                    crop = CropBox.model_validate(payload["crop"])
-                    updated = service.update_item(
-                        dataset_id,
-                        item_id,
-                        DatasetItemUpdate(crop=crop, clear_crop=False),
-                    )
-                    session.status.processed = int(payload.get("processed", 0))
-                    session.status.total = int(payload.get("total", session.status.total))
-                    session.status.message = (
-                        f"Auto-cropped {session.status.processed}/{session.status.total}"
-                    )
-                    self._broadcast_threadsafe(
-                        loop,
-                        session,
-                        {
-                            "type": "item",
-                            "item": updated.model_dump() if updated else None,
-                            "status": session.status.model_dump(),
-                        },
-                    )
-                elif ev_type == "error":
-                    session.status.error = str(payload.get("message", "Unknown worker error"))
-                    session.status.status = "failed"
-                    session.status.message = session.status.error
-                    self._broadcast_threadsafe(
-                        loop,
-                        session,
-                        {"type": "error", "status": session.status.model_dump()},
-                    )
-                elif (
-                    ev_type == "done"
-                    and not session.cancelled
-                    and session.status.status != "failed"
-                ):
-                    session.status.status = "completed"
-                    session.status.processed = int(
-                        payload.get("processed", session.status.processed)
-                    )
-                    session.status.message = str(payload.get("message", "Done"))
-                    self._broadcast_threadsafe(
-                        loop,
-                        session,
-                        {"type": "done", "status": session.status.model_dump()},
-                    )
-
-            stderr_text = proc.stderr.read().strip() if proc.stderr else ""
-            rc = proc.wait()
-            if session.cancelled:
-                session.status.status = "cancelled"
-                session.status.message = "Auto-crop cancelled."
-            elif rc != 0 and session.status.status == "running":
-                session.status.status = "failed"
-                session.status.error = stderr_text or f"Worker exited with code {rc}"
-                session.status.message = session.status.error
-            elif session.status.status == "running":
-                session.status.status = "completed"
-                session.status.message = "Auto-crop finished."
-
-            self._broadcast_threadsafe(
-                loop,
-                session,
-                {"type": "status", "status": session.status.model_dump()},
-            )
-        except Exception as exc:
-            err = format_exception(exc)
-            session.status.status = "failed"
-            session.status.error = err
-            session.status.message = err
-            self._broadcast_threadsafe(
-                loop,
-                session,
-                {"type": "error", "status": session.status.model_dump()},
-            )
-        finally:
-            session.process = None
-            manifest_file.unlink(missing_ok=True)
-
-    def list_active_sessions(self) -> list[AutoCropJobStatus]:
-        return [
-            s.status
-            for s in self._sessions.values()
-            if s.status.status == "running" and not s.cancelled
-        ]
-
-    async def stop_all_active(self) -> int:
-        active_ids = [
-            ds_id
-            for ds_id, s in list(self._sessions.items())
-            if s.status.status == "running" and not s.cancelled
-        ]
-        for ds_id in active_ids:
-            await self.stop(ds_id)
-        return len(active_ids)
-
-    async def stop(self, dataset_id: str) -> AutoCropJobStatus:
-        session = self._sessions.get(dataset_id)
-        if session is None:
-            return AutoCropJobStatus(dataset_id=dataset_id, status="idle")
-        session.cancelled = True
-        proc = session.process
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                await asyncio.to_thread(proc.wait, 5.0)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        session.status.status = "cancelled"
-        session.status.message = "Auto-crop cancelled by user."
-        self._broadcast(session, {"type": "status", "status": session.status.model_dump()})
-        return session.status
-
-    async def subscribe(self, dataset_id: str) -> AsyncIterator[str]:
-        session = self._sessions.get(dataset_id)
-        if session is None:
-            idle = AutoCropJobStatus(dataset_id=dataset_id, status="idle")
-            yield f"data: {json.dumps({'type': 'status', 'status': idle.model_dump()})}\n\n"
-            return
-
-        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=256)
-        session.subscribers.add(queue)
-        try:
-            yield (
-                f"data: {json.dumps({'type': 'status', 'status': session.status.model_dump()})}\n\n"
-            )
-            while True:
-                if session.status.status in ("completed", "cancelled", "failed") and queue.empty():
-                    break
-                try:
-                    event = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-                    if event.get("type") in ("done", "error"):
-                        break
-                except TimeoutError:
-                    yield ": keepalive\n\n"
-        finally:
-            session.subscribers.discard(queue)
+        payload: dict[str, Any],
+        context: Any,
+    ) -> DatasetItem | None:
+        item_id = str(payload["item_id"])
+        crop = CropBox.model_validate(payload["crop"])
+        return service.update_item(
+            dataset_id,
+            item_id,
+            DatasetItemUpdate(crop=crop, clear_crop=False),
+        )
 
 
 autocrop_manager = AutoCropManager()
