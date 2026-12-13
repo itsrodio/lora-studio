@@ -14,7 +14,6 @@
   },
   "rust-analyzer.linkedProjects": ["apps/desktop/Cargo.toml"],
   "rust-analyzer.check.command": "clippy",
-  "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv",
   "ruff.configuration": "${workspaceFolder}/backend/pyproject.toml",
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff",
