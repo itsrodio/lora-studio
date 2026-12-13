@@ -1,4 +1,12 @@
-import { AlertTriangle, Download, KeyRound, Sparkles, Square } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  KeyRound,
+  RotateCcw,
+  Sparkles,
+  Square,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,8 +21,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -38,6 +46,7 @@ interface AutotagModalProps {
   datasetId: string;
   defaultTriggerWord: string;
   selectedIds: string[];
+  defaultOnlySelected?: boolean;
   onClose: () => void;
   onOpenSettings?: () => void;
   onItemUpdated: (item: DatasetItem) => void;
@@ -76,6 +85,7 @@ export function AutotagModal({
   datasetId,
   defaultTriggerWord,
   selectedIds,
+  defaultOnlySelected = false,
   onClose,
   onOpenSettings,
   onItemUpdated,
@@ -86,7 +96,17 @@ export function AutotagModal({
   const [promptStyle, setPromptStyle] = useState<AutotagStartRequest["prompt_style"]>("detailed");
   const [triggerWord, setTriggerWord] = useState(defaultTriggerWord);
   const [overwriteExisting, setOverwriteExisting] = useState(false);
-  const [onlySelected, setOnlySelected] = useState(false);
+  const [cleanVlmFiller, setCleanVlmFiller] = useState(true);
+  const [ignoreTraits, setIgnoreTraits] = useState("");
+  const [customPrompt, setCustomPrompt] = useState("");
+  const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setOnlySelected(defaultOnlySelected && selectedIds.length > 0);
+    }
+  }
   const [jobStatus, setJobStatus] = useState<AutotagJobStatus | null>(null);
   const [vlmReady, setVlmReady] = useState<boolean | null>(null);
   const [installStatus, setInstallStatus] = useState<RuntimeInstallStatus | null>(null);
@@ -231,11 +251,14 @@ export function AutotagModal({
         prompt_style: promptStyle,
         overwrite_existing: overwriteExisting,
         trigger_word: triggerWord,
+        clean_vlm_filler: cleanVlmFiller,
+        ignore_traits: ignoreTraits.trim() || undefined,
+        custom_prompt: customPrompt.trim() || undefined,
         item_ids: onlySelected && selectedIds.length > 0 ? selectedIds : undefined,
       });
       setJobStatus(status);
       if (status.status === "running") {
-        connectStream();
+        onClose();
       } else {
         onCompleted();
       }
@@ -257,6 +280,7 @@ export function AutotagModal({
   };
 
   const isRunning = jobStatus?.status === "running";
+  const isCompleted = jobStatus?.status === "completed";
   const isInstalling = installStatus?.status === "installing";
   const needsRuntime = model !== "heuristic" && vlmReady === false;
   const pct =
@@ -280,12 +304,12 @@ export function AutotagModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <FieldGroup className="gap-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="autotag-model" className="text-xs text-muted-foreground">
+            <Field>
+              <FieldLabel htmlFor="autotag-model" className="text-xs text-muted-foreground">
                 Vision-Language Model
-              </Label>
+              </FieldLabel>
               <Select
                 value={model}
                 onValueChange={(v) => {
@@ -306,12 +330,12 @@ export function AutotagModal({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="autotag-quant" className="text-xs text-muted-foreground">
+            <Field>
+              <FieldLabel htmlFor="autotag-quant" className="text-xs text-muted-foreground">
                 Quantization
-              </Label>
+              </FieldLabel>
               <Select
                 value={quantization}
                 onValueChange={(v) => {
@@ -332,12 +356,12 @@ export function AutotagModal({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="autotag-style" className="text-xs text-muted-foreground">
+            <Field>
+              <FieldLabel htmlFor="autotag-style" className="text-xs text-muted-foreground">
                 Caption Style
-              </Label>
+              </FieldLabel>
               <Select
                 value={promptStyle}
                 onValueChange={(v) => {
@@ -358,12 +382,12 @@ export function AutotagModal({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="autotag-trigger" className="text-xs text-muted-foreground">
+            <Field>
+              <FieldLabel htmlFor="autotag-trigger" className="text-xs text-muted-foreground">
                 Prepend Trigger Word
-              </Label>
+              </FieldLabel>
               <Input
                 id="autotag-trigger"
                 type="text"
@@ -372,29 +396,83 @@ export function AutotagModal({
                 placeholder="e.g. ohwx person"
                 disabled={isRunning}
               />
-            </div>
+            </Field>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="autotag-ignore" className="text-xs text-muted-foreground">
+                Ignore Intrinsic Traits (bake into trigger)
+              </FieldLabel>
+              <Input
+                id="autotag-ignore"
+                type="text"
+                value={ignoreTraits}
+                onChange={(e) => setIgnoreTraits(e.target.value)}
+                placeholder="e.g. blue eyes, blonde hair, freckles"
+                disabled={isRunning || model === "heuristic"}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="autotag-custom" className="text-xs text-muted-foreground">
+                Custom Prompt Override (optional)
+              </FieldLabel>
+              <Input
+                id="autotag-custom"
+                type="text"
+                value={customPrompt}
+                onChange={(e) => setCustomPrompt(e.target.value)}
+                placeholder="Leave blank for default LoRA prompt"
+                disabled={isRunning || model === "heuristic" || model === "florence2"}
+              />
+            </Field>
           </div>
 
           <div className="flex flex-wrap gap-4 text-xs">
-            <Label htmlFor="autotag-overwrite" className="cursor-pointer font-normal">
+            <Field orientation="horizontal" className="w-auto">
+              <Checkbox
+                id="autotag-clean-filler"
+                checked={cleanVlmFiller}
+                onCheckedChange={(checked) => setCleanVlmFiller(checked === true)}
+                disabled={isRunning}
+              />
+              <FieldLabel
+                htmlFor="autotag-clean-filler"
+                className="cursor-pointer text-xs font-normal"
+              >
+                Auto-strip VLM filler phrases (&ldquo;In this image...&rdquo;)
+              </FieldLabel>
+            </Field>
+            <Field orientation="horizontal" className="w-auto">
               <Checkbox
                 id="autotag-overwrite"
                 checked={overwriteExisting}
                 onCheckedChange={(checked) => setOverwriteExisting(checked === true)}
                 disabled={isRunning}
               />
-              Overwrite existing captions
-            </Label>
+              <FieldLabel
+                htmlFor="autotag-overwrite"
+                className="cursor-pointer text-xs font-normal"
+              >
+                Overwrite existing captions
+              </FieldLabel>
+            </Field>
             {selectedIds.length > 0 && (
-              <Label htmlFor="autotag-selected" className="cursor-pointer font-normal">
+              <Field orientation="horizontal" className="w-auto">
                 <Checkbox
                   id="autotag-selected"
                   checked={onlySelected}
                   onCheckedChange={(checked) => setOnlySelected(checked === true)}
                   disabled={isRunning}
                 />
-                Only selected ({selectedIds.length})
-              </Label>
+                <FieldLabel
+                  htmlFor="autotag-selected"
+                  className="cursor-pointer text-xs font-normal"
+                >
+                  Only selected ({selectedIds.length})
+                </FieldLabel>
+              </Field>
             )}
           </div>
 
@@ -463,76 +541,123 @@ export function AutotagModal({
             </Alert>
           )}
 
-          {jobStatus && jobStatus.status !== "idle" && (
-            <Card size="sm" className="bg-background/60">
-              <CardContent className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <Badge
-                    variant={jobStatus.status === "failed" ? "destructive" : "secondary"}
-                    className="capitalize"
-                  >
-                    {jobStatus.status}
-                  </Badge>
-                  <span className="tabular-nums text-muted-foreground">
-                    {jobStatus.processed} / {jobStatus.total} ({pct}%)
-                  </span>
-                </div>
-                <Progress
-                  value={pct}
-                  className={`[&_[data-slot=progress-track]]:h-2 ${
-                    jobStatus.status === "failed"
-                      ? "[&_[data-slot=progress-indicator]]:bg-destructive"
-                      : jobStatus.status === "completed"
-                        ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
-                        : "[&_[data-slot=progress-indicator]]:bg-sky-500"
-                  }`}
-                />
-                {jobStatus.message && (
-                  <p
-                    className={`text-xs break-words ${
-                      jobStatus.status === "failed" ? "text-destructive" : "text-muted-foreground"
-                    }`}
-                  >
-                    {jobStatus.message}
-                  </p>
-                )}
-                {jobStatus.error && jobStatus.error !== jobStatus.message && (
-                  <p className="text-xs break-words text-destructive">{jobStatus.error}</p>
-                )}
-                {jobStatus.status === "failed" &&
-                  onOpenSettings &&
-                  /hf_token|hugging face|rate limit|429|401|403/i.test(
-                    `${jobStatus.message ?? ""} ${jobStatus.error ?? ""}`,
-                  ) && (
-                    <div className="pt-1">
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        onClick={() => onOpenSettings()}
+          {jobStatus &&
+            jobStatus.status !== "idle" &&
+            (() => {
+              const stagePctMatch =
+                jobStatus.status === "running" && jobStatus.processed === 0 && jobStatus.message
+                  ? /(\d{1,3})%/.exec(jobStatus.message)
+                  : null;
+              const stagePct = stagePctMatch
+                ? Math.max(0, Math.min(100, Number(stagePctMatch[1])))
+                : null;
+              const barPct = stagePct !== null ? stagePct : pct;
+
+              return (
+                <Card
+                  size="sm"
+                  className={
+                    isCompleted ? "border-emerald-500/40 bg-emerald-500/10" : "bg-background/60"
+                  }
+                >
+                  <CardContent className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <Badge
+                        variant={jobStatus.status === "failed" ? "destructive" : "secondary"}
+                        className={`gap-1 capitalize ${
+                          isCompleted
+                            ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
+                            : ""
+                        }`}
                       >
-                        <KeyRound className="size-3.5" />
-                        Open Settings (HF_TOKEN)
-                      </Button>
+                        {isCompleted && <CheckCircle2 className="size-3" />}
+                        {stagePct !== null ? "Loading model" : jobStatus.status}
+                      </Badge>
+                      <span className="tabular-nums text-muted-foreground">
+                        {jobStatus.processed} / {jobStatus.total} ({barPct}%)
+                      </span>
                     </div>
-                  )}
-              </CardContent>
-            </Card>
-          )}
+                    <Progress
+                      value={barPct}
+                      className={`[&_[data-slot=progress-track]]:h-2 ${
+                        jobStatus.status === "failed"
+                          ? "[&_[data-slot=progress-indicator]]:bg-destructive"
+                          : jobStatus.status === "completed"
+                            ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
+                            : "[&_[data-slot=progress-indicator]]:bg-sky-500"
+                      }`}
+                    />
+                    {jobStatus.message && (
+                      <p
+                        className={`text-xs break-words ${
+                          jobStatus.status === "failed"
+                            ? "text-destructive"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {jobStatus.message}
+                      </p>
+                    )}
+                    {jobStatus.error && jobStatus.error !== jobStatus.message && (
+                      <p className="text-xs break-words text-destructive">{jobStatus.error}</p>
+                    )}
+                    {jobStatus.status === "failed" &&
+                      onOpenSettings &&
+                      /hf_token|hugging face|rate limit|429|401|403/i.test(
+                        `${jobStatus.message ?? ""} ${jobStatus.error ?? ""}`,
+                      ) && (
+                        <div className="pt-1">
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            onClick={() => onOpenSettings()}
+                          >
+                            <KeyRound className="size-3.5" />
+                            Open Settings (HF_TOKEN)
+                          </Button>
+                        </div>
+                      )}
+                  </CardContent>
+                </Card>
+              );
+            })()}
 
           {error && (
             <Alert variant="destructive">
               <AlertDescription className="text-xs">{error}</AlertDescription>
             </Alert>
           )}
-        </div>
+        </FieldGroup>
 
         <DialogFooter>
           {isRunning ? (
-            <Button type="button" variant="destructive" size="sm" onClick={handleStop}>
-              <Square className="size-3.5" />
-              Stop & Release VRAM
-            </Button>
+            <>
+              <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+                Run in Background
+              </Button>
+              <Button type="button" variant="destructive" size="sm" onClick={handleStop}>
+                <Square className="size-3.5" />
+                Stop &amp; Release VRAM
+              </Button>
+            </>
+          ) : isCompleted ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleStart}
+                disabled={isInstalling || needsRuntime}
+              >
+                <RotateCcw className="size-3.5" />
+                Run Again
+              </Button>
+              <Button type="button" size="sm" onClick={onClose}>
+                <CheckCircle2 className="size-3.5" />
+                Done
+              </Button>
+            </>
           ) : (
             <>
               <Button type="button" variant="ghost" size="sm" onClick={onClose}>

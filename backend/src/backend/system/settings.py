@@ -238,4 +238,8 @@ def build_hf_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
         env["HF_TOKEN"] = stored_token
         env["HUGGING_FACE_HUB_TOKEN"] = stored_token
 
+    managed_models_dir = raw.get("managed_models_dir", "").strip()
+    if managed_models_dir:
+        env["HF_HOME"] = managed_models_dir
+
     return env

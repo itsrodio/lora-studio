@@ -1,11 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
-import {
-  isStudioTab,
-  readStoredString,
-  type StudioTab,
-  UI_STORAGE_KEYS,
-  writeStoredString,
-} from "@/lib/ui-state";
+import { isStudioTab, type StudioTab } from "@/lib/ui-state";
 
 export type DatasetViewMode = "gallery" | "buckets";
 
@@ -100,39 +94,47 @@ function parseLegacyHash(hash: string): StudioRoute | null {
   return defaultRouteForTab(normalized);
 }
 
+let sessionDatasetsRoute: Extract<StudioRoute, { tab: "datasets" }> = {
+  tab: "datasets",
+  datasetId: null,
+  itemId: null,
+  view: "gallery",
+};
+
+let sessionTrainingRoute: Extract<StudioRoute, { tab: "training" }> = {
+  tab: "training",
+  jobId: null,
+};
+
+function rememberSessionRoute(route: StudioRoute): void {
+  if (route.tab === "datasets") {
+    sessionDatasetsRoute = route;
+  } else if (route.tab === "training") {
+    sessionTrainingRoute = route;
+  }
+}
+
 export function defaultRouteForTab(tab: StudioTab): StudioRoute {
   if (tab === "system") return { tab: "system" };
-  if (tab === "training") {
-    const jobId = readStoredString(UI_STORAGE_KEYS.trainingJobId);
-    const mode = readStoredString(UI_STORAGE_KEYS.trainingMode);
-    return { tab: "training", jobId: mode === "monitor" && jobId ? jobId : null };
-  }
-  const datasetId = readStoredString(UI_STORAGE_KEYS.datasetId);
-  const storedView = readStoredString(UI_STORAGE_KEYS.datasetViewMode);
-  const view: DatasetViewMode = storedView === "buckets" ? "buckets" : "gallery";
-  return { tab: "datasets", datasetId, itemId: null, view };
+  if (tab === "training") return sessionTrainingRoute;
+  return sessionDatasetsRoute;
 }
 
 export function resolveInitialRoute(): StudioRoute {
   try {
     const fromPath = parseRoute(window.location.pathname);
-    if (fromPath) return fromPath;
+    if (fromPath) {
+      rememberSessionRoute(fromPath);
+      return fromPath;
+    }
 
     const fromHash = parseLegacyHash(window.location.hash);
-    if (fromHash) return fromHash;
+    if (fromHash) {
+      rememberSessionRoute(fromHash);
+      return fromHash;
+    }
   } catch {
     // ignore location errors
-  }
-
-  const storedRoute = readStoredString(UI_STORAGE_KEYS.lastRoute);
-  if (storedRoute) {
-    const parsed = parseRoute(storedRoute);
-    if (parsed) return parsed;
-  }
-
-  const storedTab = readStoredString(UI_STORAGE_KEYS.tab);
-  if (isStudioTab(storedTab)) {
-    return defaultRouteForTab(storedTab);
   }
 
   return { tab: "system" };
@@ -143,9 +145,8 @@ const listeners = new Set<RouteListener>();
 let currentRoute: StudioRoute = resolveInitialRoute();
 
 function syncBrowserUrl(route: StudioRoute, replace: boolean): void {
+  rememberSessionRoute(route);
   const targetPath = formatRoute(route);
-  writeStoredString(UI_STORAGE_KEYS.lastRoute, targetPath);
-  writeStoredString(UI_STORAGE_KEYS.tab, route.tab);
   try {
     const currentPath = `${window.location.pathname}${window.location.hash}`;
     if (currentPath !== targetPath) {
@@ -176,7 +177,7 @@ export function navigateTo(route: StudioRoute, options?: { replace?: boolean }):
   }
 }
 
-// Normalize initial URL on module load (e.g. `/` or `#datasets` -> `/datasets`)
+// Normalize initial URL on module load (e.g. `/` or `#datasets` -> `/system` or `/datasets`)
 if (typeof window !== "undefined") {
   syncBrowserUrl(currentRoute, true);
   window.addEventListener("popstate", () => {
@@ -185,8 +186,7 @@ if (typeof window !== "undefined") {
     if (!parsed) {
       syncBrowserUrl(currentRoute, true);
     } else {
-      writeStoredString(UI_STORAGE_KEYS.lastRoute, formatRoute(currentRoute));
-      writeStoredString(UI_STORAGE_KEYS.tab, currentRoute.tab);
+      rememberSessionRoute(currentRoute);
     }
     notifyListeners();
   });

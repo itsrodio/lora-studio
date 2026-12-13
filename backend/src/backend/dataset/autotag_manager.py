@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,11 +17,39 @@ from typing import Any
 
 from backend.config import get_backend_src_dir, get_ml_python
 from backend.dataset import service
+from backend.dataset.analysis import DEFAULT_VLM_BLACKLIST
 from backend.dataset.schemas import AutotagJobStatus, AutotagStartRequest, DatasetItemUpdate
 from backend.system.ml_runtime import format_exception
 from backend.system.settings import build_hf_env, get_app_settings
 
 _WORKER_SCRIPT = get_backend_src_dir() / "backend" / "workers" / "autotag_worker.py"
+_TQDM_LINE_RE = re.compile(
+    r"^(?P<label>.+?):\s*(?P<pct>\d{1,3})%\|[^|]*\|\s*(?P<count>[^\s\[]+)"
+    r"(?:\s*\[(?P<elapsed>[^<\]]+)(?:<(?P<eta>[^,\]]+))?(?:,\s*(?P<rate>[^\]]+))?\])?"
+)
+_BAR_FALLBACK_RE = re.compile(r"\|[\u2588-\u258f#=\-\s]*\|")
+
+
+def _format_tqdm_status(raw: str) -> str:
+    """Turn raw tqdm stderr progress lines into clean UI text without ASCII/block bars."""
+    text = raw.strip()
+    match = _TQDM_LINE_RE.match(text)
+    if not match:
+        cleaned = _BAR_FALLBACK_RE.sub(" ", text)
+        return " ".join(cleaned.split())[:140]
+
+    label = match.group("label").strip()
+    pct = match.group("pct")
+    count = match.group("count").strip()
+    eta = (match.group("eta") or "").strip()
+
+    meta: list[str] = []
+    if count:
+        meta.append(count)
+    if eta and eta != "?":
+        meta.append(f"ETA {eta}")
+    suffix = f" ({' · '.join(meta)})" if meta else ""
+    return f"{label}: {pct}%{suffix}"[:140]
 
 
 @dataclass
@@ -96,6 +125,11 @@ class AutotagManager:
             return session.status
 
         settings = get_app_settings()
+        effective_strip_phrases: list[str] = []
+        if req.clean_vlm_filler:
+            effective_strip_phrases.extend(DEFAULT_VLM_BLACKLIST)
+        effective_strip_phrases.extend(p.strip() for p in req.strip_phrases if p.strip())
+
         manifest = {
             "job_id": job_id,
             "dataset_id": dataset_id,
@@ -103,8 +137,18 @@ class AutotagManager:
             "quantization": req.quantization,
             "prompt_style": req.prompt_style,
             "trigger_word": trigger_word,
+            "custom_prompt": (req.custom_prompt or "").strip(),
+            "ignore_traits": (req.ignore_traits or "").strip(),
+            "strip_phrases": effective_strip_phrases,
             "offline_first": settings.hf_offline_first,
-            "items": [{"id": it.id, "source_path": it.source_path} for it in target_items],
+            "items": [
+                {
+                    "id": it.id,
+                    "source_path": it.source_path,
+                    "crop": it.crop.model_dump() if it.crop is not None else None,
+                }
+                for it in target_items
+            ],
         }
 
         manifest_file = Path(tempfile.gettempdir()) / f"lora_studio_autotag_{job_id}.json"
@@ -187,7 +231,7 @@ class AutotagManager:
                                 "%|",
                             )
                         ):
-                            session.status.message = part[:140]
+                            session.status.message = _format_tqdm_status(part)
                             self._broadcast_threadsafe(
                                 loop,
                                 session,

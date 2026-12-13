@@ -1,4 +1,5 @@
 import type { components } from "shared-types";
+import { notifyActiveJobsChanged } from "@/lib/jobs-events";
 
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type SystemInfoResponse = components["schemas"]["SystemInfoResponse"];
@@ -9,6 +10,13 @@ export type AppSettingsUpdate = components["schemas"]["AppSettingsUpdate"];
 export type HfTokenRevealResponse = components["schemas"]["HfTokenRevealResponse"];
 export type HfTokenValidationRequest = components["schemas"]["HfTokenValidationRequest"];
 export type HfTokenValidationResponse = components["schemas"]["HfTokenValidationResponse"];
+export type ModelSearchPath = components["schemas"]["ModelSearchPath"];
+export type IndexedModelInfo = components["schemas"]["IndexedModelInfo"];
+export type ModelStorageResponse = components["schemas"]["ModelStorageResponse"];
+export type ModelStorageUpdateRequest = components["schemas"]["ModelStorageUpdateRequest"];
+export type ModelPathCreateRequest = components["schemas"]["ModelPathCreateRequest"];
+export type ModelPathToggleRequest = components["schemas"]["ModelPathToggleRequest"];
+export type ModelDiscoveryResponse = components["schemas"]["ModelDiscoveryResponse"];
 export type RuntimeInstallStatus = components["schemas"]["RuntimeInstallStatus"];
 export type GpuInfo = components["schemas"]["GpuInfo"];
 export type DatasetSummary = components["schemas"]["DatasetSummary"];
@@ -20,13 +28,33 @@ export type ImageTransformRequest = components["schemas"]["ImageTransformRequest
 export type ImageTransformOperation = ImageTransformRequest["operation"];
 export type CropBox = components["schemas"]["CropBox"];
 export type ImportResult = components["schemas"]["ImportResult"];
+export type CollectionImportResult = components["schemas"]["CollectionImportResult"];
 export type BatchTriggerWordRequest = components["schemas"]["BatchTriggerWordRequest"];
 export type BatchReplaceRequest = components["schemas"]["BatchReplaceRequest"];
+export type BatchCleanRequest = components["schemas"]["BatchCleanRequest"];
+export type BatchStatusRequest = components["schemas"]["BatchStatusRequest"];
+export type BatchPreviewSample = components["schemas"]["BatchPreviewSample"];
 export type BatchResult = components["schemas"]["BatchResult"];
+export type BatchUndoStatus = components["schemas"]["BatchUndoStatus"];
+export type BlacklistPresetResponse = components["schemas"]["BlacklistPresetResponse"];
 export type TagFrequency = components["schemas"]["TagFrequency"];
+export type TagFrequencyMode = "tags" | "words" | "bigrams";
 export type BucketDistributionResponse = components["schemas"]["BucketDistributionResponse"];
+export type DuplicatesResponse = components["schemas"]["DuplicatesResponse"];
+export type DuplicateGroup = components["schemas"]["DuplicateGroup"];
+export type DuplicateItemInfo = components["schemas"]["DuplicateItemInfo"];
+export type AnalyzeDatasetResult = components["schemas"]["AnalyzeDatasetResult"];
+export type DatasetAnalyticsResponse = components["schemas"]["DatasetAnalyticsResponse"];
+export type HealthWarning = components["schemas"]["HealthWarning"];
+export type DatasetExportRequest = components["schemas"]["DatasetExportRequest"];
+export type DatasetExportFolderRequest = components["schemas"]["DatasetExportFolderRequest"];
+export type DatasetExportResult = components["schemas"]["DatasetExportResult"];
 export type AutotagStartRequest = components["schemas"]["AutotagStartRequest"];
 export type AutotagJobStatus = components["schemas"]["AutotagJobStatus"];
+export type AutoCropStartRequest = components["schemas"]["AutoCropStartRequest"];
+export type AutoCropJobStatus = components["schemas"]["AutoCropJobStatus"];
+export type UpscaleStartRequest = components["schemas"]["UpscaleStartRequest"];
+export type UpscaleJobStatus = components["schemas"]["UpscaleJobStatus"];
 export type TrainingConfig = components["schemas"]["TrainingConfig"];
 export type TrainingPresetsResponse = components["schemas"]["TrainingPresetsResponse"];
 export type VramPreset = components["schemas"]["VramPreset"];
@@ -98,8 +126,13 @@ export const api = {
   getHealth: () => request<HealthResponse>("/api/health"),
   getSystemInfo: () => request<SystemInfoResponse>("/api/system/info"),
   getActiveTasks: () => request<ActiveTasksResponse>("/api/system/active-tasks"),
-  stopActiveTasks: () =>
-    request<ActiveTasksResponse>("/api/system/stop-active-tasks", { method: "POST" }),
+  stopActiveTasks: async () => {
+    const res = await request<ActiveTasksResponse>("/api/system/stop-active-tasks", {
+      method: "POST",
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
   getAppSettings: () => request<AppSettingsResponse>("/api/system/settings"),
   revealHfToken: () => request<HfTokenRevealResponse>("/api/system/settings/hf-token"),
   validateHfToken: (body: HfTokenValidationRequest) =>
@@ -112,14 +145,77 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
+  getModelStorage: () => request<ModelStorageResponse>("/api/system/models/storage"),
+  updateModelStorage: (body: ModelStorageUpdateRequest) =>
+    request<ModelStorageResponse>("/api/system/models/storage", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  addModelPath: (body: ModelPathCreateRequest) =>
+    request<ModelStorageResponse>("/api/system/models/paths", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  toggleModelPath: (pathId: string, body: ModelPathToggleRequest) =>
+    request<ModelStorageResponse>(`/api/system/models/paths/${encodeURIComponent(pathId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  removeModelPath: (pathId: string) =>
+    request<ModelStorageResponse>(`/api/system/models/paths/${encodeURIComponent(pathId)}`, {
+      method: "DELETE",
+    }),
+  discoverModelPaths: () =>
+    request<ModelDiscoveryResponse>("/api/system/models/discover", { method: "POST" }),
+  scanModelPaths: () =>
+    request<ModelStorageResponse>("/api/system/models/scan", { method: "POST" }),
   getMlRuntimeStatus: () => request<RuntimeInstallStatus>("/api/system/runtime/status"),
-  installVlmRuntime: () =>
-    request<RuntimeInstallStatus>("/api/system/runtime/install-vlm", { method: "POST" }),
+  installVlmRuntime: async () => {
+    const res = await request<RuntimeInstallStatus>("/api/system/runtime/install-vlm", {
+      method: "POST",
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
+  stopVlmRuntimeInstall: async () => {
+    const res = await request<RuntimeInstallStatus>("/api/system/runtime/stop", {
+      method: "POST",
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
 
   // Datasets
   listDatasets: () => request<DatasetSummary[]>("/api/datasets"),
+  getBlacklistPreset: () => request<BlacklistPresetResponse>("/api/datasets/blacklist-preset"),
   createDataset: (body: DatasetCreate) =>
     request<DatasetSummary>("/api/datasets", { method: "POST", body: JSON.stringify(body) }),
+  importCollection: (
+    files: FileList | File[] | Array<{ file: File; relativePath?: string }>,
+    name?: string,
+  ) => {
+    const formData = new FormData();
+    const list = files instanceof FileList ? Array.from(files) : files;
+    for (const entry of list) {
+      if (entry instanceof File) {
+        formData.append("files", entry, entry.webkitRelativePath || entry.name);
+      } else {
+        formData.append("files", entry.file, entry.relativePath || entry.file.name);
+      }
+    }
+    if (name && name.trim()) {
+      formData.append("name", name.trim());
+    }
+    return request<CollectionImportResult>("/api/datasets/import-collection", {
+      method: "POST",
+      body: formData,
+    });
+  },
+  importCollectionPaths: (paths: string[], name?: string) =>
+    request<CollectionImportResult>("/api/datasets/import-collection-paths", {
+      method: "POST",
+      body: JSON.stringify({ paths, name: name?.trim() || undefined }),
+    }),
   updateDataset: (datasetId: string, body: DatasetUpdate) =>
     request<DatasetSummary>(`/api/datasets/${datasetId}`, {
       method: "PATCH",
@@ -128,11 +224,26 @@ export const api = {
   deleteDataset: (datasetId: string) =>
     request<void>(`/api/datasets/${datasetId}`, { method: "DELETE" }),
 
-  listItems: (datasetId: string, params?: { search?: string; tag?: string; status?: string }) => {
+  listItems: (
+    datasetId: string,
+    params?: {
+      search?: string;
+      tag?: string;
+      status?: string;
+      quality_filter?: string;
+      sort_by?: string;
+    },
+  ) => {
     const qs = new URLSearchParams();
     if (params?.search) qs.set("search", params.search);
     if (params?.tag) qs.set("tag", params.tag);
     if (params?.status) qs.set("status", params.status);
+    if (params?.quality_filter && params.quality_filter !== "all") {
+      qs.set("quality_filter", params.quality_filter);
+    }
+    if (params?.sort_by && params.sort_by !== "default") {
+      qs.set("sort_by", params.sort_by);
+    }
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return request<DatasetItem[]>(`/api/datasets/${datasetId}/items${suffix}`);
   },
@@ -181,6 +292,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ item_ids: itemIds }),
     }),
+  batchSetItemStatus: (datasetId: string, body: BatchStatusRequest) =>
+    request<BatchResult>(`/api/datasets/${datasetId}/items/status`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   batchTriggerWord: (datasetId: string, body: BatchTriggerWordRequest) =>
     request<BatchResult>(`/api/datasets/${datasetId}/batch/trigger-word`, {
       method: "POST",
@@ -191,20 +307,125 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  getDatasetTags: (datasetId: string) => request<TagFrequency[]>(`/api/datasets/${datasetId}/tags`),
-  getDatasetBuckets: (datasetId: string) =>
-    request<BucketDistributionResponse>(`/api/datasets/${datasetId}/buckets`),
-
-  // Auto-tagging
-  startAutotag: (datasetId: string, body: AutotagStartRequest) =>
-    request<AutotagJobStatus>(`/api/datasets/${datasetId}/autotag/start`, {
+  batchCleanCaptions: (datasetId: string, body: BatchCleanRequest) =>
+    request<BatchResult>(`/api/datasets/${datasetId}/batch/clean`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  getBatchUndoStatus: (datasetId: string) =>
+    request<BatchUndoStatus>(`/api/datasets/${datasetId}/batch/undo-status`),
+  undoBatchCaptions: (datasetId: string) =>
+    request<BatchResult>(`/api/datasets/${datasetId}/batch/undo`, { method: "POST" }),
+  getDatasetTags: (datasetId: string, mode: TagFrequencyMode = "tags") =>
+    request<TagFrequency[]>(`/api/datasets/${datasetId}/tags?mode=${encodeURIComponent(mode)}`),
+  getDatasetBuckets: (datasetId: string) =>
+    request<BucketDistributionResponse>(`/api/datasets/${datasetId}/buckets`),
+  analyzeDatasetQuality: (datasetId: string, force = false) =>
+    request<AnalyzeDatasetResult>(`/api/datasets/${datasetId}/analyze?force=${force}`, {
+      method: "POST",
+    }),
+  getDatasetDuplicates: (datasetId: string, threshold = 8) =>
+    request<DuplicatesResponse>(`/api/datasets/${datasetId}/duplicates?threshold=${threshold}`),
+  getDatasetAnalytics: (datasetId: string) =>
+    request<DatasetAnalyticsResponse>(`/api/datasets/${datasetId}/analytics`),
+  exportDatasetZip: async (
+    datasetId: string,
+    body: DatasetExportRequest,
+    fallbackFilename?: string,
+  ): Promise<{ filename: string; size: number }> => {
+    const response = await fetch(resolveApiUrl(`/api/datasets/${datasetId}/export/zip`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const data = (await response.json()) as { detail?: string };
+        if (data.detail) detail = data.detail;
+      } catch {
+        // keep status fallback
+      }
+      throw new ApiError(response.status, detail);
+    }
+    const disposition = response.headers.get("content-disposition") ?? "";
+    const match = /filename\*?=(?:UTF-8''|")?([^";\n]+)/i.exec(disposition);
+    const filename = match?.[1]
+      ? decodeURIComponent(match[1].replace(/"/g, "").trim())
+      : (fallbackFilename ?? `${datasetId}_export.zip`);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return { filename, size: blob.size };
+  },
+  exportDatasetFolder: (datasetId: string, body: DatasetExportFolderRequest) =>
+    request<DatasetExportResult>(`/api/datasets/${datasetId}/export/folder`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  // Auto-tagging
+  startAutotag: async (datasetId: string, body: AutotagStartRequest) => {
+    const res = await request<AutotagJobStatus>(`/api/datasets/${datasetId}/autotag/start`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
   getAutotagStatus: (datasetId: string) =>
     request<AutotagJobStatus>(`/api/datasets/${datasetId}/autotag/status`),
-  stopAutotag: (datasetId: string) =>
-    request<AutotagJobStatus>(`/api/datasets/${datasetId}/autotag/stop`, { method: "POST" }),
+  stopAutotag: async (datasetId: string) => {
+    const res = await request<AutotagJobStatus>(`/api/datasets/${datasetId}/autotag/stop`, {
+      method: "POST",
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
+
+  // Smart Auto-Crop
+  startAutoCrop: async (datasetId: string, body: AutoCropStartRequest) => {
+    const res = await request<AutoCropJobStatus>(`/api/datasets/${datasetId}/autocrop/start`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
+  getAutoCropStatus: (datasetId: string) =>
+    request<AutoCropJobStatus>(`/api/datasets/${datasetId}/autocrop/status`),
+  stopAutoCrop: async (datasetId: string) => {
+    const res = await request<AutoCropJobStatus>(`/api/datasets/${datasetId}/autocrop/stop`, {
+      method: "POST",
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
+
+  // Upscaler
+  startUpscale: async (datasetId: string, body: UpscaleStartRequest) => {
+    const res = await request<UpscaleJobStatus>(`/api/datasets/${datasetId}/upscale/start`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
+  getUpscaleStatus: (datasetId: string) =>
+    request<UpscaleJobStatus>(`/api/datasets/${datasetId}/upscale/status`),
+  stopUpscale: async (datasetId: string) => {
+    const res = await request<UpscaleJobStatus>(`/api/datasets/${datasetId}/upscale/stop`, {
+      method: "POST",
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
 
   // Training
   getTrainingPresets: () => request<TrainingPresetsResponse>("/api/training/presets"),
@@ -214,11 +435,20 @@ export const api = {
       body: JSON.stringify(body),
     }),
   listTrainingJobs: () => request<TrainingJob[]>("/api/training/jobs"),
-  startTrainingJob: (body: TrainingConfig) =>
-    request<TrainingJob>("/api/training/jobs", { method: "POST", body: JSON.stringify(body) }),
+  startTrainingJob: async (body: TrainingConfig) => {
+    const res = await request<TrainingJob>("/api/training/jobs", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
   getTrainingJob: (jobId: string) => request<TrainingJob>(`/api/training/jobs/${jobId}`),
-  stopTrainingJob: (jobId: string) =>
-    request<TrainingJob>(`/api/training/jobs/${jobId}/stop`, { method: "POST" }),
+  stopTrainingJob: async (jobId: string) => {
+    const res = await request<TrainingJob>(`/api/training/jobs/${jobId}/stop`, { method: "POST" });
+    notifyActiveJobsChanged();
+    return res;
+  },
   deleteTrainingJob: (jobId: string) =>
     request<void>(`/api/training/jobs/${jobId}`, { method: "DELETE" }),
 };

@@ -170,6 +170,241 @@
         }
       }
     },
+    "/api/system/models/storage": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Read Model Storage",
+        "operationId": "getModelStorage",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelStorageResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Patch Model Storage",
+        "operationId": "updateModelStorage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelStorageUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelStorageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/models/paths": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Post Add Model Path",
+        "operationId": "addModelPath",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelPathCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelStorageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/models/paths/{path_id}": {
+      "patch": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Patch Toggle Model Path",
+        "operationId": "toggleModelPath",
+        "parameters": [
+          {
+            "name": "path_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelPathToggleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelStorageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Delete Model Path",
+        "operationId": "removeModelPath",
+        "parameters": [
+          {
+            "name": "path_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelStorageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/models/discover": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Post Discover Model Paths",
+        "operationId": "discoverModelPaths",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelDiscoveryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/models/scan": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Post Scan Model Paths",
+        "operationId": "scanModelPaths",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelStorageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system/runtime/status": {
       "get": {
         "tags": [
@@ -198,6 +433,27 @@
         ],
         "summary": "Install Vlm Runtime",
         "operationId": "installVlmRuntime",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeInstallStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/runtime/stop": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Stop Vlm Runtime Install",
+        "operationId": "stopVlmRuntimeInstall",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -301,6 +557,109 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DatasetSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/blacklist-preset": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Blacklist Preset",
+        "operationId": "getBlacklistPreset",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlacklistPresetResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/import-collection": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Import Dataset Collection",
+        "operationId": "importDatasetCollection",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_importDatasetCollection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionImportResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/import-collection-paths": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Import Dataset Collection Paths",
+        "operationId": "importDatasetCollectionPaths",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionImportPathsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionImportResult"
                 }
               }
             }
@@ -506,6 +865,38 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "name": "quality_filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quality Filter"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort By"
             }
           }
         ],
@@ -916,6 +1307,58 @@
         }
       }
     },
+    "/api/datasets/{dataset_id}/items/status": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Batch Set Item Status",
+        "operationId": "batchSetItemStatus",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/datasets/{dataset_id}/batch/trigger-word": {
       "post": {
         "tags": [
@@ -1020,6 +1463,142 @@
         }
       }
     },
+    "/api/datasets/{dataset_id}/batch/clean": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Batch Clean Captions",
+        "operationId": "batchCleanCaptions",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchCleanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/batch/undo-status": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Batch Undo Status",
+        "operationId": "getBatchUndoStatus",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchUndoStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/batch/undo": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Undo Batch Captions",
+        "operationId": "undoBatchCaptions",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/datasets/{dataset_id}/tags": {
       "get": {
         "tags": [
@@ -1035,6 +1614,21 @@
             "schema": {
               "type": "string",
               "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "tags",
+                "words",
+                "bigrams"
+              ],
+              "type": "string",
+              "default": "tags",
+              "title": "Mode"
             }
           }
         ],
@@ -1091,6 +1685,256 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BucketDistributionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/analyze": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Analyze Dataset Quality",
+        "operationId": "analyzeDatasetQuality",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeDatasetResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/duplicates": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Dataset Duplicates",
+        "operationId": "getDatasetDuplicates",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "threshold",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 32,
+              "minimum": 0,
+              "default": 8,
+              "title": "Threshold"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicatesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/analytics": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Dataset Analytics",
+        "operationId": "getDatasetAnalytics",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/export/zip": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Export Dataset Zip",
+        "operationId": "exportDatasetZip",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetExportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/export/folder": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Export Dataset Folder",
+        "operationId": "exportDatasetFolder",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetExportFolderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetExportResult"
                 }
               }
             }
@@ -1227,6 +2071,278 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AutotagJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/autocrop/start": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Start Autocrop",
+        "operationId": "startAutoCrop",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoCropStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoCropJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/autocrop/status": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Autocrop Status",
+        "operationId": "getAutoCropStatus",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoCropJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/autocrop/stop": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Stop Autocrop",
+        "operationId": "stopAutoCrop",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoCropJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/upscale/start": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Start Upscale",
+        "operationId": "startUpscale",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpscaleStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpscaleJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/upscale/status": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Upscale Status",
+        "operationId": "getUpscaleStatus",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpscaleJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/upscale/stop": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Stop Upscale",
+        "operationId": "stopUpscale",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpscaleJobStatus"
                 }
               }
             }
@@ -1497,6 +2613,8 @@
             "enum": [
               "training",
               "autotag",
+              "autocrop",
+              "upscale",
               "runtime_install"
             ],
             "title": "Kind"
@@ -1509,10 +2627,65 @@
             "type": "string",
             "title": "Label"
           },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
           "detail": {
             "type": "string",
             "title": "Detail",
             "default": ""
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "dataset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Id"
           }
         },
         "type": "object",
@@ -1542,6 +2715,24 @@
           "has_active_tasks"
         ],
         "title": "ActiveTasksResponse"
+      },
+      "AnalyzeDatasetResult": {
+        "properties": {
+          "analyzed_count": {
+            "type": "integer",
+            "title": "Analyzed Count"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "title": "Skipped Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "analyzed_count",
+          "skipped_count"
+        ],
+        "title": "AnalyzeDatasetResult"
       },
       "AppSettingsResponse": {
         "properties": {
@@ -1628,6 +2819,143 @@
         },
         "type": "object",
         "title": "AppSettingsUpdate"
+      },
+      "AutoCropJobStatus": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "default": "idle"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "processed": {
+            "type": "integer",
+            "title": "Processed",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id"
+        ],
+        "title": "AutoCropJobStatus"
+      },
+      "AutoCropStartRequest": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "florence2",
+              "heuristic"
+            ],
+            "title": "Model",
+            "default": "florence2"
+          },
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "auto_bucket",
+              "1:1",
+              "4:5",
+              "5:4",
+              "3:4",
+              "4:3",
+              "2:3",
+              "3:2",
+              "9:16",
+              "16:9"
+            ],
+            "title": "Aspect",
+            "default": "auto_bucket"
+          },
+          "subject_prompt": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Subject Prompt",
+            "default": "person, face"
+          },
+          "padding": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": 0.0,
+            "title": "Padding",
+            "default": 0.18
+          },
+          "overwrite_existing": {
+            "type": "boolean",
+            "title": "Overwrite Existing",
+            "default": false
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "title": "AutoCropStartRequest"
       },
       "AutotagJobStatus": {
         "properties": {
@@ -1753,6 +3081,42 @@
             ],
             "title": "Trigger Word"
           },
+          "clean_vlm_filler": {
+            "type": "boolean",
+            "title": "Clean Vlm Filler",
+            "default": true
+          },
+          "custom_prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Prompt"
+          },
+          "ignore_traits": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ignore Traits"
+          },
+          "strip_phrases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strip Phrases"
+          },
           "item_ids": {
             "anyOf": [
               {
@@ -1833,6 +3197,81 @@
         ],
         "title": "BaseModelOption"
       },
+      "BatchCleanRequest": {
+        "properties": {
+          "use_default_blacklist": {
+            "type": "boolean",
+            "title": "Use Default Blacklist",
+            "default": true
+          },
+          "custom_phrases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Custom Phrases"
+          },
+          "deduplicate_tags": {
+            "type": "boolean",
+            "title": "Deduplicate Tags",
+            "default": false
+          },
+          "normalize_whitespace": {
+            "type": "boolean",
+            "title": "Normalize Whitespace",
+            "default": true
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": false
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "title": "BatchCleanRequest"
+      },
+      "BatchPreviewSample": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "before": {
+            "type": "string",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "filename",
+          "before",
+          "after"
+        ],
+        "title": "BatchPreviewSample"
+      },
       "BatchReplaceRequest": {
         "properties": {
           "find": {
@@ -1848,6 +3287,16 @@
           "case_sensitive": {
             "type": "boolean",
             "title": "Case Sensitive",
+            "default": false
+          },
+          "use_regex": {
+            "type": "boolean",
+            "title": "Use Regex",
+            "default": false
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
             "default": false
           },
           "item_ids": {
@@ -1876,6 +3325,23 @@
           "updated_count": {
             "type": "integer",
             "title": "Updated Count"
+          },
+          "matched_count": {
+            "type": "integer",
+            "title": "Matched Count",
+            "default": 0
+          },
+          "can_undo": {
+            "type": "boolean",
+            "title": "Can Undo",
+            "default": false
+          },
+          "preview_samples": {
+            "items": {
+              "$ref": "#/components/schemas/BatchPreviewSample"
+            },
+            "type": "array",
+            "title": "Preview Samples"
           }
         },
         "type": "object",
@@ -1883,6 +3349,33 @@
           "updated_count"
         ],
         "title": "BatchResult"
+      },
+      "BatchStatusRequest": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "tagged",
+              "excluded"
+            ],
+            "title": "Status"
+          },
+          "item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "item_ids"
+        ],
+        "title": "BatchStatusRequest"
       },
       "BatchTriggerWordRequest": {
         "properties": {
@@ -1927,6 +3420,72 @@
           "trigger_word"
         ],
         "title": "BatchTriggerWordRequest"
+      },
+      "BatchUndoStatus": {
+        "properties": {
+          "can_undo": {
+            "type": "boolean",
+            "title": "Can Undo",
+            "default": false
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "default": ""
+          },
+          "affected_count": {
+            "type": "integer",
+            "title": "Affected Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "BatchUndoStatus"
+      },
+      "BlacklistPresetResponse": {
+        "properties": {
+          "phrases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Phrases"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phrases"
+        ],
+        "title": "BlacklistPresetResponse"
+      },
+      "Body_importDatasetCollection": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "format": "binary",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "Body_importDatasetCollection"
       },
       "Body_uploadDatasetImages": {
         "properties": {
@@ -2023,6 +3582,114 @@
         ],
         "title": "BucketStat"
       },
+      "CaptionHealthStats": {
+        "properties": {
+          "captioned_count": {
+            "type": "integer",
+            "title": "Captioned Count"
+          },
+          "uncaptioned_count": {
+            "type": "integer",
+            "title": "Uncaptioned Count"
+          },
+          "missing_trigger_count": {
+            "type": "integer",
+            "title": "Missing Trigger Count"
+          },
+          "filler_phrase_count": {
+            "type": "integer",
+            "title": "Filler Phrase Count"
+          },
+          "over_clip_limit_count": {
+            "type": "integer",
+            "title": "Over Clip Limit Count"
+          },
+          "avg_words": {
+            "type": "number",
+            "title": "Avg Words"
+          },
+          "min_words": {
+            "type": "integer",
+            "title": "Min Words"
+          },
+          "max_words": {
+            "type": "integer",
+            "title": "Max Words"
+          },
+          "avg_clip_tokens": {
+            "type": "number",
+            "title": "Avg Clip Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "captioned_count",
+          "uncaptioned_count",
+          "missing_trigger_count",
+          "filler_phrase_count",
+          "over_clip_limit_count",
+          "avg_words",
+          "min_words",
+          "max_words",
+          "avg_clip_tokens"
+        ],
+        "title": "CaptionHealthStats"
+      },
+      "CollectionImportPathsRequest": {
+        "properties": {
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Paths"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paths"
+        ],
+        "title": "CollectionImportPathsRequest"
+      },
+      "CollectionImportResult": {
+        "properties": {
+          "dataset": {
+            "$ref": "#/components/schemas/DatasetSummary"
+          },
+          "import_result": {
+            "$ref": "#/components/schemas/ImportResult"
+          },
+          "from_manifest": {
+            "type": "boolean",
+            "title": "From Manifest",
+            "default": false
+          },
+          "inferred_source": {
+            "type": "string",
+            "title": "Inferred Source",
+            "default": "archive"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "import_result"
+        ],
+        "title": "CollectionImportResult"
+      },
       "CpuInfo": {
         "properties": {
           "physical_cores": {
@@ -2093,6 +3760,98 @@
         ],
         "title": "CropBox"
       },
+      "DatasetAnalyticsResponse": {
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "total_items": {
+            "type": "integer",
+            "title": "Total Items"
+          },
+          "active_items": {
+            "type": "integer",
+            "title": "Active Items"
+          },
+          "excluded_items": {
+            "type": "integer",
+            "title": "Excluded Items"
+          },
+          "blur_threshold": {
+            "type": "number",
+            "title": "Blur Threshold"
+          },
+          "blurry_count": {
+            "type": "integer",
+            "title": "Blurry Count"
+          },
+          "blurry_item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blurry Item Ids"
+          },
+          "high_crop_loss_count": {
+            "type": "integer",
+            "title": "High Crop Loss Count"
+          },
+          "duplicate_groups_count": {
+            "type": "integer",
+            "title": "Duplicate Groups Count"
+          },
+          "duplicate_items_count": {
+            "type": "integer",
+            "title": "Duplicate Items Count"
+          },
+          "orientations": {
+            "items": {
+              "$ref": "#/components/schemas/OrientationStat"
+            },
+            "type": "array",
+            "title": "Orientations"
+          },
+          "framings": {
+            "items": {
+              "$ref": "#/components/schemas/FramingStat"
+            },
+            "type": "array",
+            "title": "Framings"
+          },
+          "captions": {
+            "$ref": "#/components/schemas/CaptionHealthStats"
+          },
+          "resolution": {
+            "$ref": "#/components/schemas/ResolutionHealthStats"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/HealthWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "total_items",
+          "active_items",
+          "excluded_items",
+          "blur_threshold",
+          "blurry_count",
+          "high_crop_loss_count",
+          "duplicate_groups_count",
+          "duplicate_items_count",
+          "orientations",
+          "framings",
+          "captions",
+          "resolution",
+          "warnings"
+        ],
+        "title": "DatasetAnalyticsResponse"
+      },
       "DatasetCreate": {
         "properties": {
           "name": {
@@ -2127,6 +3886,248 @@
         ],
         "title": "DatasetCreate"
       },
+      "DatasetExportFolderRequest": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "flat",
+              "kohya",
+              "huggingface"
+            ],
+            "title": "Format",
+            "default": "flat"
+          },
+          "image_format": {
+            "type": "string",
+            "enum": [
+              "original",
+              "png",
+              "jpg",
+              "webp"
+            ],
+            "title": "Image Format",
+            "default": "original"
+          },
+          "apply_crops": {
+            "type": "boolean",
+            "title": "Apply Crops",
+            "default": true
+          },
+          "include_excluded": {
+            "type": "boolean",
+            "title": "Include Excluded",
+            "default": false
+          },
+          "only_tagged": {
+            "type": "boolean",
+            "title": "Only Tagged",
+            "default": false
+          },
+          "rename_sequential": {
+            "type": "boolean",
+            "title": "Rename Sequential",
+            "default": false
+          },
+          "kohya_repeats": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Kohya Repeats",
+            "default": 10
+          },
+          "max_resolution": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4096.0,
+                "minimum": 256.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Resolution"
+          },
+          "include_manifest": {
+            "type": "boolean",
+            "title": "Include Manifest",
+            "default": true
+          },
+          "custom_filename": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Filename"
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          },
+          "destination_path": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Destination Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "destination_path"
+        ],
+        "title": "DatasetExportFolderRequest"
+      },
+      "DatasetExportRequest": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "flat",
+              "kohya",
+              "huggingface"
+            ],
+            "title": "Format",
+            "default": "flat"
+          },
+          "image_format": {
+            "type": "string",
+            "enum": [
+              "original",
+              "png",
+              "jpg",
+              "webp"
+            ],
+            "title": "Image Format",
+            "default": "original"
+          },
+          "apply_crops": {
+            "type": "boolean",
+            "title": "Apply Crops",
+            "default": true
+          },
+          "include_excluded": {
+            "type": "boolean",
+            "title": "Include Excluded",
+            "default": false
+          },
+          "only_tagged": {
+            "type": "boolean",
+            "title": "Only Tagged",
+            "default": false
+          },
+          "rename_sequential": {
+            "type": "boolean",
+            "title": "Rename Sequential",
+            "default": false
+          },
+          "kohya_repeats": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Kohya Repeats",
+            "default": 10
+          },
+          "max_resolution": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4096.0,
+                "minimum": 256.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Resolution"
+          },
+          "include_manifest": {
+            "type": "boolean",
+            "title": "Include Manifest",
+            "default": true
+          },
+          "custom_filename": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Filename"
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "title": "DatasetExportRequest"
+      },
+      "DatasetExportResult": {
+        "properties": {
+          "exported_count": {
+            "type": "integer",
+            "title": "Exported Count"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "title": "Skipped Count"
+          },
+          "output_path": {
+            "type": "string",
+            "title": "Output Path"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "flat",
+              "kohya",
+              "huggingface"
+            ],
+            "title": "Format"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exported_count",
+          "skipped_count",
+          "output_path",
+          "format",
+          "total_bytes"
+        ],
+        "title": "DatasetExportResult"
+      },
       "DatasetItem": {
         "properties": {
           "id": {
@@ -2141,6 +4142,22 @@
             "type": "string",
             "title": "Source Path"
           },
+          "original_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Path"
+          },
+          "has_original_backup": {
+            "type": "boolean",
+            "title": "Has Original Backup",
+            "default": false
+          },
           "filename": {
             "type": "string",
             "title": "Filename"
@@ -2152,6 +4169,16 @@
           "height": {
             "type": "integer",
             "title": "Height"
+          },
+          "effective_width": {
+            "type": "integer",
+            "title": "Effective Width",
+            "default": 0
+          },
+          "effective_height": {
+            "type": "integer",
+            "title": "Effective Height",
+            "default": 0
           },
           "aspect_ratio": {
             "type": "number",
@@ -2212,6 +4239,49 @@
             "type": "number",
             "title": "Crop Loss Pct",
             "default": 0.0
+          },
+          "is_low_res": {
+            "type": "boolean",
+            "title": "Is Low Res",
+            "default": false
+          },
+          "blur_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blur Score"
+          },
+          "is_blurry": {
+            "type": "boolean",
+            "title": "Is Blurry",
+            "default": false
+          },
+          "dhash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhash"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
           },
           "created_at": {
             "type": "string",
@@ -2431,6 +4501,141 @@
         ],
         "title": "DeleteItemsRequest"
       },
+      "DuplicateGroup": {
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "title": "Group Id"
+          },
+          "match_type": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "similar"
+            ],
+            "title": "Match Type"
+          },
+          "recommended_keep_id": {
+            "type": "string",
+            "title": "Recommended Keep Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateItemInfo"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_id",
+          "match_type",
+          "recommended_keep_id",
+          "items"
+        ],
+        "title": "DuplicateGroup"
+      },
+      "DuplicateItemInfo": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "blur_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blur Score"
+          },
+          "file_size": {
+            "type": "integer",
+            "title": "File Size"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "tagged",
+              "excluded"
+            ],
+            "title": "Status"
+          },
+          "thumb_url": {
+            "type": "string",
+            "title": "Thumb Url"
+          },
+          "distance": {
+            "type": "integer",
+            "title": "Distance",
+            "default": 0
+          },
+          "is_exact": {
+            "type": "boolean",
+            "title": "Is Exact",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "filename",
+          "width",
+          "height",
+          "file_size",
+          "status",
+          "thumb_url"
+        ],
+        "title": "DuplicateItemInfo"
+      },
+      "DuplicatesResponse": {
+        "properties": {
+          "threshold": {
+            "type": "integer",
+            "title": "Threshold"
+          },
+          "total_groups": {
+            "type": "integer",
+            "title": "Total Groups"
+          },
+          "total_duplicate_items": {
+            "type": "integer",
+            "title": "Total Duplicate Items"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "threshold",
+          "total_groups",
+          "total_duplicate_items",
+          "groups"
+        ],
+        "title": "DuplicatesResponse"
+      },
       "EnvironmentInfo": {
         "properties": {
           "os_name": {
@@ -2511,6 +4716,36 @@
           "python_version"
         ],
         "title": "EnvironmentInfo"
+      },
+      "FramingStat": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "close_up",
+              "portrait",
+              "upper_body",
+              "full_body",
+              "unclassified"
+            ],
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "percentage": {
+            "type": "number",
+            "title": "Percentage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "count",
+          "percentage"
+        ],
+        "title": "FramingStat"
       },
       "GpuInfo": {
         "properties": {
@@ -2663,6 +4898,44 @@
         ],
         "title": "HealthResponse"
       },
+      "HealthWarning": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ],
+            "title": "Severity"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "severity",
+          "title",
+          "detail"
+        ],
+        "title": "HealthWarning"
+      },
       "HfTokenRevealResponse": {
         "properties": {
           "hf_token": {
@@ -2769,7 +5042,8 @@
               "rotate_ccw",
               "flip_horizontal",
               "flip_vertical",
-              "apply_crop"
+              "apply_crop",
+              "revert_original"
             ],
             "title": "Operation"
           },
@@ -2863,6 +5137,109 @@
         ],
         "title": "ImportResult"
       },
+      "IndexedModelInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "source_path_id": {
+            "type": "string",
+            "title": "Source Path Id"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "single_file",
+              "diffusers",
+              "transformers"
+            ],
+            "title": "Format"
+          },
+          "architecture": {
+            "type": "string",
+            "enum": [
+              "flux",
+              "sdxl",
+              "sd35",
+              "sd15",
+              "wan",
+              "qwen",
+              "vlm",
+              "unknown"
+            ],
+            "title": "Architecture"
+          },
+          "component": {
+            "type": "string",
+            "enum": [
+              "checkpoint",
+              "transformer",
+              "unet",
+              "vae",
+              "text_encoder",
+              "lora",
+              "diffusers_pipeline",
+              "vlm",
+              "unknown"
+            ],
+            "title": "Component"
+          },
+          "precision": {
+            "type": "string",
+            "enum": [
+              "fp8",
+              "bf16",
+              "fp16",
+              "fp32",
+              "mixed",
+              "unknown"
+            ],
+            "title": "Precision"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "hf_repo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hf Repo"
+          },
+          "indexed_at": {
+            "type": "string",
+            "title": "Indexed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "path",
+          "filename",
+          "source_path_id",
+          "format",
+          "architecture",
+          "component",
+          "precision",
+          "size_bytes",
+          "indexed_at"
+        ],
+        "title": "IndexedModelInfo"
+      },
       "ItemBucketAssignment": {
         "properties": {
           "item_id": {
@@ -2928,6 +5305,272 @@
           "usage_pct"
         ],
         "title": "MemoryInfo"
+      },
+      "ModelDiscoveryResponse": {
+        "properties": {
+          "added_paths": {
+            "type": "integer",
+            "title": "Added Paths",
+            "default": 0
+          },
+          "scanned_models": {
+            "type": "integer",
+            "title": "Scanned Models",
+            "default": 0
+          },
+          "storage": {
+            "$ref": "#/components/schemas/ModelStorageResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "storage"
+        ],
+        "title": "ModelDiscoveryResponse"
+      },
+      "ModelPathCreateRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "hf_cache",
+              "comfyui",
+              "stability_matrix",
+              "a1111",
+              "forge"
+            ],
+            "title": "Source",
+            "default": "manual"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ModelPathCreateRequest"
+      },
+      "ModelPathToggleRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "ModelPathToggleRequest"
+      },
+      "ModelSearchPath": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "hf_cache",
+              "comfyui",
+              "stability_matrix",
+              "a1111",
+              "forge"
+            ],
+            "title": "Source",
+            "default": "manual"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists",
+            "default": true
+          },
+          "model_count": {
+            "type": "integer",
+            "title": "Model Count",
+            "default": 0
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "path",
+          "label",
+          "created_at"
+        ],
+        "title": "ModelSearchPath"
+      },
+      "ModelStorageResponse": {
+        "properties": {
+          "managed_models_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Managed Models Dir"
+          },
+          "effective_hf_home": {
+            "type": "string",
+            "title": "Effective Hf Home"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/ModelSearchPath"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/IndexedModelInfo"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "total_models": {
+            "type": "integer",
+            "title": "Total Models",
+            "default": 0
+          },
+          "total_size_bytes": {
+            "type": "integer",
+            "title": "Total Size Bytes",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "effective_hf_home"
+        ],
+        "title": "ModelStorageResponse"
+      },
+      "ModelStorageUpdateRequest": {
+        "properties": {
+          "managed_models_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Managed Models Dir"
+          }
+        },
+        "type": "object",
+        "title": "ModelStorageUpdateRequest"
+      },
+      "OrientationStat": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "portrait",
+              "square",
+              "landscape"
+            ],
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "percentage": {
+            "type": "number",
+            "title": "Percentage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "count",
+          "percentage"
+        ],
+        "title": "OrientationStat"
+      },
+      "ResolutionHealthStats": {
+        "properties": {
+          "target_resolution": {
+            "type": "integer",
+            "title": "Target Resolution"
+          },
+          "low_res_threshold": {
+            "type": "integer",
+            "title": "Low Res Threshold"
+          },
+          "low_res_count": {
+            "type": "integer",
+            "title": "Low Res Count"
+          },
+          "min_short_side": {
+            "type": "integer",
+            "title": "Min Short Side"
+          },
+          "median_short_side": {
+            "type": "integer",
+            "title": "Median Short Side"
+          },
+          "max_short_side": {
+            "type": "integer",
+            "title": "Max Short Side"
+          },
+          "low_res_item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Low Res Item Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_resolution",
+          "low_res_threshold",
+          "low_res_count",
+          "min_short_side",
+          "median_short_side",
+          "max_short_side"
+        ],
+        "title": "ResolutionHealthStats"
       },
       "RuntimeInstallStatus": {
         "properties": {
@@ -3544,6 +6187,135 @@
           "presets"
         ],
         "title": "TrainingPresetsResponse"
+      },
+      "UpscaleJobStatus": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "default": "idle"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "processed": {
+            "type": "integer",
+            "title": "Processed",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id"
+        ],
+        "title": "UpscaleJobStatus"
+      },
+      "UpscaleStartRequest": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "realesrgan_x2",
+              "realesrgan_x4",
+              "ultrasharp_x4",
+              "lanczos"
+            ],
+            "title": "Model",
+            "default": "realesrgan_x2"
+          },
+          "scale": {
+            "type": "integer",
+            "maximum": 4.0,
+            "minimum": 2.0,
+            "title": "Scale",
+            "default": 2
+          },
+          "only_low_res": {
+            "type": "boolean",
+            "title": "Only Low Res",
+            "default": true
+          },
+          "min_short_side": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2048.0,
+                "minimum": 256.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Short Side"
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "title": "UpscaleStartRequest"
       },
       "ValidationError": {
         "properties": {

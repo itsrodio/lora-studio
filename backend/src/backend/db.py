@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS dataset_items (
     id TEXT PRIMARY KEY,
     dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
     source_path TEXT NOT NULL,
+    original_path TEXT,
     filename TEXT NOT NULL,
     width INTEGER NOT NULL,
     height INTEGER NOT NULL,
@@ -34,6 +35,9 @@ CREATE TABLE IF NOT EXISTS dataset_items (
     thumb_path TEXT,
     status TEXT NOT NULL DEFAULT 'ready',
     file_size INTEGER NOT NULL DEFAULT 0,
+    sha256 TEXT,
+    dhash TEXT,
+    blur_score REAL,
     created_at TEXT NOT NULL
 );
 
@@ -80,7 +84,49 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS model_paths (
+    id TEXT PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'manual',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS indexed_models (
+    id TEXT PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE,
+    filename TEXT NOT NULL,
+    source_path_id TEXT NOT NULL REFERENCES model_paths(id) ON DELETE CASCADE,
+    format TEXT NOT NULL,
+    architecture TEXT NOT NULL,
+    component TEXT NOT NULL,
+    precision TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    mtime REAL NOT NULL DEFAULT 0,
+    hf_repo TEXT,
+    indexed_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_indexed_models_source_path_id
+    ON indexed_models(source_path_id);
 """
+
+
+_DATASET_ITEM_MIGRATIONS: tuple[tuple[str, str], ...] = (
+    ("original_path", "TEXT"),
+    ("sha256", "TEXT"),
+    ("dhash", "TEXT"),
+    ("blur_score", "REAL"),
+)
+
+
+def _apply_migrations(conn: sqlite3.Connection) -> None:
+    cols = {str(row[1]) for row in conn.execute("PRAGMA table_info(dataset_items)").fetchall()}
+    for col_name, col_type in _DATASET_ITEM_MIGRATIONS:
+        if col_name not in cols:
+            conn.execute(f"ALTER TABLE dataset_items ADD COLUMN {col_name} {col_type}")
 
 
 def init_db() -> None:
@@ -90,6 +136,7 @@ def init_db() -> None:
         conn.execute("PRAGMA journal_mode = WAL;")
         conn.execute("PRAGMA foreign_keys = ON;")
         conn.executescript(SCHEMA_SQL)
+        _apply_migrations(conn)
         conn.commit()
     finally:
         conn.close()

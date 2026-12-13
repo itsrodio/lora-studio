@@ -82,8 +82,30 @@ def emit(event: dict[str, Any]) -> None:
     print(json.dumps(event, ensure_ascii=False), flush=True)
 
 
-def _format_caption(raw: str, trigger_word: str | None) -> str:
+def _strip_phrases(text: str, phrases: list[str]) -> str:
+    if not phrases:
+        return text
+    cleaned = text
+    for phrase in sorted({p.strip() for p in phrases if p.strip()}, key=len, reverse=True):
+        escaped = re.escape(phrase)
+        pre = r"(?<![a-zA-Z0-9])" if phrase[0].isalnum() else ""
+        suf = r"(?![a-zA-Z0-9])" if phrase[-1].isalnum() else ""
+        cleaned = re.sub(f"{pre}{escaped}{suf}", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*,\s*(?:,\s*)+", ", ", cleaned)
+    cleaned = re.sub(r"\s+\.", ".", cleaned)
+    cleaned = re.sub(r"\s+,", ",", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    return cleaned.strip(" ,;:-")
+
+
+def _format_caption(
+    raw: str,
+    trigger_word: str | None,
+    strip_phrases: list[str] | None = None,
+) -> str:
     caption = " ".join(raw.strip().split())
+    if strip_phrases:
+        caption = _strip_phrases(caption, strip_phrases)
     if trigger_word:
         tw = trigger_word.strip()
         if tw and not caption.lower().startswith(tw.lower()):
@@ -91,38 +113,74 @@ def _format_caption(raw: str, trigger_word: str | None) -> str:
     return caption
 
 
-def _heuristic_caption(image_path: Path, prompt_style: str) -> str:
+def _build_vlm_prompt(cfg: dict[str, Any], default_prompt: str) -> str:
+    custom = str(cfg.get("custom_prompt") or "").strip()
+    base = custom if custom else default_prompt
+    ignore_traits = str(cfg.get("ignore_traits") or "").strip()
+    if ignore_traits:
+        base = (
+            f"{base} Do NOT mention or describe these intrinsic subject traits: {ignore_traits}. "
+            "Do not begin with filler phrases like 'In this image' or 'This photo shows'."
+        )
+    elif cfg.get("strip_phrases"):
+        base = f"{base} Start directly with the subject without filler like 'In this image'."
+    return base
+
+
+def _load_item_image(item: dict[str, Any]) -> Image.Image:
+    """Open an image, normalize EXIF orientation, and apply any saved non-destructive crop frame."""
+    img_path = Path(item["source_path"])
+    with Image.open(img_path) as raw_img:
+        image = ImageOps.exif_transpose(raw_img).convert("RGB")
+
+    crop = item.get("crop")
+    if isinstance(crop, dict):
+        w, h = image.size
+        x = float(crop.get("x", 0.0))
+        y = float(crop.get("y", 0.0))
+        cw = float(crop.get("width", 1.0))
+        ch = float(crop.get("height", 1.0))
+        left = max(0, min(w - 1, round(x * w)))
+        top = max(0, min(h - 1, round(y * h)))
+        right = max(left + 1, min(w, round((x + cw) * w)))
+        bottom = max(top + 1, min(h, round((y + ch) * h)))
+        image = image.crop((left, top, right, bottom))
+
+    return image
+
+
+def _heuristic_caption(item: dict[str, Any], prompt_style: str) -> str:
     """Fast local Pillow image analyzer (works without PyTorch/VLM weights)."""
-    with Image.open(image_path) as img:
-        img = ImageOps.exif_transpose(img).convert("RGB")
-        w, h = img.size
-        ar = w / max(h, 1)
-        orientation = (
-            "square composition"
-            if 0.9 <= ar <= 1.1
-            else ("portrait framing" if ar < 0.9 else "landscape framing")
-        )
-        small = img.resize((64, 64))
-        stat = ImageStat.Stat(small)
-        r, g, b = stat.mean[:3]
-        luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        lighting = (
-            "low-key dark lighting"
-            if luminance < 75
-            else ("bright high-key lighting" if luminance > 180 else "balanced natural lighting")
-        )
-        warmth = (
-            "warm color tones"
-            if r - b > 18
-            else ("cool color tones" if b - r > 18 else "neutral color palette")
-        )
-        clean_stem = _UPLOAD_PREFIX_RE.sub("", image_path.stem)
-        stem_words = [
-            tok
-            for tok in clean_stem.replace("_", " ").replace("-", " ").split()
-            if len(tok) > 2 and not tok.isdigit() and tok.lower() not in _CAMERA_TOKENS
-        ][:4]
-        subject = " ".join(stem_words) if stem_words else "subject"
+    image_path = Path(item["source_path"])
+    img = _load_item_image(item)
+    w, h = img.size
+    ar = w / max(h, 1)
+    orientation = (
+        "square composition"
+        if 0.9 <= ar <= 1.1
+        else ("portrait framing" if ar < 0.9 else "landscape framing")
+    )
+    small = img.resize((64, 64))
+    stat = ImageStat.Stat(small)
+    r, g, b = stat.mean[:3]
+    luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    lighting = (
+        "low-key dark lighting"
+        if luminance < 75
+        else ("bright high-key lighting" if luminance > 180 else "balanced natural lighting")
+    )
+    warmth = (
+        "warm color tones"
+        if r - b > 18
+        else ("cool color tones" if b - r > 18 else "neutral color palette")
+    )
+    clean_stem = _UPLOAD_PREFIX_RE.sub("", image_path.stem)
+    stem_words = [
+        tok
+        for tok in clean_stem.replace("_", " ").replace("-", " ").split()
+        if len(tok) > 2 and not tok.isdigit() and tok.lower() not in _CAMERA_TOKENS
+    ][:4]
+    subject = " ".join(stem_words) if stem_words else "subject"
 
     if prompt_style == "booru_tags":
         return f"{subject}, {orientation}, {lighting}, {warmth}, sharp focus, high detail"
@@ -134,9 +192,47 @@ def _heuristic_caption(image_path: Path, prompt_style: str) -> str:
     )
 
 
+def _patch_florence2_transformers_compat() -> None:
+    """Apply runtime compatibility shims so Florence-2 remote code works on transformers>=5.x."""
+    from transformers import PretrainedConfig, PreTrainedTokenizerBase  # type: ignore[import-not-found]
+
+    if not hasattr(PretrainedConfig, "forced_bos_token_id"):
+        PretrainedConfig.forced_bos_token_id = None  # type: ignore[attr-defined]
+
+    if not hasattr(PreTrainedTokenizerBase, "additional_special_tokens"):
+        PreTrainedTokenizerBase.additional_special_tokens = property(  # type: ignore[attr-defined]
+            lambda self: list(getattr(self, "extra_special_tokens", []) or [])
+        )
+
+
+def _tie_florence2_weights(model: Any) -> None:
+    """Ensure tied language-model embeddings & lm_head share weights on transformers>=5.x."""
+    lm = getattr(model, "language_model", None)
+    if lm is None:
+        return
+    inner = getattr(lm, "model", None)
+    shared = getattr(inner, "shared", None) if inner is not None else None
+    if shared is None or not hasattr(shared, "weight"):
+        return
+    for target in (
+        getattr(getattr(inner, "encoder", None), "embed_tokens", None),
+        getattr(getattr(inner, "decoder", None), "embed_tokens", None),
+        getattr(lm, "lm_head", None),
+    ):
+        if (
+            target is not None
+            and hasattr(target, "weight")
+            and target.weight.data_ptr() != shared.weight.data_ptr()
+        ):
+            target.weight = shared.weight
+
+
 def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     import torch  # type: ignore[import-not-found]
+    import transformers  # type: ignore[import-not-found]
     from transformers import AutoModelForCausalLM, AutoProcessor  # type: ignore[import-not-found]
+
+    _patch_florence2_transformers_compat()
 
     model_id = cfg.get("hf_model_id") or "microsoft/Florence-2-base"
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -155,15 +251,20 @@ def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
         label="processor",
         trust_remote_code=True,
     )
+    dtype_kw = (
+        "dtype" if str(getattr(transformers, "__version__", "")).startswith("5.") else "torch_dtype"
+    )
     model = _from_pretrained_cached(
         AutoModelForCausalLM,
         model_id,
         offline_first=offline_first,
         label="weights",
-        torch_dtype=dtype,
+        **{dtype_kw: dtype},
         attn_implementation="eager",
         trust_remote_code=True,
-    ).to(device)
+    )
+    _tie_florence2_weights(model)
+    model = model.to(device)
     model.eval()
 
     task = "<CAPTION>" if cfg.get("prompt_style") == "concise" else "<MORE_DETAILED_CAPTION>"
@@ -171,11 +272,10 @@ def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     emit({"type": "status", "message": f"Model loaded on {device}. Captioning 1/{total}..."})
     for idx, item in enumerate(items, start=1):
         emit({"type": "status", "message": f"Captioning image {idx}/{total}..."})
-        img_path = Path(item["source_path"])
-        with Image.open(img_path) as raw_img:
-            image = ImageOps.exif_transpose(raw_img).convert("RGB")
-            image.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-        inputs = processor(text=task, images=image, return_tensors="pt").to(device, dtype)
+        image = _load_item_image(item)
+        orig_size = image.size
+        work = image.resize((768, 768), Image.Resampling.BICUBIC)
+        inputs = processor(text=task, images=work, return_tensors="pt").to(device, dtype)
         with torch.inference_mode():
             generated_ids = model.generate(
                 input_ids=inputs["input_ids"],
@@ -184,9 +284,11 @@ def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
                 num_beams=3,
             )
         decoded = processor.batch_decode(generated_ids, skip_special_tokens=False)[0]
-        parsed = processor.post_process_generation(decoded, task=task, image_size=image.size)
+        parsed = processor.post_process_generation(decoded, task=task, image_size=orig_size)
         raw_caption = parsed.get(task, decoded) if isinstance(parsed, dict) else str(parsed)
-        caption = _format_caption(str(raw_caption), cfg.get("trigger_word"))
+        caption = _format_caption(
+            str(raw_caption), cfg.get("trigger_word"), cfg.get("strip_phrases")
+        )
         emit(
             {
                 "type": "item",
@@ -246,23 +348,22 @@ def _run_qwen25vl(
 
     style = cfg.get("prompt_style", "detailed")
     if style == "booru_tags":
-        prompt = "List 12 to 20 concise comma-separated descriptive tags for this photo."
+        default_prompt = "List 12 to 20 concise comma-separated descriptive tags for this photo."
     elif style == "concise":
-        prompt = "Write a single concise sentence describing this photo for LoRA training."
+        default_prompt = "Write a single concise sentence describing this photo for LoRA training."
     else:
-        prompt = (
+        default_prompt = (
             "Write a detailed, objective caption of this photo covering subject, pose, clothing, "
             "background, lighting, and camera framing for LoRA training."
         )
+    prompt = _build_vlm_prompt(cfg, default_prompt)
 
     total = len(items)
     emit({"type": "status", "message": f"Model loaded on {model.device}. Captioning 1/{total}..."})
     for idx, item in enumerate(items, start=1):
         emit({"type": "status", "message": f"Captioning image {idx}/{total}..."})
-        img_path = Path(item["source_path"])
-        with Image.open(img_path) as raw_img:
-            image = ImageOps.exif_transpose(raw_img).convert("RGB")
-            image.thumbnail((768, 768), Image.Resampling.LANCZOS)
+        image = _load_item_image(item)
+        image.thumbnail((768, 768), Image.Resampling.LANCZOS)
         messages = [
             {
                 "role": "user",
@@ -280,7 +381,7 @@ def _run_qwen25vl(
             out_ids = model.generate(**inputs, max_new_tokens=160)
         trimmed = out_ids[:, inputs.input_ids.shape[1] :]
         raw_caption = processor.batch_decode(trimmed, skip_special_tokens=True)[0]
-        caption = _format_caption(raw_caption, cfg.get("trigger_word"))
+        caption = _format_caption(raw_caption, cfg.get("trigger_word"), cfg.get("strip_phrases"))
         emit(
             {
                 "type": "item",
@@ -330,12 +431,13 @@ def _run_joycaption(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     )
     model.eval()
 
-    prompt = "Write a descriptive caption for this image in a formal tone."
+    prompt = _build_vlm_prompt(
+        cfg,
+        "Write a descriptive caption for this image in a formal tone.",
+    )
     total = len(items)
     for idx, item in enumerate(items, start=1):
-        img_path = Path(item["source_path"])
-        with Image.open(img_path) as raw_img:
-            image = ImageOps.exif_transpose(raw_img).convert("RGB")
+        image = _load_item_image(item)
         convo = [
             {"role": "system", "content": "You are a helpful image captioner."},
             {"role": "user", "content": prompt},
@@ -348,7 +450,7 @@ def _run_joycaption(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
             out_ids = model.generate(**inputs, max_new_tokens=200, do_sample=False)
         trimmed = out_ids[:, inputs["input_ids"].shape[1] :]
         raw_caption = processor.tokenizer.decode(trimmed[0], skip_special_tokens=True)
-        caption = _format_caption(raw_caption, cfg.get("trigger_word"))
+        caption = _format_caption(raw_caption, cfg.get("trigger_word"), cfg.get("strip_phrases"))
         emit(
             {
                 "type": "item",
@@ -366,8 +468,8 @@ def _run_heuristic(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     trigger_word = cfg.get("trigger_word")
     emit({"type": "status", "message": f"Analyzing {total} images with local metadata engine..."})
     for idx, item in enumerate(items, start=1):
-        raw_caption = _heuristic_caption(Path(item["source_path"]), style)
-        caption = _format_caption(raw_caption, trigger_word)
+        raw_caption = _heuristic_caption(item, style)
+        caption = _format_caption(raw_caption, trigger_word, cfg.get("strip_phrases"))
         emit(
             {
                 "type": "item",

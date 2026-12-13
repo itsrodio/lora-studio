@@ -46,17 +46,26 @@ fn confirm_exit(app: AppHandle, manager: State<'_, BackendManager>) {
     app.exit(0);
 }
 
+#[tauri::command]
+fn restart_app(app: AppHandle, manager: State<'_, BackendManager>) {
+    manager.shutdown();
+    app.restart();
+}
+
 pub fn run() {
     let manager = BackendManager::new();
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(manager.clone())
         .invoke_handler(tauri::generate_handler![
             get_backend_status,
             restart_backend,
             hide_to_tray,
             show_main_window,
-            confirm_exit
+            confirm_exit,
+            restart_app
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

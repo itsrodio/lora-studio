@@ -284,6 +284,7 @@ class MlRuntimeManager:
                 "sentencepiece",
                 "protobuf",
                 "safetensors",
+                "spandrel",
             ]
             if has_nvidia_gpu:
                 vlm_pkgs.append("bitsandbytes>=0.45.0")

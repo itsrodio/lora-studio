@@ -116,16 +116,99 @@ class AppSettingsUpdate(BaseModel):
     hf_disable_hub_kernels: bool | None = None
 
 
-ActiveTaskKind = Literal["training", "autotag", "runtime_install"]
+ActiveTaskKind = Literal["training", "autotag", "autocrop", "upscale", "runtime_install"]
 
 
 class ActiveTaskInfo(BaseModel):
     kind: ActiveTaskKind
     id: str
     label: str
+    subtitle: str | None = None
     detail: str = ""
+    progress: int | None = None
+    current: int | None = None
+    total: int | None = None
+    dataset_id: str | None = None
 
 
 class ActiveTasksResponse(BaseModel):
     has_active_tasks: bool
     tasks: list[ActiveTaskInfo] = Field(default_factory=list)
+
+
+ModelPathSource = Literal[
+    "manual",
+    "hf_cache",
+    "comfyui",
+    "stability_matrix",
+    "a1111",
+    "forge",
+]
+ModelFormat = Literal["single_file", "diffusers", "transformers"]
+ModelArchitecture = Literal["flux", "sdxl", "sd35", "sd15", "wan", "qwen", "vlm", "unknown"]
+ModelComponent = Literal[
+    "checkpoint",
+    "transformer",
+    "unet",
+    "vae",
+    "text_encoder",
+    "lora",
+    "diffusers_pipeline",
+    "vlm",
+    "unknown",
+]
+ModelPrecision = Literal["fp8", "bf16", "fp16", "fp32", "mixed", "unknown"]
+
+
+class ModelSearchPath(BaseModel):
+    id: str
+    path: str
+    label: str
+    source: ModelPathSource = "manual"
+    enabled: bool = True
+    exists: bool = True
+    model_count: int = 0
+    created_at: str
+
+
+class IndexedModelInfo(BaseModel):
+    id: str
+    path: str
+    filename: str
+    source_path_id: str
+    format: ModelFormat
+    architecture: ModelArchitecture
+    component: ModelComponent
+    precision: ModelPrecision
+    size_bytes: int
+    hf_repo: str | None = None
+    indexed_at: str
+
+
+class ModelStorageResponse(BaseModel):
+    managed_models_dir: str | None = None
+    effective_hf_home: str
+    paths: list[ModelSearchPath] = Field(default_factory=list)
+    models: list[IndexedModelInfo] = Field(default_factory=list)
+    total_models: int = 0
+    total_size_bytes: int = 0
+
+
+class ModelStorageUpdateRequest(BaseModel):
+    managed_models_dir: str | None = None
+
+
+class ModelPathCreateRequest(BaseModel):
+    path: str
+    label: str | None = None
+    source: ModelPathSource = "manual"
+
+
+class ModelPathToggleRequest(BaseModel):
+    enabled: bool
+
+
+class ModelDiscoveryResponse(BaseModel):
+    added_paths: int = 0
+    scanned_models: int = 0
+    storage: ModelStorageResponse

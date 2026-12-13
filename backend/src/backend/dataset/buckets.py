@@ -19,8 +19,8 @@ class ResolutionBucket:
 # Standard SDXL / Flux aspect-ratio buckets centered on 1024x1024 (~1.05 MP)
 BASE_1024_BUCKETS: list[tuple[str, int, int]] = [
     ("1:1", 1024, 1024),
-    ("4:5", 896, 1152),
-    ("5:4", 1152, 896),
+    ("4:5", 896, 1088),
+    ("5:4", 1088, 896),
     ("3:4", 896, 1152),
     ("4:3", 1152, 896),
     ("2:3", 832, 1216),
@@ -29,6 +29,11 @@ BASE_1024_BUCKETS: list[tuple[str, int, int]] = [
     ("16:9", 1344, 768),
     ("21:9", 1536, 640),
 ]
+
+
+def low_res_threshold(target_resolution: int) -> int:
+    """Minimum recommended short-side pixel dimension for a given target resolution."""
+    return max(384, min(768, int(round(target_resolution * 0.75))))
 
 
 def get_buckets_for_resolution(target_resolution: int) -> list[ResolutionBucket]:

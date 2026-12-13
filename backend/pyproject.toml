@@ -3,9 +3,7 @@ name = "backend"
 version = "0.1.0"
 description = "LoRA Studio FastAPI backend"
 readme = "README.md"
-authors = [
-    { name = "Nikita Rodionov", email = "rodionov.nmx@gmail.com" }
-]
+authors = [{ name = "Nikita Rodionov", email = "hey@rodio.sh" }]
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.168.0",
@@ -27,11 +25,7 @@ requires = ["uv_build>=0.13.7,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = [
-    "httpx>=0.29.0",
-    "pytest>=9.2.0",
-    "ruff>=0.17.7",
-]
+dev = ["httpx>=0.29.0", "pytest>=9.2.0", "ruff>=0.17.7"]
 
 [tool.ruff]
 line-length = 100

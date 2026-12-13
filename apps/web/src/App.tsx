@@ -1,6 +1,8 @@
 import { Activity, Flame, FolderKanban, RefreshCw, Settings, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { ActiveJobsDock } from "@/components/ActiveJobsDock";
 import { CloseGuardDialog } from "@/components/CloseGuardDialog";
+import { HardwareBar } from "@/components/HardwareBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,7 +13,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { HardwareBar } from "@/components/ui/hardware-bar";
 import { Progress } from "@/components/ui/progress";
 import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
@@ -19,15 +20,19 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { SystemDashboard } from "@/features/dashboard/SystemDashboard";
 import { DatasetStudio } from "@/features/dataset/DatasetStudio";
-import { SettingsModal } from "@/features/settings/SettingsModal";
+import { SettingsModal, type SettingsScope } from "@/features/settings/SettingsModal";
 import { TrainingStudio } from "@/features/training/TrainingStudio";
 import { api, getApiBaseUrl, type SystemInfoResponse } from "@/lib/api";
 import { useBackendLifecycle } from "@/lib/backend-lifecycle";
+import { useTauriExternalLinks } from "@/lib/external-links";
 import { defaultRouteForTab, useStudioRoute } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
 import type { StudioTab } from "@/lib/ui-state";
+import { useAppUpdater } from "@/lib/updater";
+import { toggleLeftSidebar } from "@/lib/workspace-layout";
 
 export default function App() {
+  useTauriExternalLinks();
   const { status: backendStatus, retry } = useBackendLifecycle();
   const { route, navigate } = useStudioRoute();
   const tab = route.tab;
@@ -35,6 +40,19 @@ export default function App() {
   const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
   const { theme, setTheme, resolvedTheme, systemTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsScope, setSettingsScope] = useState<SettingsScope>("general");
+
+  const openSettings = useCallback((scope: SettingsScope = "general") => {
+    setSettingsScope(scope);
+    setSettingsOpen(true);
+  }, []);
+
+  const updater = useAppUpdater({
+    onOpenUpdatesSettings: () => openSettings("updates"),
+  });
+
+  const hasUpdateAvailable =
+    updater.status === "available" || updater.status === "ready-to-restart";
 
   const fetchSystemInfo = useCallback(async () => {
     try {
@@ -44,6 +62,41 @@ export default function App() {
       // handled via lifecycle status
     }
   }, []);
+
+  // Suppress native browser context menu on non-editable surfaces (custom shadcn ContextMenus handle right-click)
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target !== null &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          Boolean(target.closest("input, textarea, [contenteditable='true']")));
+      if (!isEditable) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
+
+  // Global desktop shortcuts: Ctrl/Cmd+B toggles sidebar, Ctrl/Cmd+, opens Studio Settings
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        if (e.key.toLowerCase() === "b" && (tab === "datasets" || tab === "training")) {
+          e.preventDefault();
+          toggleLeftSidebar();
+        } else if (e.key === ",") {
+          e.preventDefault();
+          openSettings("general");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openSettings, tab]);
 
   // Connect to live WebSocket telemetry when backend is ready, with HTTP polling fallback
   useEffect(() => {
@@ -85,29 +138,32 @@ export default function App() {
     };
   }, [backendStatus.state, fetchSystemInfo]);
 
-  const handleTrainDataset = (datasetId: string) => {
-    setTrainingDatasetId(datasetId);
-    navigate({ tab: "training", jobId: null });
-  };
+  const handleTrainDataset = useCallback(
+    (datasetId: string) => {
+      setTrainingDatasetId(datasetId);
+      navigate({ tab: "training", jobId: null });
+    },
+    [navigate],
+  );
 
   return (
     <TooltipProvider>
       <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
-        {/* Top Studio Header */}
-        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card/80 px-3 py-2 backdrop-blur sm:px-4">
-          <div className="flex min-w-0 items-center gap-3 sm:gap-6">
+        {/* Global Top Studio Header */}
+        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/80 px-3 backdrop-blur sm:px-4">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-5">
             <button
               type="button"
               onClick={() => navigate({ tab: "system" })}
-              className="flex shrink-0 cursor-pointer items-center gap-2.5 text-left"
+              className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
+              <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-xs">
                 LS
               </div>
               <div className="leading-none">
                 <div className="text-sm font-semibold tracking-tight">LoRA Studio</div>
                 <div className="hidden text-[10px] text-muted-foreground sm:block">
-                  v0.1.0 · Photo LoRA MVP
+                  v{updater.appVersion} · Photo LoRA
                 </div>
               </div>
             </button>
@@ -117,16 +173,16 @@ export default function App() {
               onValueChange={(value) => navigate(defaultRouteForTab(value as StudioTab))}
               aria-label="Primary studio navigation"
             >
-              <TabsList>
-                <TabsTrigger value="system" className="text-xs">
+              <TabsList draggable>
+                <TabsTrigger value="system" className="px-2.5 text-xs">
                   <Activity className="size-3.5" />
-                  <span className="hidden xs:inline sm:inline">System</span>
+                  <span>System</span>
                 </TabsTrigger>
-                <TabsTrigger value="datasets" className="text-xs">
+                <TabsTrigger value="datasets" className="px-2.5 text-xs">
                   <FolderKanban className="size-3.5" />
                   <span>Datasets</span>
                 </TabsTrigger>
-                <TabsTrigger value="training" className="text-xs">
+                <TabsTrigger value="training" className="px-2.5 text-xs">
                   <Flame className="size-3.5" />
                   <span>Training</span>
                 </TabsTrigger>
@@ -134,10 +190,20 @@ export default function App() {
             </Tabs>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className="hidden text-[11px] sm:inline-flex">
-              {backendStatus.mode.toUpperCase()}
-            </Badge>
+          <div className="flex shrink-0 items-center gap-2">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Badge
+                    variant="outline"
+                    className="hidden text-[10px] tracking-wide sm:inline-flex"
+                  />
+                }
+              >
+                {backendStatus.mode.toUpperCase()}
+              </TooltipTrigger>
+              <TooltipContent>Running in {backendStatus.mode} backend mode</TooltipContent>
+            </Tooltip>
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -145,20 +211,30 @@ export default function App() {
                     type="button"
                     variant="ghost"
                     size="icon-sm"
+                    className="relative"
                     aria-label="Open Studio Settings"
-                    disabled={backendStatus.state !== "ready"}
-                    onClick={() => setSettingsOpen(true)}
+                    onClick={() => openSettings(hasUpdateAvailable ? "updates" : "general")}
                   />
                 }
               >
                 <Settings className="size-4" />
+                {hasUpdateAvailable && (
+                  <span
+                    className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-card"
+                    aria-hidden="true"
+                  />
+                )}
               </TooltipTrigger>
-              <TooltipContent>Studio Settings</TooltipContent>
+              <TooltipContent>
+                {hasUpdateAvailable && updater.availableUpdate
+                  ? `Studio Settings · Update v${updater.availableUpdate.version} available`
+                  : "Studio Settings (Ctrl/⌘ + ,)"}
+              </TooltipContent>
             </Tooltip>
           </div>
         </header>
 
-        {/* Main Content Area */}
+        {/* Main Workspace Viewport */}
         <main className="relative min-h-0 flex-1 overflow-hidden">
           {backendStatus.state !== "ready" ? (
             <div className="flex h-full items-center justify-center p-6">
@@ -202,7 +278,7 @@ export default function App() {
             </div>
           ) : (
             <div className="h-full overflow-hidden">
-              <div className={tab === "system" ? "h-full overflow-y-auto" : "hidden"}>
+              <div className={tab === "system" ? "h-full overflow-hidden" : "hidden"}>
                 <SystemDashboard
                   systemInfo={systemInfo}
                   onRefresh={() => void fetchSystemInfo()}
@@ -217,11 +293,16 @@ export default function App() {
                   isActiveTab={tab === "datasets"}
                   onNavigateRoute={navigate}
                   onTrainDataset={handleTrainDataset}
-                  onOpenSettings={() => setSettingsOpen(true)}
+                  onOpenSettings={() => openSettings("huggingface")}
                 />
               </div>
-              <div className={tab === "training" ? "h-full overflow-y-auto" : "hidden"}>
-                <TrainingStudio initialDatasetId={trainingDatasetId} />
+              <div className={tab === "training" ? "h-full overflow-hidden" : "hidden"}>
+                <TrainingStudio
+                  initialDatasetId={trainingDatasetId}
+                  routeJobId={route.tab === "training" ? route.jobId : null}
+                  isActiveTab={tab === "training"}
+                  onNavigateRoute={navigate}
+                />
               </div>
             </div>
           )}
@@ -232,13 +313,19 @@ export default function App() {
       </div>
       <SettingsModal
         open={settingsOpen}
+        initialScope={settingsScope}
         onClose={() => setSettingsOpen(false)}
         theme={theme}
         systemTheme={systemTheme}
         onThemeChange={setTheme}
+        updater={updater}
+        backendStatus={backendStatus}
+        systemInfo={systemInfo}
+        onRestartBackend={retry}
       />
+      <ActiveJobsDock connected={backendStatus.state === "ready"} onNavigateRoute={navigate} />
       <CloseGuardDialog backendStatus={backendStatus} />
-      <Toaster theme={resolvedTheme} position="bottom-right" />
+      <Toaster theme={resolvedTheme} position="top-right" offset={{ top: 56, right: 16 }} />
     </TooltipProvider>
   );
 }

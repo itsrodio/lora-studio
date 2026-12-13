@@ -1,9 +1,20 @@
-import { AlertTriangle, FileCode2, Flame, Play, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, FileCode2, Flame, PanelLeft, Play, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -12,8 +23,25 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldSeparator,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "@/components/ui/item";
+import { Kbd } from "@/components/ui/kbd";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
@@ -22,9 +50,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TrainingMonitor } from "@/features/training/TrainingMonitor";
+import { useMediaQuery } from "@/hooks/use-mobile";
 import {
   api,
   type DatasetSummary,
@@ -34,37 +66,77 @@ import {
   type VramPreset,
   type YamlPreviewResponse,
 } from "@/lib/api";
+import { formatGb } from "@/lib/format";
+import type { StudioRoute } from "@/lib/router";
 import {
   readStoredEnum,
   readStoredString,
   UI_STORAGE_KEYS,
   writeStoredString,
 } from "@/lib/ui-state";
+import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 
 interface TrainingStudioProps {
   initialDatasetId?: string | null;
+  routeJobId: string | null;
+  isActiveTab: boolean;
+  onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
 }
 
-const OPTIMIZER_OPTIONS: Array<{ value: NonNullable<TrainingConfig["optimizer"]>; label: string }> =
-  [
-    { value: "adamw8bit", label: "adamw8bit (Recommended)" },
-    { value: "prodigy", label: "prodigy (Adaptive LR)" },
-    { value: "adamw", label: "adamw" },
-  ];
+const OPTIMIZER_OPTIONS: ReadonlyArray<{
+  value: NonNullable<TrainingConfig["optimizer"]>;
+  label: string;
+}> = [
+  { value: "adamw8bit", label: "adamw8bit (Recommended)" },
+  { value: "prodigy", label: "prodigy (Adaptive LR)" },
+  { value: "adamw", label: "adamw" },
+];
 
-const DTYPE_OPTIONS: Array<{ value: NonNullable<TrainingConfig["dtype"]>; label: string }> = [
+const DTYPE_OPTIONS: ReadonlyArray<{
+  value: NonNullable<TrainingConfig["dtype"]>;
+  label: string;
+}> = [
   { value: "bf16", label: "bfloat16" },
   { value: "fp16", label: "float16" },
 ];
 
-export function TrainingStudio({ initialDatasetId }: TrainingStudioProps) {
+function statusDotClass(status: TrainingJob["status"]): string {
+  switch (status) {
+    case "running":
+    case "exporting":
+      return "bg-sky-400";
+    case "completed":
+      return "bg-emerald-400";
+    case "failed":
+      return "bg-rose-400";
+    default:
+      return "bg-zinc-400";
+  }
+}
+
+export function TrainingStudio({
+  initialDatasetId,
+  routeJobId,
+  isActiveTab,
+  onNavigateRoute,
+}: TrainingStudioProps) {
+  const isMdUp = useMediaQuery("(min-width: 768px)", true);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const leftPanel = useSyncedResizablePanel({
+    side: "left",
+    isActive: isActiveTab,
+    enabled: isMdUp,
+  });
+
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [presetsData, setPresetsData] = useState<TrainingPresetsResponse | null>(null);
   const [jobs, setJobs] = useState<TrainingJob[]>([]);
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(() =>
-    readStoredString(UI_STORAGE_KEYS.trainingJobId),
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(
+    () => routeJobId ?? readStoredString(UI_STORAGE_KEYS.trainingJobId),
   );
   const [mode, setMode] = useState<"configure" | "monitor">(() => {
+    if (routeJobId) return "monitor";
     const savedMode = readStoredEnum(
       UI_STORAGE_KEYS.trainingMode,
       ["configure", "monitor"] as const,
@@ -108,8 +180,38 @@ export function TrainingStudio({ initialDatasetId }: TrainingStudioProps) {
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [yamlPreview, setYamlPreview] = useState<YamlPreviewResponse | null>(null);
   const [yamlOpen, setYamlOpen] = useState(false);
+  const [deleteJobTarget, setDeleteJobTarget] = useState<TrainingJob | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Synchronize external routeJobId changes without calling setState in useEffect
+  const [prevRouteJobId, setPrevRouteJobId] = useState(routeJobId);
+  if (routeJobId !== prevRouteJobId) {
+    setPrevRouteJobId(routeJobId);
+    if (routeJobId) {
+      setSelectedJobId(routeJobId);
+      setMode("monitor");
+    } else {
+      setSelectedJobId(null);
+      setMode("configure");
+    }
+  }
+
+  // Synchronize incoming initialDatasetId from DatasetStudio "Train LoRA" CTA
+  const [prevInitialDatasetId, setPrevInitialDatasetId] = useState<string | null | undefined>(
+    initialDatasetId,
+  );
+  if (initialDatasetId && initialDatasetId !== prevInitialDatasetId) {
+    setPrevInitialDatasetId(initialDatasetId);
+    const ds = datasets.find((d) => d.id === initialDatasetId);
+    setConfig((prev) => ({
+      ...prev,
+      dataset_id: initialDatasetId,
+      trigger_word: ds?.trigger_word ?? prev.trigger_word,
+    }));
+    setMode("configure");
+    setSelectedJobId(null);
+  }
 
   const applyPreset = useCallback((preset: VramPreset) => {
     setActivePresetId(preset.id);
@@ -174,19 +276,28 @@ export function TrainingStudio({ initialDatasetId }: TrainingStudioProps) {
   }, [selectedJobId]);
 
   useEffect(() => {
-    void loadAll();
+    const id = window.setTimeout(() => {
+      void loadAll();
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [loadAll]);
 
-  useEffect(() => {
-    if (!initialDatasetId) return;
-    const ds = datasets.find((d) => d.id === initialDatasetId);
-    setConfig((prev) => ({
-      ...prev,
-      dataset_id: initialDatasetId,
-      trigger_word: ds?.trigger_word ?? prev.trigger_word,
-    }));
+  const openConfigureMode = useCallback(() => {
     setMode("configure");
-  }, [initialDatasetId, datasets]);
+    setSelectedJobId(null);
+    setMobileSidebarOpen(false);
+    onNavigateRoute({ tab: "training", jobId: null });
+  }, [onNavigateRoute]);
+
+  const openMonitorJob = useCallback(
+    (jobId: string) => {
+      setSelectedJobId(jobId);
+      setMode("monitor");
+      setMobileSidebarOpen(false);
+      onNavigateRoute({ tab: "training", jobId });
+    },
+    [onNavigateRoute],
+  );
 
   const buildEffectiveConfig = (): TrainingConfig => ({
     ...config,
@@ -218,125 +329,213 @@ export function TrainingStudio({ initialDatasetId }: TrainingStudioProps) {
     try {
       const job = await api.startTrainingJob(buildEffectiveConfig());
       setJobs((prev) => [job, ...prev]);
-      setSelectedJobId(job.id);
-      setMode("monitor");
+      openMonitorJob(job.id);
+      toast.success(`Started training run "${job.name}"`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to launch training job");
+      const msg = err instanceof Error ? err.message : "Failed to launch training job";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setStarting(false);
     }
   };
 
-  const handleDeleteJob = async (jobId: string) => {
+  const handleConfirmDeleteJob = async () => {
+    if (!deleteJobTarget) return;
+    const target = deleteJobTarget;
+    setDeleteJobTarget(null);
     try {
-      await api.deleteTrainingJob(jobId);
-      setJobs((prev) => prev.filter((j) => j.id !== jobId));
-      if (selectedJobId === jobId) {
-        setSelectedJobId(null);
-        setMode("configure");
+      await api.deleteTrainingJob(target.id);
+      setJobs((prev) => prev.filter((j) => j.id !== target.id));
+      if (selectedJobId === target.id) {
+        openConfigureMode();
       }
+      toast.success(`Deleted training run "${target.name}"`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Cannot delete job");
+      const msg = err instanceof Error ? err.message : "Cannot delete job";
+      setError(msg);
+      toast.error(msg);
     }
   };
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? null;
   const selectedDataset = datasets.find((d) => d.id === config.dataset_id);
   const selectedBaseModel = (presetsData?.models ?? []).find((m) => m.id === config.base_model);
+  const isMonitorMode = mode === "monitor" && Boolean(selectedJob);
 
-  return (
-    <div className="flex h-full min-h-0 flex-col lg:flex-row">
-      {/* Left Runs History Sidebar */}
-      <aside className="flex w-full shrink-0 flex-col border-b border-border bg-card/40 lg:w-72 lg:border-r lg:border-b-0">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold">Training Runs</h2>
-          <Button
-            type="button"
-            size="xs"
-            onClick={() => {
-              setMode("configure");
-              setSelectedJobId(null);
-            }}
-          >
-            <Plus className="size-3.5" />
-            New Run
-          </Button>
+  const leftSidebarContent = (
+    <div className="flex h-full min-h-0 flex-col bg-card/40">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Training Runs
+          </h2>
+          <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px] tabular-nums">
+            {jobs.length}
+          </Badge>
         </div>
+        <Button type="button" size="xs" onClick={openConfigureMode}>
+          <Plus className="size-3.5" />
+          New Run
+        </Button>
+      </div>
 
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="space-y-1.5 p-2">
-            {jobs.length === 0 ? (
-              <Empty className="p-4">
-                <EmptyHeader>
-                  <EmptyDescription className="text-xs">
-                    No LoRA training runs yet. Configure your first photo LoRA on the right.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              jobs.map((job) => {
-                const active = mode === "monitor" && selectedJobId === job.id;
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="p-2">
+          {jobs.length === 0 ? (
+            <Empty className="border border-dashed border-border/70 p-4">
+              <EmptyHeader>
+                <EmptyDescription className="text-xs">
+                  No LoRA training runs yet. Configure your first photo LoRA on the right.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <ItemGroup className="gap-1">
+              {jobs.map((job) => {
+                const active = isMonitorMode && selectedJobId === job.id;
                 return (
-                  <div
+                  <Item
                     key={job.id}
-                    onClick={() => {
-                      setSelectedJobId(job.id);
-                      setMode("monitor");
-                    }}
-                    className={`group flex cursor-pointer items-start justify-between rounded-lg border p-2.5 transition ${
+                    size="xs"
+                    className={`group flex-nowrap items-start transition ${
                       active
-                        ? "border-primary/50 bg-accent text-accent-foreground"
-                        : "border-transparent hover:bg-muted/50"
+                        ? "border-primary/40 bg-accent text-accent-foreground"
+                        : "hover:bg-muted/60"
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium">{job.name}</div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                        <span
-                          className={`inline-block size-1.5 rounded-full ${
-                            job.status === "running"
-                              ? "bg-sky-400"
-                              : job.status === "completed"
-                                ? "bg-emerald-400"
-                                : job.status === "failed"
-                                  ? "bg-rose-400"
-                                  : "bg-zinc-400"
-                          }`}
-                        />
-                        <span className="capitalize">{job.status}</span>
-                        <span>·</span>
-                        <span>
-                          {job.current_step}/{job.total_steps}
-                        </span>
-                      </div>
-                    </div>
-                    {job.status !== "running" && (
-                      <Button
+                    <ItemContent className="min-w-0">
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Delete run ${job.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleDeleteJob(job.id);
-                        }}
-                        className="text-muted-foreground opacity-0 hover:bg-destructive/15 hover:text-destructive group-hover:opacity-100"
+                        onClick={() => openMonitorJob(job.id)}
+                        className="w-full cursor-pointer text-left outline-none focus-visible:underline"
                       >
-                        <Trash2 className="size-3.5" />
-                      </Button>
+                        <ItemTitle className="w-full truncate text-xs font-medium">
+                          {job.name}
+                        </ItemTitle>
+                        <ItemDescription className="mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums">
+                          <span
+                            className={`inline-block size-1.5 shrink-0 rounded-full ${statusDotClass(job.status)}`}
+                          />
+                          <span className="capitalize">{job.status}</span>
+                          <span>·</span>
+                          <span>
+                            {job.current_step}/{job.total_steps}
+                          </span>
+                        </ItemDescription>
+                      </button>
+                    </ItemContent>
+                    {job.status !== "running" && (
+                      <ItemActions>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Delete run ${job.name}`}
+                          onClick={() => setDeleteJobTarget(job)}
+                          className="text-muted-foreground opacity-0 hover:bg-destructive/15 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </ItemActions>
                     )}
-                  </div>
+                  </Item>
                 );
-              })
-            )}
-          </div>
-        </ScrollArea>
-      </aside>
+              })}
+            </ItemGroup>
+          )}
+        </div>
+      </ScrollArea>
+    </div>
+  );
 
-      {/* Main Content */}
-      <section className="min-h-0 flex-1 overflow-y-auto p-6">
-        <div className="mx-auto max-w-4xl">
-          {mode === "monitor" && selectedJob ? (
+  const workspaceMain = (
+    <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {/* Unified Studio Workspace Toolbar */}
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/80 px-3 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant={(isMdUp ? leftPanel.isOpen : mobileSidebarOpen) ? "secondary" : "ghost"}
+                  aria-label="Toggle training runs sidebar"
+                  onClick={() => {
+                    if (isMdUp) leftPanel.toggle();
+                    else setMobileSidebarOpen((v) => !v);
+                  }}
+                />
+              }
+            >
+              <PanelLeft className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipContent className="flex items-center gap-2">
+              <span>{leftPanel.isOpen ? "Hide sidebar" : "Show sidebar"}</span>
+              <Kbd>Ctrl+B</Kbd>
+            </TooltipContent>
+          </Tooltip>
+
+          <Flame className="size-4 shrink-0 text-amber-500" />
+          <h1 className="truncate text-sm font-semibold tracking-tight">
+            {isMonitorMode && selectedJob ? selectedJob.name : "New Photo LoRA Run"}
+          </h1>
+
+          {isMonitorMode && selectedJob ? (
+            <Badge
+              variant={selectedJob.status === "failed" ? "destructive" : "secondary"}
+              className={
+                selectedJob.status === "running"
+                  ? "bg-sky-500/15 text-[10px] uppercase text-sky-600 dark:text-sky-400"
+                  : selectedJob.status === "completed"
+                    ? "bg-emerald-500/15 text-[10px] uppercase text-emerald-600 dark:text-emerald-400"
+                    : "text-[10px] uppercase"
+              }
+            >
+              {selectedJob.status}
+            </Badge>
+          ) : (
+            presetsData?.detected_gpu && (
+              <Badge variant="outline" className="hidden text-[11px] sm:inline-flex">
+                {presetsData.detected_gpu} · {formatGb(presetsData.detected_vram_mb, 1)}
+              </Badge>
+            )
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {isMonitorMode ? (
+            <Button type="button" size="sm" variant="outline" onClick={openConfigureMode}>
+              <Plus className="size-3.5" />
+              <span className="hidden sm:inline">Configure New Run</span>
+              <span className="sm:hidden">New</span>
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void handlePreviewYaml()}
+              >
+                <FileCode2 className="size-3.5" />
+                <span className="hidden sm:inline">Preview YAML</span>
+                <span className="sm:hidden">YAML</span>
+              </Button>
+              <Button type="submit" form="training-config-form" size="sm" disabled={starting}>
+                {starting ? <Spinner className="size-3.5" /> : <Play className="size-3.5" />}
+                {starting ? "Launching..." : "Start Training"}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Main Scrollable Viewport */}
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="mx-auto max-w-5xl p-4 sm:p-6">
+          {isMonitorMode && selectedJob ? (
             <TrainingMonitor
               key={selectedJob.id}
               job={selectedJob}
@@ -345,35 +544,11 @@ export function TrainingStudio({ initialDatasetId }: TrainingStudioProps) {
               }
             />
           ) : (
-            <form onSubmit={(e) => void handleStartTraining(e)} className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h1 className="flex items-center gap-2 text-xl font-semibold">
-                    <Flame className="size-5 text-amber-500" />
-                    Photo LoRA Training Studio (ostris/ai-toolkit)
-                  </h1>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Exports curated images &amp; crops + .txt captions, generates a validated
-                    ai-toolkit YAML config, and streams live loss &amp; preview samples.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void handlePreviewYaml()}
-                  >
-                    <FileCode2 className="size-3.5" />
-                    Preview YAML
-                  </Button>
-                  <Button type="submit" size="sm" disabled={starting}>
-                    <Play className="size-3.5" />
-                    {starting ? "Launching..." : "Start Training"}
-                  </Button>
-                </div>
-              </div>
-
+            <form
+              id="training-config-form"
+              onSubmit={(e) => void handleStartTraining(e)}
+              className="space-y-5"
+            >
               {error && (
                 <Alert variant="destructive">
                   <AlertDescription className="text-xs">{error}</AlertDescription>
@@ -398,37 +573,40 @@ export function TrainingStudio({ initialDatasetId }: TrainingStudioProps) {
 
               {/* Hardware-Profiler VRAM Presets */}
               {presetsData && (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold">VRAM Hardware Presets</h2>
-                    <span className="text-xs text-muted-foreground">
-                      Detected:{" "}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-sm">VRAM Hardware Presets</CardTitle>
+                    <CardDescription className="text-xs">
+                      Choose a hardware profile to auto-tune precision, quantization, and offloading
+                      for{" "}
                       {presetsData.detected_gpu
-                        ? `${presetsData.detected_gpu} (${(presetsData.detected_vram_mb / 1024).toFixed(1)} GB)`
-                        : "CPU"}
-                    </span>
-                  </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                    {presetsData.presets.map((preset) => {
-                      const active = activePresetId === preset.id;
-                      return (
-                        <Card
-                          key={preset.id}
-                          size="sm"
-                          onClick={() => applyPreset(preset)}
-                          className={`cursor-pointer transition ${
-                            active
-                              ? "bg-primary/10 ring-2 ring-primary"
-                              : "hover:ring-foreground/30"
-                          }`}
-                        >
-                          <CardContent className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-1">
+                        ? `${presetsData.detected_gpu} (${formatGb(presetsData.detected_vram_mb, 1)})`
+                        : "CPU mode"}
+                      .
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                      {presetsData.presets.map((preset) => {
+                        const active = activePresetId === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => applyPreset(preset)}
+                            className={`flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                              active
+                                ? "border-primary bg-primary/10 ring-1 ring-primary"
+                                : "border-border bg-muted/20 hover:border-foreground/25 hover:bg-muted/40"
+                            }`}
+                          >
+                            <div className="flex w-full items-center justify-between gap-1">
                               <span className="text-xs font-semibold">{preset.label}</span>
                               {preset.recommended && (
                                 <Badge
                                   variant="outline"
-                                  className="h-4.5 border-emerald-500/30 bg-emerald-500/15 px-1.5 text-[10px] text-emerald-500 dark:text-emerald-400"
+                                  className="h-4 border-emerald-500/30 bg-emerald-500/15 px-1.5 text-[10px] text-emerald-600 dark:text-emerald-400"
                                 >
                                   Auto
                                 </Badge>
@@ -437,323 +615,425 @@ export function TrainingStudio({ initialDatasetId }: TrainingStudioProps) {
                             <p className="text-[11px] leading-snug text-muted-foreground">
                               {preset.description}
                             </p>
-                          </CardContent>
-                        </Card>
-                      );
-                    })}
-                  </div>
-                </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </CardContent>
+                </Card>
               )}
 
               {/* Run Identity & Dataset */}
               <Card>
-                <CardContent className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-name" className="text-xs text-muted-foreground">
-                      Run Name
-                    </Label>
-                    <Input
-                      id="train-name"
-                      type="text"
-                      required
-                      value={config.name}
-                      onChange={(e) => setConfig((c) => ({ ...c, name: e.target.value }))}
-                    />
-                  </div>
+                <CardHeader>
+                  <CardTitle className="text-sm">Run Identity &amp; Source</CardTitle>
+                  <CardDescription className="text-xs">
+                    Select the curated photo dataset and target base architecture.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field>
+                      <FieldLabel htmlFor="train-name" className="text-xs">
+                        Run Name
+                      </FieldLabel>
+                      <Input
+                        id="train-name"
+                        type="text"
+                        required
+                        value={config.name}
+                        onChange={(e) => setConfig((c) => ({ ...c, name: e.target.value }))}
+                      />
+                    </Field>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-dataset" className="text-xs text-muted-foreground">
-                      Source Dataset
-                    </Label>
-                    <Select
-                      value={config.dataset_id}
-                      onValueChange={(value) => {
-                        if (!value) return;
-                        const ds = datasets.find((d) => d.id === value);
-                        setConfig((c) => ({
-                          ...c,
-                          dataset_id: value,
-                          trigger_word: ds?.trigger_word || c.trigger_word,
-                        }));
-                      }}
-                    >
-                      <SelectTrigger id="train-dataset" className="w-full">
-                        <SelectValue placeholder="Select dataset...">
-                          {selectedDataset
-                            ? `${selectedDataset.name} (${selectedDataset.item_count} images)`
-                            : "Select dataset..."}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {datasets.map((ds) => (
-                          <SelectItem key={ds.id} value={ds.id}>
-                            {ds.name} ({ds.item_count} images)
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                    <Field>
+                      <FieldLabel htmlFor="train-dataset" className="text-xs">
+                        Source Dataset
+                      </FieldLabel>
+                      <Select
+                        value={config.dataset_id}
+                        onValueChange={(value) => {
+                          if (!value) return;
+                          const ds = datasets.find((d) => d.id === value);
+                          setConfig((c) => ({
+                            ...c,
+                            dataset_id: value,
+                            trigger_word: ds?.trigger_word || c.trigger_word,
+                          }));
+                        }}
+                      >
+                        <SelectTrigger id="train-dataset" className="w-full">
+                          <SelectValue placeholder="Select dataset...">
+                            {selectedDataset
+                              ? `${selectedDataset.name} (${selectedDataset.item_count} images)`
+                              : "Select dataset..."}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {datasets.map((ds) => (
+                            <SelectItem key={ds.id} value={ds.id}>
+                              {ds.name} ({ds.item_count} images)
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </Field>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-base-model" className="text-xs text-muted-foreground">
-                      Base Model
-                    </Label>
-                    <Select
-                      value={config.base_model}
-                      onValueChange={(value) => {
-                        if (!value) return;
-                        setConfig((c) => ({
-                          ...c,
-                          base_model: value as TrainingConfig["base_model"],
-                        }));
-                      }}
-                    >
-                      <SelectTrigger id="train-base-model" className="w-full">
-                        <SelectValue>
-                          {selectedBaseModel
-                            ? `${selectedBaseModel.name} (min ${selectedBaseModel.min_vram_gb} GB VRAM)`
-                            : config.base_model}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(presetsData?.models ?? []).map((m) => (
-                          <SelectItem key={m.id} value={m.id}>
-                            {m.name} (min {m.min_vram_gb} GB VRAM)
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                    <Field>
+                      <FieldLabel htmlFor="train-base-model" className="text-xs">
+                        Base Model
+                      </FieldLabel>
+                      <Select
+                        value={config.base_model}
+                        onValueChange={(value) => {
+                          if (!value) return;
+                          setConfig((c) => ({
+                            ...c,
+                            base_model: value as TrainingConfig["base_model"],
+                          }));
+                        }}
+                      >
+                        <SelectTrigger id="train-base-model" className="w-full">
+                          <SelectValue>
+                            {selectedBaseModel
+                              ? `${selectedBaseModel.name} (min ${selectedBaseModel.min_vram_gb} GB VRAM)`
+                              : config.base_model}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(presetsData?.models ?? []).map((m) => (
+                            <SelectItem key={m.id} value={m.id}>
+                              {m.name} (min {m.min_vram_gb} GB VRAM)
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </Field>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-trigger" className="text-xs text-muted-foreground">
-                      Trigger Word
-                    </Label>
-                    <Input
-                      id="train-trigger"
-                      type="text"
-                      value={config.trigger_word ?? ""}
-                      onChange={(e) => setConfig((c) => ({ ...c, trigger_word: e.target.value }))}
-                      placeholder="e.g. ohwx person"
-                    />
+                    <Field>
+                      <FieldLabel htmlFor="train-trigger" className="text-xs">
+                        Trigger Word
+                      </FieldLabel>
+                      <Input
+                        id="train-trigger"
+                        type="text"
+                        value={config.trigger_word ?? ""}
+                        onChange={(e) => setConfig((c) => ({ ...c, trigger_word: e.target.value }))}
+                        placeholder="e.g. ohwx person"
+                      />
+                    </Field>
                   </div>
                 </CardContent>
               </Card>
 
-              {/* Hyperparameters */}
+              {/* Hyperparameters & Memory Optimization */}
               <Card>
-                <CardContent className="grid gap-4 sm:grid-cols-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-rank" className="text-xs text-muted-foreground">
-                      LoRA Rank (linear)
-                    </Label>
-                    <Input
-                      id="train-rank"
-                      type="number"
-                      min={4}
-                      max={128}
-                      step={4}
-                      value={config.lora_rank ?? 16}
-                      onChange={(e) =>
-                        setConfig((c) => ({ ...c, lora_rank: Number(e.target.value) }))
-                      }
-                    />
-                  </div>
+                <CardHeader>
+                  <CardTitle className="text-sm">Hyperparameters &amp; Memory</CardTitle>
+                  <CardDescription className="text-xs">
+                    Configure LoRA network capacity, learning schedule, and VRAM optimizations.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <FieldGroup className="gap-5">
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <Field>
+                        <FieldLabel htmlFor="train-rank" className="text-xs">
+                          LoRA Rank (linear)
+                        </FieldLabel>
+                        <Input
+                          id="train-rank"
+                          type="number"
+                          min={4}
+                          max={128}
+                          step={4}
+                          value={config.lora_rank ?? 16}
+                          onChange={(e) =>
+                            setConfig((c) => ({ ...c, lora_rank: Number(e.target.value) }))
+                          }
+                        />
+                      </Field>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-alpha" className="text-xs text-muted-foreground">
-                      LoRA Alpha
-                    </Label>
-                    <Input
-                      id="train-alpha"
-                      type="number"
-                      min={4}
-                      max={128}
-                      step={4}
-                      value={config.lora_alpha ?? 16}
-                      onChange={(e) =>
-                        setConfig((c) => ({ ...c, lora_alpha: Number(e.target.value) }))
-                      }
-                    />
-                  </div>
+                      <Field>
+                        <FieldLabel htmlFor="train-alpha" className="text-xs">
+                          LoRA Alpha
+                        </FieldLabel>
+                        <Input
+                          id="train-alpha"
+                          type="number"
+                          min={4}
+                          max={128}
+                          step={4}
+                          value={config.lora_alpha ?? 16}
+                          onChange={(e) =>
+                            setConfig((c) => ({ ...c, lora_alpha: Number(e.target.value) }))
+                          }
+                        />
+                      </Field>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-steps" className="text-xs text-muted-foreground">
-                      Total Steps
-                    </Label>
-                    <Input
-                      id="train-steps"
-                      type="number"
-                      min={10}
-                      max={50000}
-                      step={50}
-                      value={config.steps ?? 1000}
-                      onChange={(e) => setConfig((c) => ({ ...c, steps: Number(e.target.value) }))}
-                    />
-                  </div>
+                      <Field>
+                        <FieldLabel htmlFor="train-steps" className="text-xs">
+                          Total Steps
+                        </FieldLabel>
+                        <Input
+                          id="train-steps"
+                          type="number"
+                          min={10}
+                          max={50000}
+                          step={50}
+                          value={config.steps ?? 1000}
+                          onChange={(e) =>
+                            setConfig((c) => ({ ...c, steps: Number(e.target.value) }))
+                          }
+                        />
+                      </Field>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-lr" className="text-xs text-muted-foreground">
-                      Learning Rate
-                    </Label>
-                    <Input
-                      id="train-lr"
-                      type="number"
-                      step={0.00001}
-                      value={config.learning_rate ?? 0.0001}
-                      onChange={(e) =>
-                        setConfig((c) => ({ ...c, learning_rate: Number(e.target.value) }))
-                      }
-                    />
-                  </div>
+                      <Field>
+                        <FieldLabel htmlFor="train-lr" className="text-xs">
+                          Learning Rate
+                        </FieldLabel>
+                        <Input
+                          id="train-lr"
+                          type="number"
+                          step={0.00001}
+                          value={config.learning_rate ?? 0.0001}
+                          onChange={(e) =>
+                            setConfig((c) => ({ ...c, learning_rate: Number(e.target.value) }))
+                          }
+                        />
+                      </Field>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-optimizer" className="text-xs text-muted-foreground">
-                      Optimizer
-                    </Label>
-                    <Select
-                      value={config.optimizer ?? "adamw8bit"}
-                      onValueChange={(value) => {
-                        if (!value) return;
-                        setConfig((c) => ({
-                          ...c,
-                          optimizer: value as TrainingConfig["optimizer"],
-                        }));
-                      }}
-                    >
-                      <SelectTrigger id="train-optimizer" className="w-full">
-                        <SelectValue>
-                          {OPTIMIZER_OPTIONS.find(
-                            (o) => o.value === (config.optimizer ?? "adamw8bit"),
-                          )?.label ?? config.optimizer}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {OPTIMIZER_OPTIONS.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                      <Field>
+                        <FieldLabel htmlFor="train-optimizer" className="text-xs">
+                          Optimizer
+                        </FieldLabel>
+                        <Select
+                          value={config.optimizer ?? "adamw8bit"}
+                          onValueChange={(value) => {
+                            if (!value) return;
+                            setConfig((c) => ({
+                              ...c,
+                              optimizer: value as TrainingConfig["optimizer"],
+                            }));
+                          }}
+                        >
+                          <SelectTrigger id="train-optimizer" className="w-full">
+                            <SelectValue>
+                              {OPTIMIZER_OPTIONS.find(
+                                (o) => o.value === (config.optimizer ?? "adamw8bit"),
+                              )?.label ?? config.optimizer}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {OPTIMIZER_OPTIONS.map((opt) => (
+                              <SelectItem key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-dtype" className="text-xs text-muted-foreground">
-                      Precision
-                    </Label>
-                    <Select
-                      value={config.dtype ?? "bf16"}
-                      onValueChange={(value) => {
-                        if (!value) return;
-                        setConfig((c) => ({
-                          ...c,
-                          dtype: value as TrainingConfig["dtype"],
-                        }));
-                      }}
-                    >
-                      <SelectTrigger id="train-dtype" className="w-full">
-                        <SelectValue>
-                          {DTYPE_OPTIONS.find((o) => o.value === (config.dtype ?? "bf16"))?.label ??
-                            config.dtype}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {DTYPE_OPTIONS.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                      <Field>
+                        <FieldLabel htmlFor="train-dtype" className="text-xs">
+                          Precision
+                        </FieldLabel>
+                        <Select
+                          value={config.dtype ?? "bf16"}
+                          onValueChange={(value) => {
+                            if (!value) return;
+                            setConfig((c) => ({
+                              ...c,
+                              dtype: value as TrainingConfig["dtype"],
+                            }));
+                          }}
+                        >
+                          <SelectTrigger id="train-dtype" className="w-full">
+                            <SelectValue>
+                              {DTYPE_OPTIONS.find((o) => o.value === (config.dtype ?? "bf16"))
+                                ?.label ?? config.dtype}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {DTYPE_OPTIONS.map((opt) => (
+                              <SelectItem key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    </div>
 
-                  <div className="flex flex-wrap gap-5 pt-2 text-xs sm:col-span-3">
-                    <Label htmlFor="opt-quantize" className="cursor-pointer font-normal">
-                      <Switch
-                        id="opt-quantize"
-                        size="sm"
-                        checked={Boolean(config.quantize)}
-                        onCheckedChange={(checked) =>
-                          setConfig((c) => ({ ...c, quantize: checked }))
-                        }
-                      />
-                      Quantize base model (4-bit/8-bit)
-                    </Label>
-                    <Label htmlFor="opt-low-vram" className="cursor-pointer font-normal">
-                      <Switch
-                        id="opt-low-vram"
-                        size="sm"
-                        checked={Boolean(config.low_vram)}
-                        onCheckedChange={(checked) =>
-                          setConfig((c) => ({ ...c, low_vram: checked }))
-                        }
-                      />
-                      Low-VRAM offloading
-                    </Label>
-                    <Label htmlFor="opt-grad-ckpt" className="cursor-pointer font-normal">
-                      <Switch
-                        id="opt-grad-ckpt"
-                        size="sm"
-                        checked={Boolean(config.gradient_checkpointing)}
-                        onCheckedChange={(checked) =>
-                          setConfig((c) => ({ ...c, gradient_checkpointing: checked }))
-                        }
-                      />
-                      Gradient checkpointing
-                    </Label>
-                    <Label htmlFor="opt-dry-run" className="cursor-pointer font-normal">
-                      <Switch
-                        id="opt-dry-run"
-                        size="sm"
-                        checked={Boolean(config.dry_run)}
-                        onCheckedChange={(checked) =>
-                          setConfig((c) => ({ ...c, dry_run: checked }))
-                        }
-                      />
-                      Dry-Run Pipeline Verification
-                    </Label>
-                  </div>
+                    <FieldSeparator />
+
+                    <div className="grid gap-3.5 sm:grid-cols-2">
+                      <Field orientation="horizontal" className="justify-between gap-3">
+                        <FieldContent>
+                          <FieldLabel htmlFor="opt-quantize" className="text-xs font-medium">
+                            Quantize base model
+                          </FieldLabel>
+                          <FieldDescription className="text-xs">
+                            4-bit / 8-bit quantization for lower VRAM footprint.
+                          </FieldDescription>
+                        </FieldContent>
+                        <Switch
+                          id="opt-quantize"
+                          size="sm"
+                          checked={Boolean(config.quantize)}
+                          onCheckedChange={(checked) =>
+                            setConfig((c) => ({ ...c, quantize: checked }))
+                          }
+                        />
+                      </Field>
+
+                      <Field orientation="horizontal" className="justify-between gap-3">
+                        <FieldContent>
+                          <FieldLabel htmlFor="opt-low-vram" className="text-xs font-medium">
+                            Low-VRAM offloading
+                          </FieldLabel>
+                          <FieldDescription className="text-xs">
+                            Offload inactive layers to system RAM during training.
+                          </FieldDescription>
+                        </FieldContent>
+                        <Switch
+                          id="opt-low-vram"
+                          size="sm"
+                          checked={Boolean(config.low_vram)}
+                          onCheckedChange={(checked) =>
+                            setConfig((c) => ({ ...c, low_vram: checked }))
+                          }
+                        />
+                      </Field>
+
+                      <Field orientation="horizontal" className="justify-between gap-3">
+                        <FieldContent>
+                          <FieldLabel htmlFor="opt-grad-ckpt" className="text-xs font-medium">
+                            Gradient checkpointing
+                          </FieldLabel>
+                          <FieldDescription className="text-xs">
+                            Trades small compute overhead for substantial VRAM savings.
+                          </FieldDescription>
+                        </FieldContent>
+                        <Switch
+                          id="opt-grad-ckpt"
+                          size="sm"
+                          checked={Boolean(config.gradient_checkpointing)}
+                          onCheckedChange={(checked) =>
+                            setConfig((c) => ({ ...c, gradient_checkpointing: checked }))
+                          }
+                        />
+                      </Field>
+
+                      <Field orientation="horizontal" className="justify-between gap-3">
+                        <FieldContent>
+                          <FieldLabel htmlFor="opt-dry-run" className="text-xs font-medium">
+                            Dry-Run Verification
+                          </FieldLabel>
+                          <FieldDescription className="text-xs">
+                            Test crop export, YAML generation, and telemetry without GPU training.
+                          </FieldDescription>
+                        </FieldContent>
+                        <Switch
+                          id="opt-dry-run"
+                          size="sm"
+                          checked={Boolean(config.dry_run)}
+                          onCheckedChange={(checked) =>
+                            setConfig((c) => ({ ...c, dry_run: checked }))
+                          }
+                        />
+                      </Field>
+                    </div>
+                  </FieldGroup>
                 </CardContent>
               </Card>
 
               {/* Sample Prompts & Engine Path */}
               <Card>
-                <CardContent className="space-y-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-prompts" className="text-xs text-muted-foreground">
-                      Validation Sample Prompts (one per line)
-                    </Label>
-                    <Textarea
-                      id="train-prompts"
-                      rows={3}
-                      value={promptsText}
-                      onChange={(e) => setPromptsText(e.target.value)}
-                      className="text-xs"
-                    />
-                  </div>
+                <CardHeader>
+                  <CardTitle className="text-sm">Validation Samples &amp; Engine</CardTitle>
+                  <CardDescription className="text-xs">
+                    Preview prompts rendered periodically to spot overfitting early.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <FieldGroup className="gap-4">
+                    <Field>
+                      <FieldLabel htmlFor="train-prompts" className="text-xs">
+                        Validation Sample Prompts (one per line)
+                      </FieldLabel>
+                      <Textarea
+                        id="train-prompts"
+                        rows={3}
+                        value={promptsText}
+                        onChange={(e) => setPromptsText(e.target.value)}
+                        className="text-xs"
+                      />
+                    </Field>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="train-toolkit-path" className="text-xs text-muted-foreground">
-                      Custom ostris/ai-toolkit Path (optional)
-                    </Label>
-                    <Input
-                      id="train-toolkit-path"
-                      type="text"
-                      value={config.ai_toolkit_path ?? ""}
-                      onChange={(e) =>
-                        setConfig((c) => ({ ...c, ai_toolkit_path: e.target.value || undefined }))
-                      }
-                      placeholder={presetsData?.ai_toolkit_path ?? "C:\\ml\\ai-toolkit"}
-                      className="font-mono text-xs"
-                    />
-                  </div>
+                    <Field>
+                      <FieldLabel htmlFor="train-toolkit-path" className="text-xs">
+                        Custom ostris/ai-toolkit Path (optional)
+                      </FieldLabel>
+                      <Input
+                        id="train-toolkit-path"
+                        type="text"
+                        value={config.ai_toolkit_path ?? ""}
+                        onChange={(e) =>
+                          setConfig((c) => ({ ...c, ai_toolkit_path: e.target.value || undefined }))
+                        }
+                        placeholder={presetsData?.ai_toolkit_path ?? "C:\\ml\\ai-toolkit"}
+                        className="font-mono text-xs"
+                      />
+                    </Field>
+                  </FieldGroup>
                 </CardContent>
               </Card>
             </form>
           )}
         </div>
-      </section>
+      </ScrollArea>
+    </section>
+  );
+
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      {isMdUp ? (
+        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+          <ResizablePanel
+            id="training-left-sidebar"
+            panelRef={leftPanel.panelRef}
+            defaultSize={leftPanel.defaultSize}
+            minSize={leftPanel.minSize}
+            maxSize={leftPanel.maxSize}
+            collapsedSize={0}
+            collapsible
+            groupResizeBehavior="preserve-pixel-size"
+            onResize={leftPanel.onResize}
+            className="min-h-0 overflow-hidden"
+          >
+            {leftSidebarContent}
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel id="training-main" minSize="40%" className="min-h-0 overflow-hidden">
+            {workspaceMain}
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      ) : (
+        workspaceMain
+      )}
+
+      {/* Mobile Left Sidebar Sheet (<md) */}
+      {!isMdUp && (
+        <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
+          <SheetContent side="left" className="w-72 gap-0 p-0" showCloseButton={false}>
+            <SheetHeader className="sr-only">
+              <SheetTitle>Training Runs</SheetTitle>
+            </SheetHeader>
+            {leftSidebarContent}
+          </SheetContent>
+        </Sheet>
+      )}
 
       {/* YAML Preview Modal */}
       <Dialog open={yamlOpen} onOpenChange={setYamlOpen}>
@@ -783,6 +1063,34 @@ export function TrainingStudio({ initialDatasetId }: TrainingStudioProps) {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Confirm Delete Run */}
+      <AlertDialog
+        open={Boolean(deleteJobTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteJobTarget(null);
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete training run?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will remove &ldquo;{deleteJobTarget?.name}&rdquo; and its run history from LoRA
+              Studio.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel size="sm">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              size="sm"
+              onClick={() => void handleConfirmDeleteJob()}
+            >
+              Delete Run
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

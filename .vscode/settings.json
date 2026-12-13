@@ -39,5 +39,8 @@
     "pnpm-lock.yaml": true,
     "backend/uv.lock": true,
     "apps/desktop/Cargo.lock": true
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode"
   }
 }

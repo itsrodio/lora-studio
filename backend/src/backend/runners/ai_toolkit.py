@@ -30,6 +30,7 @@ from backend.runners.schemas import (
     YamlPreviewResponse,
 )
 from backend.system.ml_runtime import format_exception
+from backend.system.models import resolve_local_model_path
 from backend.system.profiler import collect_system_info
 from backend.system.settings import build_hf_env
 
@@ -94,7 +95,11 @@ def build_ai_toolkit_yaml(
 ) -> YamlPreviewResponse:
     """Translate clean Pydantic TrainingConfig into a valid ostris/ai-toolkit YAML."""
     model_meta = BASE_MODELS[config.base_model]
-    model_path = config.custom_model_path or model_meta.hf_repo
+    model_path = (
+        config.custom_model_path
+        or resolve_local_model_path(model_meta.hf_repo)
+        or model_meta.hf_repo
+    )
     job_slug = _slugify(config.name)
     warnings: list[str] = []
 

@@ -3,14 +3,27 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import statistics
 import uuid
 from collections import Counter
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
 from backend.config import get_uploads_dir
+from backend.dataset.analysis import (
+    DEFAULT_BLUR_THRESHOLD,
+    DEFAULT_VLM_BLACKLIST,
+    analyze_image_file,
+    classify_shot_framing,
+    clean_caption_text,
+    estimate_clip_tokens,
+    extract_caption_terms,
+    hamming_distance,
+    has_vlm_filler,
+)
 from backend.dataset.archives import (
     extract_archive,
     is_ignored_metadata_path,
@@ -18,33 +31,70 @@ from backend.dataset.archives import (
     is_unsupported_archive,
     sanitize_relative_path,
 )
-from backend.dataset.buckets import assign_bucket, get_buckets_for_resolution
+from backend.dataset.buckets import (
+    assign_bucket,
+    effective_dimensions,
+    get_buckets_for_resolution,
+    low_res_threshold,
+)
 from backend.dataset.schemas import (
+    AnalyzeDatasetResult,
+    BatchCleanRequest,
+    BatchPreviewSample,
     BatchReplaceRequest,
     BatchResult,
+    BatchStatusRequest,
     BatchTriggerWordRequest,
+    BatchUndoStatus,
     BucketDistributionResponse,
     BucketStat,
+    CaptionHealthStats,
     CropBox,
+    DatasetAnalyticsResponse,
     DatasetCreate,
     DatasetItem,
     DatasetItemUpdate,
     DatasetSummary,
     DatasetUpdate,
+    DuplicateGroup,
+    DuplicateItemInfo,
+    DuplicatesResponse,
+    FramingStat,
+    HealthWarning,
     ImageTransformRequest,
     ImportResult,
     ItemBucketAssignment,
+    OrientationStat,
+    ResolutionHealthStats,
     TagFrequency,
+    TagFrequencyMode,
 )
 from backend.dataset.thumbnails import (
     generate_thumbnail,
     get_thumb_path,
     is_supported_image,
-    read_image_dimensions,
     read_sidecar_caption,
     schedule_thumbnail_generation,
 )
 from backend.db import get_conn
+
+
+@dataclass
+class _CaptionUndoEntry:
+    item_id: str
+    caption: str
+    tags_json: str
+    status: str
+
+
+@dataclass
+class _CaptionUndoSnapshot:
+    label: str
+    entries: list[_CaptionUndoEntry]
+
+
+# Per-dataset single-step undo snapshot for batch text edits
+_BATCH_UNDO_STORE: dict[str, _CaptionUndoSnapshot] = {}
 
 
 def _now_iso() -> str:
@@ -69,17 +119,32 @@ def _row_to_item(row: dict, target_resolution: int) -> DatasetItem:
     crop_data = json.loads(row["crop_json"]) if row["crop_json"] else None
     crop = CropBox.model_validate(crop_data) if crop_data else None
     bucket, loss_pct = assign_bucket(row["width"], row["height"], target_resolution, crop)
+    eff_w_f, eff_h_f = effective_dimensions(row["width"], row["height"], crop)
+    eff_w = max(1, int(round(eff_w_f)))
+    eff_h = max(1, int(round(eff_h_f)))
+    min_res = low_res_threshold(target_resolution)
+    is_low_res = min(eff_w, eff_h) < min_res
+
     thumb_path = Path(row["thumb_path"]) if row["thumb_path"] else None
     has_thumb = bool(thumb_path and thumb_path.is_file())
     tags = json.loads(row["tags_json"]) if row["tags_json"] else []
+
+    original_path = row.get("original_path")
+    has_original_backup = bool(original_path and Path(original_path).is_file())
+    blur_score = float(row["blur_score"]) if row.get("blur_score") is not None else None
+    is_blurry = blur_score is not None and blur_score < DEFAULT_BLUR_THRESHOLD
 
     return DatasetItem(
         id=row["id"],
         dataset_id=row["dataset_id"],
         source_path=row["source_path"],
+        original_path=original_path,
+        has_original_backup=has_original_backup,
         filename=row["filename"],
         width=row["width"],
         height=row["height"],
+        effective_width=eff_w,
+        effective_height=eff_h,
         aspect_ratio=round(float(row["aspect_ratio"]), 3),
         bucket_label=bucket.label,
         caption=row["caption"],
@@ -91,6 +156,11 @@ def _row_to_item(row: dict, target_resolution: int) -> DatasetItem:
         status=row["status"],
         file_size=row["file_size"],
         crop_loss_pct=loss_pct,
+        is_low_res=is_low_res,
+        blur_score=blur_score,
+        is_blurry=is_blurry,
+        dhash=row.get("dhash"),
+        sha256=row.get("sha256"),
         created_at=row["created_at"],
     )
 
@@ -224,6 +294,7 @@ def update_dataset(dataset_id: str, payload: DatasetUpdate) -> DatasetSummary | 
 
 
 def delete_dataset(dataset_id: str) -> bool:
+    _BATCH_UNDO_STORE.pop(dataset_id, None)
     with get_conn() as conn:
         cursor = conn.execute("DELETE FROM datasets WHERE id = ?", (dataset_id,))
         return cursor.rowcount > 0
@@ -234,6 +305,8 @@ def list_items(
     search: str | None = None,
     tag: str | None = None,
     status: str | None = None,
+    quality_filter: str | None = None,
+    sort_by: str | None = None,
 ) -> list[DatasetItem]:
     ds = get_dataset(dataset_id)
     if ds is None:
@@ -257,7 +330,55 @@ def list_items(
         ]
     if tag:
         tag_needle = tag.lower().strip()
-        items = [it for it in items if any(t.lower() == tag_needle for t in it.tags)]
+        items = [
+            it
+            for it in items
+            if any(t.lower() == tag_needle for t in it.tags) or tag_needle in it.caption.lower()
+        ]
+
+    if quality_filter and quality_filter != "all":
+        trigger_low = ds.trigger_word.strip().lower()
+        if quality_filter == "untagged":
+            items = [it for it in items if not it.caption.strip() and it.status != "excluded"]
+        elif quality_filter == "missing_trigger":
+            if trigger_low:
+                items = [
+                    it
+                    for it in items
+                    if it.status != "excluded" and trigger_low not in it.caption.lower()
+                ]
+            else:
+                items = []
+        elif quality_filter == "low_res":
+            items = [it for it in items if it.is_low_res and it.status != "excluded"]
+        elif quality_filter == "blurry":
+            items = [it for it in items if it.is_blurry and it.status != "excluded"]
+        elif quality_filter == "high_crop_loss":
+            items = [it for it in items if it.crop_loss_pct >= 15.0 and it.status != "excluded"]
+        elif quality_filter == "excluded":
+            items = [it for it in items if it.status == "excluded"]
+
+    if sort_by == "filename":
+        items.sort(key=lambda it: it.filename.lower())
+    elif sort_by == "resolution_asc":
+        items.sort(
+            key=lambda it: (min(it.effective_width, it.effective_height), it.width * it.height)
+        )
+    elif sort_by == "resolution_desc":
+        items.sort(
+            key=lambda it: (min(it.effective_width, it.effective_height), it.width * it.height),
+            reverse=True,
+        )
+    elif sort_by == "sharpness_asc":
+        items.sort(key=lambda it: (it.blur_score is None, it.blur_score or 0.0))
+    elif sort_by == "sharpness_desc":
+        items.sort(
+            key=lambda it: (it.blur_score is not None, it.blur_score or 0.0),
+            reverse=True,
+        )
+    elif sort_by == "crop_loss_desc":
+        items.sort(key=lambda it: it.crop_loss_pct, reverse=True)
+
     return items
 
 
@@ -275,7 +396,7 @@ def get_item(dataset_id: str, item_id: str) -> DatasetItem | None:
     return _row_to_item(dict(row), ds.target_resolution)
 
 
-def _ingest_image_file(
+def ingest_image_file(
     dataset_id: str,
     target_resolution: int,
     image_path: Path,
@@ -286,7 +407,7 @@ def _ingest_image_file(
         return None, None
 
     try:
-        width, height = read_image_dimensions(image_path)
+        width, height, sha256, dhash, blur_score = analyze_image_file(image_path)
     except Exception as exc:
         return None, f"{image_path.name}: {exc}"
 
@@ -304,15 +425,16 @@ def _ingest_image_file(
         conn.execute(
             """
             INSERT INTO dataset_items (
-                id, dataset_id, source_path, filename, width, height, aspect_ratio,
+                id, dataset_id, source_path, original_path, filename, width, height, aspect_ratio,
                 bucket_label, caption, tags_json, crop_json, thumb_path, status,
-                file_size, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                file_size, sha256, dhash, blur_score, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item_id,
                 dataset_id,
                 resolved,
+                None,
                 image_path.name,
                 width,
                 height,
@@ -324,6 +446,9 @@ def _ingest_image_file(
                 str(thumb_path),
                 status,
                 file_size,
+                sha256,
+                dhash,
+                blur_score,
                 now,
             ),
         )
@@ -359,7 +484,7 @@ def import_folder(dataset_id: str, folder_path: str, recursive: bool = False) ->
     errors: list[str] = []
 
     for img_path in candidates:
-        item, err = _ingest_image_file(dataset_id, ds.target_resolution, img_path, existing_paths)
+        item, err = ingest_image_file(dataset_id, ds.target_resolution, img_path, existing_paths)
         if err:
             errors.append(err)
         elif item is None:
@@ -401,7 +526,7 @@ def _ingest_archive_file(
             entry.unlink(missing_ok=True)
             continue
         if is_supported_image(entry):
-            item, err = _ingest_image_file(dataset_id, target_resolution, entry, existing_paths)
+            item, err = ingest_image_file(dataset_id, target_resolution, entry, existing_paths)
             if err:
                 entry.unlink(missing_ok=True)
                 errors.append(err)
@@ -409,7 +534,7 @@ def _ingest_archive_file(
                 skipped += 1
             else:
                 imported.append(item)
-        elif entry.suffix.lower() == ".txt":
+        elif entry.suffix.lower() in {".txt", ".json", ".jsonl"}:
             continue
         else:
             entry.unlink(missing_ok=True)
@@ -455,7 +580,7 @@ def import_paths(
                 if is_ignored_metadata_path(entry.relative_to(target).parts):
                     continue
                 if is_supported_image(entry):
-                    item, err = _ingest_image_file(
+                    item, err = ingest_image_file(
                         dataset_id, ds.target_resolution, entry, existing_paths
                     )
                     if err:
@@ -478,7 +603,7 @@ def import_paths(
             continue
 
         if is_supported_image(target):
-            item, err = _ingest_image_file(dataset_id, ds.target_resolution, target, existing_paths)
+            item, err = ingest_image_file(dataset_id, ds.target_resolution, target, existing_paths)
             if err:
                 errors.append(err)
             elif item is None:
@@ -496,7 +621,7 @@ def import_paths(
             errors.append(
                 f"{target.name}: .rar/.7z archives are not supported (use .zip or .tar.gz)"
             )
-        elif target.suffix.lower() == ".txt":
+        elif target.suffix.lower() in {".txt", ".json", ".jsonl"}:
             continue
         else:
             skipped += 1
@@ -568,7 +693,7 @@ def import_uploaded_files(
             entry.unlink(missing_ok=True)
             continue
         if is_supported_image(entry):
-            item, err = _ingest_image_file(dataset_id, ds.target_resolution, entry, existing_paths)
+            item, err = ingest_image_file(dataset_id, ds.target_resolution, entry, existing_paths)
             if err:
                 entry.unlink(missing_ok=True)
                 errors.append(err)
@@ -576,7 +701,7 @@ def import_uploaded_files(
                 skipped += 1
             else:
                 imported.append(item)
-        elif entry.suffix.lower() == ".txt":
+        elif entry.suffix.lower() in {".txt", ".json", ".jsonl"}:
             continue
         else:
             entry.unlink(missing_ok=True)
@@ -641,6 +766,112 @@ def update_item(
     return get_item(dataset_id, item_id)
 
 
+def prepare_managed_edit_target(dataset_id: str, item: DatasetItem) -> tuple[Path, Path]:
+    """Ensure modifying an item never destroys the user's original image.
+
+    Returns (target_write_path, original_backup_path).
+    - If the source lives outside LoRA Studio's uploads dir, keep it untouched as original_path
+      and redirect writes to a managed edited copy inside uploads/{dataset_id}/edited/.
+    - If the source already lives inside uploads dir and no backup exists yet, snapshot it once
+      into uploads/{dataset_id}/originals/.
+    """
+    source = Path(item.source_path).resolve()
+    uploads_root = get_uploads_dir().resolve()
+    is_managed = source.is_relative_to(uploads_root)
+
+    if item.original_path and Path(item.original_path).is_file():
+        return source, Path(item.original_path).resolve()
+
+    if not is_managed:
+        edited_dir = uploads_root / dataset_id / "edited"
+        edited_dir.mkdir(parents=True, exist_ok=True)
+        suffix = source.suffix or ".png"
+        target = edited_dir / f"{item.id}{suffix}"
+        return target, source
+
+    originals_dir = uploads_root / dataset_id / "originals"
+    originals_dir.mkdir(parents=True, exist_ok=True)
+    suffix = source.suffix or ".png"
+    backup = originals_dir / f"{item.id}{suffix}"
+    if not backup.exists():
+        shutil.copy2(source, backup)
+    return source, backup
+
+
+def commit_modified_item_image(
+    dataset_id: str,
+    item_id: str,
+    new_source_path: Path,
+    original_backup_path: Path | None,
+    *,
+    clear_crop: bool = True,
+) -> DatasetItem | None:
+    """Re-analyze and persist updated image file metadata + regenerate thumbnail."""
+    ds = get_dataset(dataset_id)
+    if ds is None:
+        return None
+    new_w, new_h, sha256, dhash, blur_score = analyze_image_file(new_source_path)
+    thumb_path = get_thumb_path(dataset_id, item_id)
+    generate_thumbnail(new_source_path, thumb_path)
+
+    file_size = new_source_path.stat().st_size if new_source_path.exists() else 0
+    aspect_ratio = new_w / max(new_h, 1)
+    bucket, _ = assign_bucket(new_w, new_h, ds.target_resolution, None)
+    now = _now_iso()
+
+    with get_conn() as conn:
+        if clear_crop:
+            conn.execute(
+                """
+                UPDATE dataset_items
+                SET source_path = ?, original_path = ?, width = ?, height = ?, aspect_ratio = ?,
+                    bucket_label = ?, crop_json = NULL, file_size = ?,
+                    sha256 = ?, dhash = ?, blur_score = ?
+                WHERE dataset_id = ? AND id = ?
+                """,
+                (
+                    str(new_source_path.resolve()),
+                    str(original_backup_path.resolve()) if original_backup_path else None,
+                    new_w,
+                    new_h,
+                    aspect_ratio,
+                    bucket.label,
+                    file_size,
+                    sha256,
+                    dhash,
+                    blur_score,
+                    dataset_id,
+                    item_id,
+                ),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE dataset_items
+                SET source_path = ?, original_path = ?, width = ?, height = ?, aspect_ratio = ?,
+                    bucket_label = ?, file_size = ?, sha256 = ?, dhash = ?, blur_score = ?
+                WHERE dataset_id = ? AND id = ?
+                """,
+                (
+                    str(new_source_path.resolve()),
+                    str(original_backup_path.resolve()) if original_backup_path else None,
+                    new_w,
+                    new_h,
+                    aspect_ratio,
+                    bucket.label,
+                    file_size,
+                    sha256,
+                    dhash,
+                    blur_score,
+                    dataset_id,
+                    item_id,
+                ),
+            )
+        conn.execute("UPDATE datasets SET updated_at = ? WHERE id = ?", (now, dataset_id))
+
+    return get_item(dataset_id, item_id)
+
+
 def transform_item_image(
     dataset_id: str,
     item_id: str,
@@ -653,9 +884,28 @@ def transform_item_image(
     if existing is None:
         return None
 
+    if payload.operation == "revert_original":
+        if not existing.original_path or not Path(existing.original_path).is_file():
+            raise ValueError("No original image backup available to revert")
+        orig = Path(existing.original_path).resolve()
+        cur = Path(existing.source_path).resolve()
+        uploads_root = get_uploads_dir().resolve()
+        if orig.is_relative_to(uploads_root) and cur.is_relative_to(uploads_root) and cur != orig:
+            shutil.copy2(orig, cur)
+            orig.unlink(missing_ok=True)
+            restored_path = cur
+        else:
+            # External original -> point source_path back to external file and clean up edited copy
+            if cur.is_relative_to(uploads_root) and cur != orig:
+                cur.unlink(missing_ok=True)
+            restored_path = orig
+        return commit_modified_item_image(dataset_id, item_id, restored_path, None, clear_crop=True)
+
     source = Path(existing.source_path)
     if not source.is_file():
         raise FileNotFoundError(f"Source image missing: {source}")
+
+    target_path, backup_path = prepare_managed_edit_target(dataset_id, existing)
 
     with Image.open(source) as raw:
         img = ImageOps.exif_transpose(raw)
@@ -678,8 +928,10 @@ def transform_item_image(
             bottom = max(top + 1, min(orig_h, round((crop.y + crop.height) * orig_h)))
             img = img.crop((left, top, right, bottom))
 
-        suffix = source.suffix.lower()
-        temp_path = source.with_name(f".{source.stem}.{uuid.uuid4().hex[:8]}.tmp{source.suffix}")
+        suffix = target_path.suffix.lower()
+        temp_path = target_path.with_name(
+            f".{target_path.stem}.{uuid.uuid4().hex[:8]}.tmp{target_path.suffix}"
+        )
         try:
             if suffix in {".jpg", ".jpeg"}:
                 if img.mode not in ("RGB", "L"):
@@ -697,33 +949,14 @@ def transform_item_image(
                 img.save(temp_path, format="TIFF")
             else:
                 img.save(temp_path)
-            new_w, new_h = int(img.width), int(img.height)
         except Exception:
             temp_path.unlink(missing_ok=True)
             raise
 
-    temp_path.replace(source)
-    thumb_path = get_thumb_path(dataset_id, item_id)
-    generate_thumbnail(source, thumb_path)
-
-    file_size = source.stat().st_size if source.exists() else existing.file_size
-    aspect_ratio = new_w / max(new_h, 1)
-    bucket, _ = assign_bucket(new_w, new_h, ds.target_resolution, None)
-    now = _now_iso()
-
-    with get_conn() as conn:
-        conn.execute(
-            """
-            UPDATE dataset_items
-            SET width = ?, height = ?, aspect_ratio = ?, bucket_label = ?,
-                crop_json = NULL, file_size = ?
-            WHERE dataset_id = ? AND id = ?
-            """,
-            (new_w, new_h, aspect_ratio, bucket.label, file_size, dataset_id, item_id),
-        )
-        conn.execute("UPDATE datasets SET updated_at = ? WHERE id = ?", (now, dataset_id))
-
-    return get_item(dataset_id, item_id)
+    temp_path.replace(target_path)
+    return commit_modified_item_image(
+        dataset_id, item_id, target_path, backup_path, clear_crop=True
+    )
 
 
 def delete_items(dataset_id: str, item_ids: list[str]) -> int:
@@ -747,6 +980,66 @@ def delete_items(dataset_id: str, item_ids: list[str]) -> int:
     return int(cursor.rowcount)
 
 
+def batch_set_status(dataset_id: str, req: BatchStatusRequest) -> BatchResult:
+    if not req.item_ids:
+        return BatchResult(updated_count=0)
+    items = list_items(dataset_id)
+    selected = set(req.item_ids)
+    targets = [it for it in items if it.id in selected]
+    updated = 0
+    with get_conn() as conn:
+        for item in targets:
+            next_status = req.status
+            if next_status == "ready" and item.caption.strip():
+                next_status = "tagged"
+            if next_status != item.status:
+                conn.execute(
+                    "UPDATE dataset_items SET status = ? WHERE dataset_id = ? AND id = ?",
+                    (next_status, dataset_id, item.id),
+                )
+                updated += 1
+        if updated:
+            conn.execute(
+                "UPDATE datasets SET updated_at = ? WHERE id = ?", (_now_iso(), dataset_id)
+            )
+    return BatchResult(updated_count=updated, matched_count=updated)
+
+
+def get_batch_undo_status(dataset_id: str) -> BatchUndoStatus:
+    snap = _BATCH_UNDO_STORE.get(dataset_id)
+    if snap is None or not snap.entries:
+        return BatchUndoStatus(can_undo=False)
+    return BatchUndoStatus(
+        can_undo=True,
+        label=snap.label,
+        affected_count=len(snap.entries),
+    )
+
+
+def undo_last_batch_caption(dataset_id: str) -> BatchResult:
+    snap = _BATCH_UNDO_STORE.pop(dataset_id, None)
+    if snap is None or not snap.entries:
+        return BatchResult(updated_count=0, can_undo=False)
+
+    restored = 0
+    with get_conn() as conn:
+        for entry in snap.entries:
+            cursor = conn.execute(
+                """
+                UPDATE dataset_items
+                SET caption = ?, tags_json = ?, status = ?
+                WHERE dataset_id = ? AND id = ?
+                """,
+                (entry.caption, entry.tags_json, entry.status, dataset_id, entry.item_id),
+            )
+            restored += int(cursor.rowcount)
+        if restored:
+            conn.execute(
+                "UPDATE datasets SET updated_at = ? WHERE id = ?", (_now_iso(), dataset_id)
+            )
+    return BatchResult(updated_count=restored, matched_count=restored, can_undo=False)
+
+
 def apply_trigger_word(dataset_id: str, req: BatchTriggerWordRequest) -> BatchResult:
     items = list_items(dataset_id)
     if req.item_ids is not None:
@@ -756,6 +1049,7 @@ def apply_trigger_word(dataset_id: str, req: BatchTriggerWordRequest) -> BatchRe
     trigger = req.trigger_word.strip()
     sep = req.separator
     updated = 0
+    undo_entries: list[_CaptionUndoEntry] = []
 
     with get_conn() as conn:
         for item in items:
@@ -779,10 +1073,18 @@ def apply_trigger_word(dataset_id: str, req: BatchTriggerWordRequest) -> BatchRe
                     new_caption = ", ".join(filtered)
                 else:
                     pattern = re.compile(re.escape(trigger), re.IGNORECASE)
-                    cleaned = pattern.sub("", old_caption).strip(" ,")
+                    cleaned = pattern.sub("", old_caption).strip(" ,.")
                     new_caption = re.sub(r"\s*,\s*,\s*", ", ", cleaned)
 
             if new_caption != item.caption:
+                undo_entries.append(
+                    _CaptionUndoEntry(
+                        item_id=item.id,
+                        caption=item.caption,
+                        tags_json=json.dumps(item.tags),
+                        status=item.status,
+                    )
+                )
                 tags = parse_tags_from_caption(new_caption)
                 status = (
                     item.status
@@ -803,8 +1105,16 @@ def apply_trigger_word(dataset_id: str, req: BatchTriggerWordRequest) -> BatchRe
             conn.execute(
                 "UPDATE datasets SET updated_at = ? WHERE id = ?", (_now_iso(), dataset_id)
             )
+            _BATCH_UNDO_STORE[dataset_id] = _CaptionUndoSnapshot(
+                label=f"Trigger word ({req.action})",
+                entries=undo_entries,
+            )
 
-    return BatchResult(updated_count=updated)
+    return BatchResult(
+        updated_count=updated,
+        matched_count=updated,
+        can_undo=dataset_id in _BATCH_UNDO_STORE,
+    )
 
 
 def batch_find_replace(dataset_id: str, req: BatchReplaceRequest) -> BatchResult:
@@ -814,39 +1124,172 @@ def batch_find_replace(dataset_id: str, req: BatchReplaceRequest) -> BatchResult
         items = [it for it in items if it.id in selected]
 
     flags = 0 if req.case_sensitive else re.IGNORECASE
-    pattern = re.compile(re.escape(req.find), flags)
-    updated = 0
+    try:
+        pattern = re.compile(req.find if req.use_regex else re.escape(req.find), flags)
+    except re.error as exc:
+        raise ValueError(f"Invalid regular expression: {exc}") from exc
 
-    with get_conn() as conn:
-        for item in items:
+    changes: list[tuple[DatasetItem, str]] = []
+    for item in items:
+        try:
             new_caption = pattern.sub(req.replace, item.caption)
-            new_caption = re.sub(r"\s*,\s*,\s*", ", ", new_caption).strip(" ,")
-            if new_caption != item.caption:
-                tags = parse_tags_from_caption(new_caption)
-                status = (
-                    item.status
-                    if item.status == "excluded"
-                    else ("tagged" if new_caption.strip() else "ready")
-                )
-                conn.execute(
-                    """
-                    UPDATE dataset_items
-                    SET caption = ?, tags_json = ?, status = ?
-                    WHERE dataset_id = ? AND id = ?
-                    """,
-                    (new_caption, json.dumps(tags), status, dataset_id, item.id),
-                )
-                updated += 1
+        except re.error as exc:
+            raise ValueError(f"Invalid replacement template: {exc}") from exc
+        new_caption = re.sub(r"\s*,\s*(?:,\s*)+", ", ", new_caption)
+        new_caption = re.sub(r"\s{2,}", " ", new_caption).strip(" ,")
+        if new_caption != item.caption:
+            changes.append((item, new_caption))
 
-        if updated:
+    preview = [
+        BatchPreviewSample(
+            item_id=item.id,
+            filename=item.filename,
+            before=item.caption,
+            after=new_caption,
+        )
+        for item, new_caption in changes[:6]
+    ]
+
+    if req.dry_run:
+        return BatchResult(
+            updated_count=0,
+            matched_count=len(changes),
+            can_undo=dataset_id in _BATCH_UNDO_STORE,
+            preview_samples=preview,
+        )
+
+    undo_entries: list[_CaptionUndoEntry] = []
+    with get_conn() as conn:
+        for item, new_caption in changes:
+            undo_entries.append(
+                _CaptionUndoEntry(
+                    item_id=item.id,
+                    caption=item.caption,
+                    tags_json=json.dumps(item.tags),
+                    status=item.status,
+                )
+            )
+            tags = parse_tags_from_caption(new_caption)
+            status = (
+                item.status
+                if item.status == "excluded"
+                else ("tagged" if new_caption.strip() else "ready")
+            )
+            conn.execute(
+                """
+                UPDATE dataset_items
+                SET caption = ?, tags_json = ?, status = ?
+                WHERE dataset_id = ? AND id = ?
+                """,
+                (new_caption, json.dumps(tags), status, dataset_id, item.id),
+            )
+
+        if changes:
             conn.execute(
                 "UPDATE datasets SET updated_at = ? WHERE id = ?", (_now_iso(), dataset_id)
             )
+            _BATCH_UNDO_STORE[dataset_id] = _CaptionUndoSnapshot(
+                label=f"Find & Replace ({'Regex' if req.use_regex else 'Text'})",
+                entries=undo_entries,
+            )
 
-    return BatchResult(updated_count=updated)
+    return BatchResult(
+        updated_count=len(changes),
+        matched_count=len(changes),
+        can_undo=dataset_id in _BATCH_UNDO_STORE,
+        preview_samples=preview,
+    )
 
 
-def get_tag_frequencies(dataset_id: str) -> list[TagFrequency]:
+def batch_clean_captions(dataset_id: str, req: BatchCleanRequest) -> BatchResult:
+    items = list_items(dataset_id)
+    if req.item_ids is not None:
+        selected = set(req.item_ids)
+        items = [it for it in items if it.id in selected]
+
+    phrases: list[str] = []
+    if req.use_default_blacklist:
+        phrases.extend(DEFAULT_VLM_BLACKLIST)
+    phrases.extend(p.strip() for p in req.custom_phrases if p.strip())
+
+    changes: list[tuple[DatasetItem, str]] = []
+    for item in items:
+        if not item.caption.strip():
+            continue
+        new_caption = clean_caption_text(
+            item.caption,
+            phrases,
+            deduplicate_tags=req.deduplicate_tags,
+            normalize_whitespace=req.normalize_whitespace,
+        )
+        if new_caption != item.caption:
+            changes.append((item, new_caption))
+
+    preview = [
+        BatchPreviewSample(
+            item_id=item.id,
+            filename=item.filename,
+            before=item.caption,
+            after=new_caption,
+        )
+        for item, new_caption in changes[:6]
+    ]
+
+    if req.dry_run:
+        return BatchResult(
+            updated_count=0,
+            matched_count=len(changes),
+            can_undo=dataset_id in _BATCH_UNDO_STORE,
+            preview_samples=preview,
+        )
+
+    undo_entries: list[_CaptionUndoEntry] = []
+    with get_conn() as conn:
+        for item, new_caption in changes:
+            undo_entries.append(
+                _CaptionUndoEntry(
+                    item_id=item.id,
+                    caption=item.caption,
+                    tags_json=json.dumps(item.tags),
+                    status=item.status,
+                )
+            )
+            tags = parse_tags_from_caption(new_caption)
+            status = (
+                item.status
+                if item.status == "excluded"
+                else ("tagged" if new_caption.strip() else "ready")
+            )
+            conn.execute(
+                """
+                UPDATE dataset_items
+                SET caption = ?, tags_json = ?, status = ?
+                WHERE dataset_id = ? AND id = ?
+                """,
+                (new_caption, json.dumps(tags), status, dataset_id, item.id),
+            )
+
+        if changes:
+            conn.execute(
+                "UPDATE datasets SET updated_at = ? WHERE id = ?", (_now_iso(), dataset_id)
+            )
+            _BATCH_UNDO_STORE[dataset_id] = _CaptionUndoSnapshot(
+                label="Blacklist / VLM cleanup",
+                entries=undo_entries,
+            )
+
+    return BatchResult(
+        updated_count=len(changes),
+        matched_count=len(changes),
+        can_undo=dataset_id in _BATCH_UNDO_STORE,
+        preview_samples=preview,
+    )
+
+
+def get_tag_frequencies(
+    dataset_id: str,
+    mode: TagFrequencyMode = "tags",
+) -> list[TagFrequency]:
     items = [it for it in list_items(dataset_id) if it.status != "excluded"]
     total = len(items)
     if total == 0:
@@ -855,10 +1298,11 @@ def get_tag_frequencies(dataset_id: str) -> list[TagFrequency]:
     counter: Counter[str] = Counter()
     canonical: dict[str, str] = {}
     for item in items:
-        for tag in item.tags:
-            key = tag.lower()
+        terms = item.tags if mode == "tags" else extract_caption_terms(item.caption, mode)
+        for term in terms:
+            key = term.lower()
             counter[key] += 1
-            canonical.setdefault(key, tag)
+            canonical.setdefault(key, term)
 
     return [
         TagFrequency(
@@ -866,8 +1310,168 @@ def get_tag_frequencies(dataset_id: str) -> list[TagFrequency]:
             count=count,
             percentage=round((count / total) * 100.0, 1),
         )
-        for key, count in counter.most_common(200)
+        for key, count in counter.most_common(250)
     ]
+
+
+def analyze_dataset_items(dataset_id: str, force: bool = False) -> AnalyzeDatasetResult:
+    """Backfill SHA-256, dHash, and Laplacian blur score for dataset items."""
+    ds = get_dataset(dataset_id)
+    if ds is None:
+        raise ValueError("Dataset not found")
+
+    items = list_items(dataset_id)
+    analyzed = 0
+    skipped = 0
+
+    with get_conn() as conn:
+        for item in items:
+            if not force and item.dhash and item.sha256 and item.blur_score is not None:
+                skipped += 1
+                continue
+            source = Path(item.source_path)
+            if not source.is_file():
+                skipped += 1
+                continue
+            try:
+                width, height, sha256, dhash, blur_score = analyze_image_file(source)
+            except Exception:
+                skipped += 1
+                continue
+            conn.execute(
+                """
+                UPDATE dataset_items
+                SET width = ?, height = ?, sha256 = ?, dhash = ?, blur_score = ?
+                WHERE dataset_id = ? AND id = ?
+                """,
+                (width, height, sha256, dhash, blur_score, dataset_id, item.id),
+            )
+            analyzed += 1
+
+    return AnalyzeDatasetResult(analyzed_count=analyzed, skipped_count=skipped)
+
+
+def find_duplicates(dataset_id: str, threshold: int = 8) -> DuplicatesResponse:
+    """Cluster exact (SHA-256) and near-duplicate (dHash Hamming distance) images."""
+    if get_dataset(dataset_id) is None:
+        raise ValueError("Dataset not found")
+
+    # Ensure hashes & blur scores are populated
+    analyze_dataset_items(dataset_id, force=False)
+    items = list_items(dataset_id)
+    if len(items) < 2:
+        return DuplicatesResponse(
+            threshold=threshold,
+            total_groups=0,
+            total_duplicate_items=0,
+            groups=[],
+        )
+
+    parent = list(range(len(items)))
+
+    def _find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def _union(a: int, b: int) -> None:
+        ra, rb = _find(a), _find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    exact_pairs: set[tuple[int, int]] = set()
+    for i in range(len(items)):
+        it_a = items[i]
+        for j in range(i + 1, len(items)):
+            it_b = items[j]
+            if it_a.sha256 and it_b.sha256 and it_a.sha256 == it_b.sha256:
+                _union(i, j)
+                exact_pairs.add((i, j))
+            elif it_a.dhash and it_b.dhash:
+                dist = hamming_distance(it_a.dhash, it_b.dhash)
+                if dist <= threshold:
+                    _union(i, j)
+
+    clusters: dict[int, list[int]] = {}
+    for idx in range(len(items)):
+        root = _find(idx)
+        clusters.setdefault(root, []).append(idx)
+
+    groups: list[DuplicateGroup] = []
+    total_dup_items = 0
+
+    for g_idx, member_indices in enumerate(clusters.values(), start=1):
+        if len(member_indices) < 2:
+            continue
+
+        # Choose the best representative to keep: active > highest pixels > sharpest > largest file
+        def _keep_rank(idx: int) -> tuple[int, int, float, int]:
+            it = items[idx]
+            return (
+                1 if it.status != "excluded" else 0,
+                it.width * it.height,
+                it.blur_score or 0.0,
+                it.file_size,
+            )
+
+        member_indices.sort(key=_keep_rank, reverse=True)
+        keep_idx = member_indices[0]
+        keep_item = items[keep_idx]
+
+        all_exact = True
+        group_items: list[DuplicateItemInfo] = []
+        for idx in member_indices:
+            it = items[idx]
+            is_exact = (
+                idx == keep_idx
+                or (min(idx, keep_idx), max(idx, keep_idx)) in exact_pairs
+                or (bool(it.sha256) and it.sha256 == keep_item.sha256)
+            )
+            if not is_exact:
+                all_exact = False
+            dist = (
+                0
+                if is_exact
+                else (
+                    hamming_distance(keep_item.dhash, it.dhash)
+                    if keep_item.dhash and it.dhash
+                    else 0
+                )
+            )
+            group_items.append(
+                DuplicateItemInfo(
+                    item_id=it.id,
+                    filename=it.filename,
+                    width=it.width,
+                    height=it.height,
+                    blur_score=it.blur_score,
+                    file_size=it.file_size,
+                    status=it.status,
+                    thumb_url=it.thumb_url,
+                    distance=dist,
+                    is_exact=is_exact,
+                )
+            )
+
+        total_dup_items += len(group_items) - 1
+        groups.append(
+            DuplicateGroup(
+                group_id=f"dup_{g_idx}",
+                match_type="exact" if all_exact else "similar",
+                recommended_keep_id=keep_item.id,
+                items=group_items,
+            )
+        )
+
+    groups.sort(key=lambda g: (0 if g.match_type == "exact" else 1, -len(g.items)))
+
+    return DuplicatesResponse(
+        threshold=threshold,
+        total_groups=len(groups),
+        total_duplicate_items=total_dup_items,
+        groups=groups,
+    )
 
 
 def get_bucket_distribution(dataset_id: str) -> BucketDistributionResponse:
@@ -920,4 +1524,303 @@ def get_bucket_distribution(dataset_id: str) -> BucketDistributionResponse:
         high_crop_loss_count=high_loss,
         buckets=stats,
         assignments=assignments,
+    )
+
+
+def get_dataset_analytics(dataset_id: str) -> DatasetAnalyticsResponse:
+    ds = get_dataset(dataset_id)
+    if ds is None:
+        raise ValueError("Dataset not found")
+
+    all_items = list_items(dataset_id)
+    active = [it for it in all_items if it.status != "excluded"]
+    excluded_count = len(all_items) - len(active)
+    total_active = len(active)
+    min_res = low_res_threshold(ds.target_resolution)
+
+    orient_counts: Counter[str] = Counter()
+    framing_counts: Counter[str] = Counter()
+    short_sides: list[int] = []
+    low_res_ids: list[str] = []
+    blurry_ids: list[str] = []
+    high_loss_count = 0
+
+    captioned = 0
+    missing_trigger = 0
+    filler_count = 0
+    over_clip_limit = 0
+    word_counts: list[int] = []
+    token_counts: list[int] = []
+    trigger_low = ds.trigger_word.strip().lower()
+
+    for it in active:
+        eff_ar = it.effective_width / max(it.effective_height, 1)
+        if 0.92 <= eff_ar <= 1.08:
+            orient_counts["square"] += 1
+        elif eff_ar < 0.92:
+            orient_counts["portrait"] += 1
+        else:
+            orient_counts["landscape"] += 1
+
+        short_side = min(it.effective_width, it.effective_height)
+        short_sides.append(short_side)
+        if it.is_low_res:
+            low_res_ids.append(it.id)
+        if it.is_blurry:
+            blurry_ids.append(it.id)
+        if it.crop_loss_pct >= 15.0:
+            high_loss_count += 1
+
+        cap = it.caption.strip()
+        if cap:
+            captioned += 1
+            words = len(cap.split())
+            tokens = estimate_clip_tokens(cap)
+            word_counts.append(words)
+            token_counts.append(tokens)
+            if tokens > 75:
+                over_clip_limit += 1
+            if has_vlm_filler(cap):
+                filler_count += 1
+            framing_counts[classify_shot_framing(cap)] += 1
+        else:
+            framing_counts["unclassified"] += 1
+
+        if trigger_low and trigger_low not in cap.lower():
+            missing_trigger += 1
+
+    # Count duplicates only among already-hashed items (fast, no forced re-read)
+    dup_groups_count = 0
+    dup_items_count = 0
+    hashed_active = [it for it in active if it.dhash or it.sha256]
+    if len(hashed_active) >= 2:
+        parent = list(range(len(hashed_active)))
+
+        def _find(x: int) -> int:
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        for i in range(len(hashed_active)):
+            a = hashed_active[i]
+            for j in range(i + 1, len(hashed_active)):
+                b = hashed_active[j]
+                if (a.sha256 and b.sha256 and a.sha256 == b.sha256) or (
+                    a.dhash and b.dhash and hamming_distance(a.dhash, b.dhash) <= 8
+                ):
+                    ra, rb = _find(i), _find(j)
+                    if ra != rb:
+                        parent[rb] = ra
+        c_sizes = Counter(_find(i) for i in range(len(hashed_active)))
+        for sz in c_sizes.values():
+            if sz >= 2:
+                dup_groups_count += 1
+                dup_items_count += sz - 1
+
+    def _pct(val: int) -> float:
+        return round((val / total_active) * 100.0, 1) if total_active > 0 else 0.0
+
+    orientations = [
+        OrientationStat(
+            label="portrait",
+            count=orient_counts["portrait"],
+            percentage=_pct(orient_counts["portrait"]),
+        ),
+        OrientationStat(
+            label="square", count=orient_counts["square"], percentage=_pct(orient_counts["square"])
+        ),
+        OrientationStat(
+            label="landscape",
+            count=orient_counts["landscape"],
+            percentage=_pct(orient_counts["landscape"]),
+        ),
+    ]
+    framings = [
+        FramingStat(
+            label="close_up",
+            count=framing_counts["close_up"],
+            percentage=_pct(framing_counts["close_up"]),
+        ),
+        FramingStat(
+            label="portrait",
+            count=framing_counts["portrait"],
+            percentage=_pct(framing_counts["portrait"]),
+        ),
+        FramingStat(
+            label="upper_body",
+            count=framing_counts["upper_body"],
+            percentage=_pct(framing_counts["upper_body"]),
+        ),
+        FramingStat(
+            label="full_body",
+            count=framing_counts["full_body"],
+            percentage=_pct(framing_counts["full_body"]),
+        ),
+        FramingStat(
+            label="unclassified",
+            count=framing_counts["unclassified"],
+            percentage=_pct(framing_counts["unclassified"]),
+        ),
+    ]
+
+    uncaptioned = total_active - captioned
+    caption_stats = CaptionHealthStats(
+        captioned_count=captioned,
+        uncaptioned_count=uncaptioned,
+        missing_trigger_count=missing_trigger,
+        filler_phrase_count=filler_count,
+        over_clip_limit_count=over_clip_limit,
+        avg_words=round(sum(word_counts) / len(word_counts), 1) if word_counts else 0.0,
+        min_words=min(word_counts) if word_counts else 0,
+        max_words=max(word_counts) if word_counts else 0,
+        avg_clip_tokens=round(sum(token_counts) / len(token_counts), 1) if token_counts else 0.0,
+    )
+
+    res_stats = ResolutionHealthStats(
+        target_resolution=ds.target_resolution,
+        low_res_threshold=min_res,
+        low_res_count=len(low_res_ids),
+        min_short_side=min(short_sides) if short_sides else 0,
+        median_short_side=int(round(statistics.median(short_sides))) if short_sides else 0,
+        max_short_side=max(short_sides) if short_sides else 0,
+        low_res_item_ids=low_res_ids,
+    )
+
+    warnings: list[HealthWarning] = []
+    if uncaptioned > 0:
+        warnings.append(
+            HealthWarning(
+                code="uncaptioned",
+                severity="error" if uncaptioned == total_active else "warning",
+                title=f"{uncaptioned} image(s) missing captions",
+                detail="Run VLM Auto-Tag or add captions manually before training.",
+                count=uncaptioned,
+            )
+        )
+    if trigger_low and missing_trigger > 0:
+        warnings.append(
+            HealthWarning(
+                code="missing_trigger",
+                severity="warning",
+                title=f'{missing_trigger} caption(s) missing trigger word "{ds.trigger_word}"',
+                detail=(
+                    "Use Batch Edit → Prepend Trigger Word so every training sample "
+                    "activates the concept."
+                ),
+                count=missing_trigger,
+            )
+        )
+    if filler_count > 0:
+        warnings.append(
+            HealthWarning(
+                code="vlm_filler",
+                severity="warning",
+                title=f"{filler_count} caption(s) contain VLM filler phrases",
+                detail=(
+                    'Phrases like "In this image..." or "cinematic lighting" hurt '
+                    "Flux/SDXL generalization. Run Blacklist Cleanup."
+                ),
+                count=filler_count,
+            )
+        )
+    if low_res_ids:
+        warnings.append(
+            HealthWarning(
+                code="low_res",
+                severity="warning",
+                title=f"{len(low_res_ids)} image(s) below {min_res}px short side",
+                detail=(
+                    "Upscale small images or exclude them to avoid blurry textures in your LoRA."
+                ),
+                count=len(low_res_ids),
+            )
+        )
+    if blurry_ids:
+        warnings.append(
+            HealthWarning(
+                code="blurry",
+                severity="warning",
+                title=f"{len(blurry_ids)} potentially blurry / soft image(s)",
+                detail=(
+                    "Inspect low-sharpness shots (especially video frames) and "
+                    "exclude out-of-focus ones."
+                ),
+                count=len(blurry_ids),
+            )
+        )
+    if dup_groups_count > 0:
+        warnings.append(
+            HealthWarning(
+                code="duplicates",
+                severity="warning",
+                title=(
+                    f"{dup_groups_count} duplicate / near-duplicate group(s) "
+                    f"({dup_items_count} extra)"
+                ),
+                detail=(
+                    "Repeated frames cause overfitting. Open Duplicate Cleaner to "
+                    "keep only the sharpest copy."
+                ),
+                count=dup_items_count,
+            )
+        )
+    if high_loss_count > 0:
+        warnings.append(
+            HealthWarning(
+                code="high_crop_loss",
+                severity="info",
+                title=f"{high_loss_count} image(s) with ≥15% bucket crop loss",
+                detail=(
+                    "Use Smart Auto-Crop or manual Crop frames so heads/subjects aren't cut off."
+                ),
+                count=high_loss_count,
+            )
+        )
+    if total_active >= 8:
+        max_orient = max(orientations, key=lambda o: o.percentage)
+        if max_orient.percentage >= 85.0:
+            warnings.append(
+                HealthWarning(
+                    code="orientation_skew",
+                    severity="info",
+                    title=f"{max_orient.percentage}% of images are {max_orient.label}",
+                    detail=(
+                        "Consider mixing portrait, square, and landscape shots for "
+                        "flexible framing."
+                    ),
+                    count=max_orient.count,
+                )
+            )
+        classified_framing = total_active - framing_counts["unclassified"]
+        if classified_framing >= 6 and framing_counts["full_body"] == 0:
+            warnings.append(
+                HealthWarning(
+                    code="no_full_body",
+                    severity="info",
+                    title="No full-body shots detected in captions",
+                    detail=(
+                        "Datasets with only close-ups/portraits often struggle to "
+                        "generate full-body poses."
+                    ),
+                    count=0,
+                )
+            )
+
+    return DatasetAnalyticsResponse(
+        dataset_id=dataset_id,
+        total_items=len(all_items),
+        active_items=total_active,
+        excluded_items=excluded_count,
+        blur_threshold=DEFAULT_BLUR_THRESHOLD,
+        blurry_count=len(blurry_ids),
+        blurry_item_ids=blurry_ids,
+        high_crop_loss_count=high_loss_count,
+        duplicate_groups_count=dup_groups_count,
+        duplicate_items_count=dup_items_count,
+        orientations=orientations,
+        framings=framings,
+        captions=caption_stats,
+        resolution=res_stats,
+        warnings=warnings,
     )

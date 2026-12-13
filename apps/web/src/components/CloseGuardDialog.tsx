@@ -10,9 +10,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import { type ActiveTaskInfo, api } from "@/lib/api";
 import { type BackendLifecycleStatus, isTauriRuntime } from "@/lib/backend-lifecycle";
+import { readStoredBoolean, UI_STORAGE_KEYS } from "@/lib/ui-state";
 
 interface CloseGuardDialogProps {
   backendStatus: BackendLifecycleStatus;
@@ -84,6 +93,11 @@ export function CloseGuardDialog({ backendStatus }: CloseGuardDialogProps) {
         checkingRef.current = true;
 
         try {
+          if (event.payload === "window" && readStoredBoolean(UI_STORAGE_KEYS.closeToTray, false)) {
+            await invoke("hide_to_tray");
+            return;
+          }
+
           const currentStatus = statusRef.current;
           const activeTasks: ActiveTaskInfo[] = [];
 
@@ -153,24 +167,36 @@ export function CloseGuardDialog({ backendStatus }: CloseGuardDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2">
+        <ItemGroup className="gap-2">
           {tasks.map((task) => (
-            <div
+            <Item
               key={`${task.kind}-${task.id}`}
-              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs"
+              variant="muted"
+              size="xs"
+              className="border-border"
             >
-              <div className="flex min-w-0 items-center gap-2">
+              <ItemMedia variant="icon">
                 <TaskIcon kind={task.kind} />
-                <span className="truncate font-medium">{task.label}</span>
-              </div>
+              </ItemMedia>
+              <ItemContent className="min-w-0">
+                <ItemTitle className="w-full truncate text-xs">
+                  {task.kind === "training"
+                    ? `Training: ${task.label}`
+                    : task.kind === "autotag"
+                      ? `Auto-Tagging (${task.subtitle || "VLM"}): ${task.label}`
+                      : task.label}
+                </ItemTitle>
+              </ItemContent>
               {task.detail && (
-                <Badge variant="secondary" className="shrink-0 text-[11px] font-normal">
-                  {task.detail}
-                </Badge>
+                <ItemActions>
+                  <Badge variant="secondary" className="shrink-0 text-[11px] font-normal">
+                    {task.detail}
+                  </Badge>
+                </ItemActions>
               )}
-            </div>
+            </Item>
           ))}
-        </div>
+        </ItemGroup>
 
         <DialogFooter className="gap-2 sm:justify-between">
           <Button

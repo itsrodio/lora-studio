@@ -13,6 +13,13 @@ export const UI_STORAGE_KEYS = {
   datasetInspectorTab: "lora-studio:datasetInspectorTab",
   trainingMode: "lora-studio:trainingMode",
   trainingJobId: "lora-studio:trainingJobId",
+  leftSidebarWidth: "lora-studio:leftSidebarWidth",
+  leftSidebarOpen: "lora-studio:leftSidebarOpen",
+  rightInspectorWidth: "lora-studio:rightInspectorWidth",
+  rightInspectorOpen: "lora-studio:rightInspectorOpen",
+  autoCheckUpdates: "lora-studio:autoCheckUpdates",
+  lastUpdateCheckAt: "lora-studio:lastUpdateCheckAt",
+  closeToTray: "lora-studio:closeToTray",
 } as const;
 
 export function isStudioTab(value: unknown): value is StudioTab {

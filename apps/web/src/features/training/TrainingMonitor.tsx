@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { Download, FileCode2, Images, Square, Terminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Badge } from "@/components/ui/badge";
@@ -31,21 +32,11 @@ import {
   type TrainingJob,
   type TrainingMetricPoint,
 } from "@/lib/api";
+import { formatEta } from "@/lib/format";
 
 interface TrainingMonitorProps {
   job: TrainingJob;
   onJobUpdated: (job: TrainingJob) => void;
-}
-
-function formatEta(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined || seconds <= 0) return "—";
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  if (mins >= 60) {
-    const hrs = Math.floor(mins / 60);
-    return `${hrs}h ${mins % 60}m`;
-  }
-  return `${mins}m ${secs}s`;
 }
 
 export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
@@ -139,6 +130,7 @@ export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
     const updated = await api.stopTrainingJob(liveJob.id);
     setLiveJob(updated);
     onJobUpdated(updated);
+    toast.info(`Stopped training run "${liveJob.name}"`);
   };
 
   const isRunning =
@@ -234,7 +226,7 @@ export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Card size="sm" className="bg-background/50">
+            <Card size="sm" className="bg-muted/30">
               <CardContent className="space-y-1">
                 <div className="text-[11px] text-muted-foreground">Current Loss</div>
                 <div className="text-lg font-semibold tabular-nums">
@@ -244,7 +236,7 @@ export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
                 </div>
               </CardContent>
             </Card>
-            <Card size="sm" className="bg-background/50">
+            <Card size="sm" className="bg-muted/30">
               <CardContent className="space-y-1">
                 <div className="text-[11px] text-muted-foreground">Speed</div>
                 <div className="text-lg font-semibold tabular-nums">
@@ -252,7 +244,7 @@ export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
                 </div>
               </CardContent>
             </Card>
-            <Card size="sm" className="bg-background/50">
+            <Card size="sm" className="bg-muted/30">
               <CardContent className="space-y-1">
                 <div className="text-[11px] text-muted-foreground">ETA</div>
                 <div className="text-lg font-semibold tabular-nums">
@@ -260,7 +252,7 @@ export function TrainingMonitor({ job, onJobUpdated }: TrainingMonitorProps) {
                 </div>
               </CardContent>
             </Card>
-            <Card size="sm" className="bg-background/50">
+            <Card size="sm" className="bg-muted/30">
               <CardContent className="space-y-1">
                 <div className="text-[11px] text-muted-foreground">Sample Previews</div>
                 <div className="text-lg font-semibold tabular-nums">
