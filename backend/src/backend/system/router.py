@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 
 from backend.config import APP_VERSION, get_data_dir
@@ -15,10 +15,18 @@ from backend.system.schemas import (
     AppSettingsResponse,
     AppSettingsUpdate,
     HealthResponse,
+    HfTokenRevealResponse,
+    HfTokenValidationRequest,
+    HfTokenValidationResponse,
     RuntimeInstallStatus,
     SystemInfoResponse,
 )
-from backend.system.settings import get_app_settings, update_app_settings
+from backend.system.settings import (
+    get_app_settings,
+    reveal_hf_token,
+    update_app_settings,
+    validate_hf_token,
+)
 
 router = APIRouter(tags=["system"])
 
@@ -55,7 +63,28 @@ def read_app_settings() -> AppSettingsResponse:
     operation_id="updateAppSettings",
 )
 def patch_app_settings(body: AppSettingsUpdate) -> AppSettingsResponse:
-    return update_app_settings(body)
+    try:
+        return update_app_settings(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get(
+    "/api/system/settings/hf-token",
+    response_model=HfTokenRevealResponse,
+    operation_id="revealHfToken",
+)
+def get_revealed_hf_token() -> HfTokenRevealResponse:
+    return reveal_hf_token()
+
+
+@router.post(
+    "/api/system/settings/validate-hf-token",
+    response_model=HfTokenValidationResponse,
+    operation_id="validateHfToken",
+)
+async def post_validate_hf_token(body: HfTokenValidationRequest) -> HfTokenValidationResponse:
+    return await asyncio.to_thread(validate_hf_token, body.hf_token)
 
 
 @router.get(

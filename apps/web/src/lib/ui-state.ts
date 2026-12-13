@@ -5,6 +5,7 @@ const STUDIO_TABS: readonly StudioTab[] = ["system", "datasets", "training"];
 export const UI_STORAGE_KEYS = {
   tab: "lora-studio:tab",
   lastRoute: "lora-studio:lastRoute",
+  theme: "lora-studio:theme",
   darkMode: "lora-studio:darkMode",
   datasetId: "lora-studio:datasetId",
   datasetItemId: "lora-studio:datasetItemId",

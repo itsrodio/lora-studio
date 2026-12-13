@@ -1,13 +1,4 @@
-import {
-  Activity,
-  Flame,
-  FolderKanban,
-  Moon,
-  RefreshCw,
-  Settings,
-  Sun,
-  WifiOff,
-} from "lucide-react";
+import { Activity, Flame, FolderKanban, RefreshCw, Settings, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CloseGuardDialog } from "@/components/CloseGuardDialog";
 import { Badge } from "@/components/ui/badge";
@@ -33,12 +24,8 @@ import { TrainingStudio } from "@/features/training/TrainingStudio";
 import { api, getApiBaseUrl, type SystemInfoResponse } from "@/lib/api";
 import { useBackendLifecycle } from "@/lib/backend-lifecycle";
 import { defaultRouteForTab, useStudioRoute } from "@/lib/router";
-import {
-  readStoredBoolean,
-  type StudioTab,
-  UI_STORAGE_KEYS,
-  writeStoredBoolean,
-} from "@/lib/ui-state";
+import { useTheme } from "@/lib/theme";
+import type { StudioTab } from "@/lib/ui-state";
 
 export default function App() {
   const { status: backendStatus, retry } = useBackendLifecycle();
@@ -46,13 +33,8 @@ export default function App() {
   const tab = route.tab;
   const [trainingDatasetId, setTrainingDatasetId] = useState<string | null>(null);
   const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
-  const [darkMode, setDarkMode] = useState(() => readStoredBoolean(UI_STORAGE_KEYS.darkMode, true));
+  const { theme, setTheme, resolvedTheme, systemTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", darkMode);
-    writeStoredBoolean(UI_STORAGE_KEYS.darkMode, darkMode);
-  }, [darkMode]);
 
   const fetchSystemInfo = useCallback(async () => {
     try {
@@ -171,25 +153,7 @@ export default function App() {
               >
                 <Settings className="size-4" />
               </TooltipTrigger>
-              <TooltipContent>Settings (HF Token &amp; Cache)</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Toggle color theme"
-                    onClick={() => setDarkMode((d) => !d)}
-                  />
-                }
-              >
-                {darkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
-              </TooltipTrigger>
-              <TooltipContent>
-                {darkMode ? "Switch to light mode" : "Switch to dark mode"}
-              </TooltipContent>
+              <TooltipContent>Studio Settings</TooltipContent>
             </Tooltip>
           </div>
         </header>
@@ -266,9 +230,15 @@ export default function App() {
         {/* Persistent Live Hardware Status Bar */}
         <HardwareBar systemInfo={systemInfo} connected={backendStatus.state === "ready"} />
       </div>
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        theme={theme}
+        systemTheme={systemTheme}
+        onThemeChange={setTheme}
+      />
       <CloseGuardDialog backendStatus={backendStatus} />
-      <Toaster theme={darkMode ? "dark" : "light"} position="bottom-right" />
+      <Toaster theme={resolvedTheme} position="bottom-right" />
     </TooltipProvider>
   );
 }

@@ -6,6 +6,9 @@ export type ActiveTaskInfo = components["schemas"]["ActiveTaskInfo"];
 export type ActiveTasksResponse = components["schemas"]["ActiveTasksResponse"];
 export type AppSettingsResponse = components["schemas"]["AppSettingsResponse"];
 export type AppSettingsUpdate = components["schemas"]["AppSettingsUpdate"];
+export type HfTokenRevealResponse = components["schemas"]["HfTokenRevealResponse"];
+export type HfTokenValidationRequest = components["schemas"]["HfTokenValidationRequest"];
+export type HfTokenValidationResponse = components["schemas"]["HfTokenValidationResponse"];
 export type RuntimeInstallStatus = components["schemas"]["RuntimeInstallStatus"];
 export type GpuInfo = components["schemas"]["GpuInfo"];
 export type DatasetSummary = components["schemas"]["DatasetSummary"];
@@ -98,6 +101,12 @@ export const api = {
   stopActiveTasks: () =>
     request<ActiveTasksResponse>("/api/system/stop-active-tasks", { method: "POST" }),
   getAppSettings: () => request<AppSettingsResponse>("/api/system/settings"),
+  revealHfToken: () => request<HfTokenRevealResponse>("/api/system/settings/hf-token"),
+  validateHfToken: (body: HfTokenValidationRequest) =>
+    request<HfTokenValidationResponse>("/api/system/settings/validate-hf-token", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   updateAppSettings: (body: AppSettingsUpdate) =>
     request<AppSettingsResponse>("/api/system/settings", {
       method: "PATCH",

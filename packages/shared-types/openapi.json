@@ -108,6 +108,68 @@
         }
       }
     },
+    "/api/system/settings/hf-token": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Revealed Hf Token",
+        "operationId": "revealHfToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HfTokenRevealResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/settings/validate-hf-token": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Post Validate Hf Token",
+        "operationId": "validateHfToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HfTokenValidationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HfTokenValidationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system/runtime/status": {
       "get": {
         "tags": [
@@ -2600,6 +2662,103 @@
           "data_dir"
         ],
         "title": "HealthResponse"
+      },
+      "HfTokenRevealResponse": {
+        "properties": {
+          "hf_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hf Token"
+          },
+          "hf_token_source": {
+            "type": "string",
+            "enum": [
+              "settings",
+              "env",
+              "none"
+            ],
+            "title": "Hf Token Source",
+            "default": "none"
+          }
+        },
+        "type": "object",
+        "title": "HfTokenRevealResponse"
+      },
+      "HfTokenValidationRequest": {
+        "properties": {
+          "hf_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hf Token"
+          }
+        },
+        "type": "object",
+        "title": "HfTokenValidationRequest"
+      },
+      "HfTokenValidationResponse": {
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "invalid_format",
+              "unauthorized",
+              "forbidden",
+              "network_error",
+              "missing"
+            ],
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "token_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "valid",
+          "status",
+          "message"
+        ],
+        "title": "HfTokenValidationResponse"
       },
       "ImageTransformRequest": {
         "properties": {

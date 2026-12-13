@@ -56,6 +56,40 @@ export interface paths {
         patch: operations["updateAppSettings"];
         trace?: never;
     };
+    "/api/system/settings/hf-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Revealed Hf Token */
+        get: operations["revealHfToken"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/settings/validate-hf-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Validate Hf Token */
+        post: operations["validateHfToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/runtime/status": {
         parameters: {
             query?: never;
@@ -951,6 +985,38 @@ export interface components {
             /** Data Dir */
             data_dir: string;
         };
+        /** HfTokenRevealResponse */
+        HfTokenRevealResponse: {
+            /** Hf Token */
+            hf_token?: string | null;
+            /**
+             * Hf Token Source
+             * @default none
+             * @enum {string}
+             */
+            hf_token_source: "settings" | "env" | "none";
+        };
+        /** HfTokenValidationRequest */
+        HfTokenValidationRequest: {
+            /** Hf Token */
+            hf_token?: string | null;
+        };
+        /** HfTokenValidationResponse */
+        HfTokenValidationResponse: {
+            /** Valid */
+            valid: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "valid" | "invalid_format" | "unauthorized" | "forbidden" | "network_error" | "missing";
+            /** Message */
+            message: string;
+            /** Username */
+            username?: string | null;
+            /** Token Type */
+            token_type?: string | null;
+        };
         /** ImageTransformRequest */
         ImageTransformRequest: {
             /**
@@ -1432,6 +1498,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revealHfToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HfTokenRevealResponse"];
+                };
+            };
+        };
+    };
+    validateHfToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HfTokenValidationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HfTokenValidationResponse"];
                 };
             };
             /** @description Validation Error */

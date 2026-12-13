@@ -1,14 +1,25 @@
 from __future__ import annotations
 
+import json
 import os
+import re
+import urllib.error
+import urllib.request
 from datetime import UTC, datetime
 
 from backend.db import get_conn
-from backend.system.schemas import AppSettingsResponse, AppSettingsUpdate
+from backend.system.schemas import (
+    AppSettingsResponse,
+    AppSettingsUpdate,
+    HfTokenRevealResponse,
+    HfTokenValidationResponse,
+)
 
 _KEY_HF_TOKEN = "hf_token"
 _KEY_HF_OFFLINE_FIRST = "hf_offline_first"
 _KEY_HF_DISABLE_HUB_KERNELS = "hf_disable_hub_kernels"
+_HF_TOKEN_PATTERN = re.compile(r"^hf_[A-Za-z0-9_-]{7,}$")
+_HF_WHOAMI_URL = "https://huggingface.co/api/whoami-v2"
 
 
 def _now_iso() -> str:
@@ -83,12 +94,119 @@ def get_app_settings() -> AppSettingsResponse:
     )
 
 
+def reveal_hf_token() -> HfTokenRevealResponse:
+    raw = _read_raw_settings()
+    stored_token = raw.get(_KEY_HF_TOKEN, "").strip()
+    if stored_token:
+        return HfTokenRevealResponse(hf_token=stored_token, hf_token_source="settings")
+
+    env_token = (
+        os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or ""
+    ).strip()
+    if env_token:
+        return HfTokenRevealResponse(hf_token=env_token, hf_token_source="env")
+
+    return HfTokenRevealResponse(hf_token=None, hf_token_source="none")
+
+
+def validate_hf_token_format(token: str) -> str | None:
+    """Return a human-readable validation error if the token format is invalid, else None."""
+    trimmed = token.strip()
+    if not trimmed:
+        return "Token cannot be empty."
+    if any(ch.isspace() for ch in trimmed):
+        return "Token cannot contain spaces."
+    if not trimmed.startswith("hf_"):
+        return 'Hugging Face tokens must start with "hf_".'
+    if len(trimmed) < 10:
+        return "Token is too short."
+    if not _HF_TOKEN_PATTERN.match(trimmed):
+        return "Token contains invalid characters."
+    return None
+
+
+def validate_hf_token(token: str | None = None) -> HfTokenValidationResponse:
+    """Validate token syntax and verify it against the Hugging Face whoami-v2 API."""
+    if token is None:
+        revealed = reveal_hf_token()
+        candidate = (revealed.hf_token or "").strip()
+        if not candidate:
+            return HfTokenValidationResponse(
+                valid=False,
+                status="missing",
+                message="No Hugging Face token is configured.",
+            )
+    else:
+        candidate = token.strip()
+
+    format_error = validate_hf_token_format(candidate)
+    if format_error is not None:
+        return HfTokenValidationResponse(
+            valid=False,
+            status="invalid_format",
+            message=format_error,
+        )
+
+    req = urllib.request.Request(
+        _HF_WHOAMI_URL,
+        headers={
+            "Authorization": f"Bearer {candidate}",
+            "Accept": "application/json",
+            "User-Agent": "LoRA-Studio",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=6.0) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            return HfTokenValidationResponse(
+                valid=False,
+                status="unauthorized",
+                message="Hugging Face rejected this token (invalid or revoked).",
+            )
+        if exc.code == 403:
+            return HfTokenValidationResponse(
+                valid=False,
+                status="forbidden",
+                message="Token lacks permission to authenticate with Hugging Face.",
+            )
+        return HfTokenValidationResponse(
+            valid=False,
+            status="network_error",
+            message=f"Hugging Face returned HTTP {exc.code} while verifying the token.",
+        )
+    except urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError:
+        return HfTokenValidationResponse(
+            valid=False,
+            status="network_error",
+            message="Could not reach Hugging Face to verify the token.",
+        )
+
+    username = payload.get("name") if isinstance(payload, dict) else None
+    auth_info = payload.get("auth") if isinstance(payload, dict) else None
+    token_type = auth_info.get("type") if isinstance(auth_info, dict) else None
+    return HfTokenValidationResponse(
+        valid=True,
+        status="valid",
+        message=f"Verified as {username}."
+        if isinstance(username, str) and username
+        else "Valid token.",
+        username=username if isinstance(username, str) else None,
+        token_type=token_type if isinstance(token_type, str) else None,
+    )
+
+
 def update_app_settings(patch: AppSettingsUpdate) -> AppSettingsResponse:
     if patch.clear_hf_token:
         _delete_setting(_KEY_HF_TOKEN)
     elif patch.hf_token is not None:
         cleaned = patch.hf_token.strip()
         if cleaned:
+            format_error = validate_hf_token_format(cleaned)
+            if format_error is not None:
+                raise ValueError(format_error)
             _upsert_setting(_KEY_HF_TOKEN, cleaned)
         else:
             _delete_setting(_KEY_HF_TOKEN)

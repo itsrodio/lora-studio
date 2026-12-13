@@ -276,6 +276,65 @@ def test_app_settings_and_hf_env(client: TestClient, monkeypatch: pytest.MonkeyP
     assert body["hf_offline_first"] is True
     assert body["hf_disable_hub_kernels"] is True
 
+    # Reject malformed token on PATCH
+    bad_patch = client.patch("/api/system/settings", json={"hf_token": "not-a-valid-token"})
+    assert bad_patch.status_code == 422
+
+    # Format validation via /validate-hf-token
+    bad_fmt = client.post(
+        "/api/system/settings/validate-hf-token",
+        json={"hf_token": "hf_bad"},
+    )
+    assert bad_fmt.status_code == 200
+    assert bad_fmt.json()["valid"] is False
+    assert bad_fmt.json()["status"] == "invalid_format"
+
+    # Online validation via /validate-hf-token (mocked whoami-v2)
+    import io
+    import urllib.error
+    import urllib.request
+
+    class _FakeResp:
+        def __init__(self, payload: bytes) -> None:
+            self._payload = payload
+
+        def read(self) -> bytes:
+            return self._payload
+
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda *_a, **_kw: _FakeResp(b'{"name":"octocat","auth":{"type":"access_token"}}'),
+    )
+    ok_val = client.post(
+        "/api/system/settings/validate-hf-token",
+        json={"hf_token": "hf_secret_1234567890abcd"},
+    )
+    assert ok_val.status_code == 200
+    assert ok_val.json()["valid"] is True
+    assert ok_val.json()["status"] == "valid"
+    assert ok_val.json()["username"] == "octocat"
+
+    def _raise_401(*_a: object, **_kw: object) -> object:
+        raise urllib.error.HTTPError(
+            "https://huggingface.co/api/whoami-v2", 401, "Unauthorized", {}, io.BytesIO(b"")
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _raise_401)
+    unauth_val = client.post(
+        "/api/system/settings/validate-hf-token",
+        json={"hf_token": "hf_secret_1234567890abcd"},
+    )
+    assert unauth_val.status_code == 200
+    assert unauth_val.json()["valid"] is False
+    assert unauth_val.json()["status"] == "unauthorized"
+
     # Save token + toggle flags
     upd = client.patch(
         "/api/system/settings",
@@ -293,6 +352,14 @@ def test_app_settings_and_hf_env(client: TestClient, monkeypatch: pytest.MonkeyP
     assert "secret" not in (upd_body["hf_token_preview"] or "")
     assert upd_body["hf_offline_first"] is False
     assert upd_body["hf_disable_hub_kernels"] is True
+
+    # Reveal saved token on explicit request
+    revealed = client.get("/api/system/settings/hf-token")
+    assert revealed.status_code == 200
+    assert revealed.json() == {
+        "hf_token": "hf_secret_1234567890abcd",
+        "hf_token_source": "settings",
+    }
 
     env = build_hf_env({})
     assert env["HF_TOKEN"] == "hf_secret_1234567890abcd"

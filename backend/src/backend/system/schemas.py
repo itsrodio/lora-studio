@@ -82,6 +82,33 @@ class AppSettingsResponse(BaseModel):
     hf_disable_hub_kernels: bool = True
 
 
+class HfTokenRevealResponse(BaseModel):
+    hf_token: str | None = None
+    hf_token_source: Literal["settings", "env", "none"] = "none"
+
+
+HfTokenValidationStatus = Literal[
+    "valid",
+    "invalid_format",
+    "unauthorized",
+    "forbidden",
+    "network_error",
+    "missing",
+]
+
+
+class HfTokenValidationRequest(BaseModel):
+    hf_token: str | None = None
+
+
+class HfTokenValidationResponse(BaseModel):
+    valid: bool
+    status: HfTokenValidationStatus
+    message: str
+    username: str | None = None
+    token_type: str | None = None
+
+
 class AppSettingsUpdate(BaseModel):
     hf_token: str | None = None
     clear_hf_token: bool = False
