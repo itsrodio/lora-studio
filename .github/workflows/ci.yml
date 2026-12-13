@@ -31,11 +31,14 @@ jobs:
       - name: Format check (oxfmt)
         run: pnpm run fmt:check
 
+      - name: Typecheck (tsc)
+        run: pnpm run typecheck
+
       - name: Build web
         run: pnpm run build:web
 
   backend:
-    name: Backend (ruff)
+    name: Backend (ruff & pytest)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -56,13 +59,46 @@ jobs:
       - name: Format check (ruff)
         run: uv run ruff format --check .
 
-  desktop:
-    name: Desktop (rustfmt & clippy)
+      - name: Test (pytest)
+        run: uv run pytest
+
+  shared-types:
+    name: Shared Types (OpenAPI drift)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: "pnpm"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          working-directory: backend
 
-      - name: Install Tauri system dependencies
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          uv sync --directory backend --locked --dev
+
+      - name: Verify generated OpenAPI and TypeScript types are up to date
+        run: |
+          pnpm run gen:types
+          git diff --exit-code packages/shared-types/
+
+  desktop:
+    name: Desktop (rustfmt & clippy - ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Tauri system dependencies (Linux)
+        if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
@@ -76,6 +112,7 @@ jobs:
           workspaces: apps/desktop -> target
 
       - name: Ensure frontendDist exists for tauri::generate_context!
+        shell: bash
         run: mkdir -p apps/web/dist
 
       - name: Format check (rustfmt)

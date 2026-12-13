@@ -17,11 +17,18 @@ pre-commit:
 
     - name: python-lint
       root: "backend/"
-      glob: "*.py"
-      run: |
-        uv run ruff check --fix {staged_files}
-        uv run ruff format {staged_files}
-      stage_fixed: true
+      group:
+        parallel: false
+        jobs:
+          - name: ruff-check
+            glob: "*.py"
+            run: uv run ruff check --fix {staged_files}
+            stage_fixed: true
+
+          - name: ruff-format
+            glob: "*.py"
+            run: uv run ruff format {staged_files}
+            stage_fixed: true
 
     - name: rust-fmt
       root: "apps/desktop/"

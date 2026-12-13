@@ -12,6 +12,8 @@ coverage/
 # Rust / Tauri
 target/
 apps/desktop/gen/schemas/
+apps/desktop/bin/
+apps/desktop/tauri.bundle-uv.conf.json
 
 # Python / uv
 .venv/
@@ -23,6 +25,16 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .mypy_cache/
+.coverage
+htmlcov/
+
+# Local databases & release staging artifacts
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+headless-stage/
+lora-studio-headless-*.tar.gz
 
 # Logs
 logs/
