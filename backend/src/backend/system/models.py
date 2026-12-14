@@ -14,6 +14,7 @@ from typing import Any
 import yaml
 
 from backend.db import get_conn
+from backend.path_safety import resolve_local_user_path
 from backend.system.schemas import (
     IndexedModelInfo,
     ModelArchitecture,
@@ -96,7 +97,7 @@ def set_managed_models_dir(raw_path: str | None) -> ModelStorageResponse:
         _delete_setting(_KEY_MANAGED_MODELS_DIR)
         return get_model_storage()
 
-    resolved = Path(cleaned).expanduser().resolve()
+    resolved = resolve_local_user_path(cleaned)
     if resolved.exists() and not resolved.is_dir():
         raise ValueError("Managed models path must be a directory, not a file.")
     resolved.mkdir(parents=True, exist_ok=True)
@@ -813,7 +814,7 @@ def add_model_path(
     if not cleaned:
         raise ValueError("Path cannot be empty.")
 
-    resolved = Path(cleaned).expanduser().resolve()
+    resolved = resolve_local_user_path(cleaned)
     if not resolved.is_dir():
         raise ValueError(f"Directory does not exist: {resolved}")
 

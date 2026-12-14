@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+import regex
 from PIL import Image, ImageOps
 
 from backend.config import get_thumbs_dir, get_uploads_dir
@@ -20,6 +21,7 @@ from backend.dataset.analysis import (
     analyze_image_file,
     classify_shot_framing,
     clean_caption_text,
+    collapse_repeated_commas,
     estimate_clip_tokens,
     extract_caption_terms,
     hamming_distance,
@@ -78,6 +80,10 @@ from backend.dataset.thumbnails import (
     schedule_thumbnail_generation,
 )
 from backend.db import get_conn
+from backend.path_safety import resolve_local_user_path, safe_relpath, safe_subpath
+
+_MAX_USER_REGEX_LENGTH = 512
+_USER_REGEX_TIMEOUT_SECONDS = 0.5
 
 
 @dataclass
@@ -311,8 +317,12 @@ def delete_dataset(dataset_id: str) -> bool:
         cursor = conn.execute("DELETE FROM datasets WHERE id = ?", (dataset_id,))
         deleted = cursor.rowcount > 0
     if deleted:
-        shutil.rmtree(get_uploads_dir() / dataset_id, ignore_errors=True)
-        shutil.rmtree(get_thumbs_dir() / dataset_id, ignore_errors=True)
+        for base in (get_uploads_dir(), get_thumbs_dir()):
+            try:
+                target_dir = safe_subpath(base, dataset_id)
+            except ValueError:
+                continue
+            shutil.rmtree(target_dir, ignore_errors=True)
     return deleted
 
 
@@ -481,14 +491,14 @@ def import_folder(dataset_id: str, folder_path: str, recursive: bool = False) ->
     if ds is None:
         raise DatasetNotFoundError("Dataset not found")
 
-    root = Path(folder_path).expanduser().resolve()
+    root = resolve_local_user_path(folder_path)
     if not root.is_dir():
         raise FileNotFoundError(f"Folder does not exist: {root}")
 
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT source_path FROM dataset_items WHERE dataset_id = ?",
-            (dataset_id,),
+            (ds.id,),
         ).fetchall()
     existing_paths = {row["source_path"] for row in rows}
 
@@ -500,7 +510,7 @@ def import_folder(dataset_id: str, folder_path: str, recursive: bool = False) ->
     errors: list[str] = []
 
     for img_path in candidates:
-        item, err = ingest_image_file(dataset_id, ds.target_resolution, img_path, existing_paths)
+        item, err = ingest_image_file(ds.id, ds.target_resolution, img_path, existing_paths)
         if err:
             errors.append(err)
         elif item is None:
@@ -522,8 +532,7 @@ def _ingest_archive_file(
     archive_path: Path,
     existing_paths: set[str],
 ) -> tuple[list[DatasetItem], int, list[str]]:
-    ds_upload_dir = get_uploads_dir() / dataset_id
-    extract_dir = ds_upload_dir / f"archive_{uuid.uuid4().hex[:8]}"
+    extract_dir = safe_subpath(get_uploads_dir(), dataset_id, f"archive_{uuid.uuid4().hex[:8]}")
     imported: list[DatasetItem] = []
     skipped = 0
     errors: list[str] = []
@@ -583,7 +592,7 @@ def import_paths(
     errors: list[str] = []
 
     for raw_path in paths:
-        target = Path(raw_path).expanduser().resolve()
+        target = resolve_local_user_path(raw_path)
         if not target.exists():
             errors.append(f"Path does not exist: {target}")
             continue
@@ -597,7 +606,7 @@ def import_paths(
                     continue
                 if is_supported_image(entry):
                     item, err = ingest_image_file(
-                        dataset_id, ds.target_resolution, entry, existing_paths
+                        ds.id, ds.target_resolution, entry, existing_paths
                     )
                     if err:
                         errors.append(err)
@@ -607,7 +616,7 @@ def import_paths(
                         imported.append(item)
                 elif is_supported_archive(entry):
                     arch_items, arch_skipped, arch_errors = _ingest_archive_file(
-                        dataset_id, ds.target_resolution, entry, existing_paths
+                        ds.id, ds.target_resolution, entry, existing_paths
                     )
                     imported.extend(arch_items)
                     skipped += arch_skipped
@@ -619,7 +628,7 @@ def import_paths(
             continue
 
         if is_supported_image(target):
-            item, err = ingest_image_file(dataset_id, ds.target_resolution, target, existing_paths)
+            item, err = ingest_image_file(ds.id, ds.target_resolution, target, existing_paths)
             if err:
                 errors.append(err)
             elif item is None:
@@ -628,7 +637,7 @@ def import_paths(
                 imported.append(item)
         elif is_supported_archive(target):
             arch_items, arch_skipped, arch_errors = _ingest_archive_file(
-                dataset_id, ds.target_resolution, target, existing_paths
+                ds.id, ds.target_resolution, target, existing_paths
             )
             imported.extend(arch_items)
             skipped += arch_skipped
@@ -724,8 +733,7 @@ def import_uploaded_files(
     if ds is None:
         raise DatasetNotFoundError("Dataset not found")
 
-    ds_upload_dir = get_uploads_dir() / dataset_id
-    batch_dir = ds_upload_dir / f"batch_{uuid.uuid4().hex[:8]}"
+    batch_dir = safe_subpath(get_uploads_dir(), ds.id, f"batch_{uuid.uuid4().hex[:8]}")
     batch_dir.mkdir(parents=True, exist_ok=True)
     batch_root = batch_dir.resolve()
 
@@ -737,8 +745,9 @@ def import_uploaded_files(
         rel = sanitize_relative_path(filename)
         if rel is None:
             continue
-        dest = (batch_root / rel).resolve()
-        if not dest.is_relative_to(batch_root):
+        try:
+            dest = safe_relpath(batch_root, rel)
+        except ValueError:
             skipped += 1
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -824,16 +833,16 @@ def prepare_managed_edit_target(dataset_id: str, item: DatasetItem) -> tuple[Pat
         return source, Path(item.original_path).resolve()
 
     if not is_managed:
-        edited_dir = uploads_root / dataset_id / "edited"
+        edited_dir = safe_subpath(uploads_root, dataset_id, "edited")
         edited_dir.mkdir(parents=True, exist_ok=True)
         suffix = source.suffix or ".png"
-        target = edited_dir / f"{item.id}{suffix}"
+        target = safe_subpath(edited_dir, f"{item.id}{suffix}")
         return target, source
 
-    originals_dir = uploads_root / dataset_id / "originals"
+    originals_dir = safe_subpath(uploads_root, dataset_id, "originals")
     originals_dir.mkdir(parents=True, exist_ok=True)
     suffix = source.suffix or ".png"
-    backup = originals_dir / f"{item.id}{suffix}"
+    backup = safe_subpath(originals_dir, f"{item.id}{suffix}")
     if not backup.exists():
         shutil.copy2(source, backup)
     return source, backup
@@ -953,7 +962,7 @@ def transform_item_image(
             if cur.is_relative_to(uploads_root) and cur != orig:
                 cleanup_after_commit = cur
         result = commit_modified_item_image(
-            dataset_id, item_id, restored_path, None, clear_crop=True
+            existing.dataset_id, existing.id, restored_path, None, clear_crop=True
         )
         if cleanup_after_commit is not None:
             cleanup_after_commit.unlink(missing_ok=True)
@@ -963,7 +972,7 @@ def transform_item_image(
     if not source.is_file():
         raise FileNotFoundError(f"Source image missing: {source}")
 
-    target_path, backup_path = prepare_managed_edit_target(dataset_id, existing)
+    target_path, backup_path = prepare_managed_edit_target(existing.dataset_id, existing)
 
     with Image.open(source) as raw:
         img = ImageOps.exif_transpose(raw)
@@ -1017,7 +1026,7 @@ def transform_item_image(
             raise
 
     return commit_modified_item_image(
-        dataset_id, item_id, target_path, backup_path, clear_crop=True
+        existing.dataset_id, existing.id, target_path, backup_path, clear_crop=True
     )
 
 
@@ -1027,7 +1036,7 @@ def delete_items(dataset_id: str, item_ids: list[str]) -> int:
     unique_ids = list(dict.fromkeys(item_ids))
     deleted_total = 0
     files_to_unlink: list[Path] = []
-    ds_uploads_root = (get_uploads_dir() / dataset_id).resolve()
+    ds_uploads_root = safe_subpath(get_uploads_dir(), dataset_id)
 
     with get_conn(immediate=True) as conn:
         for start in range(0, len(unique_ids), 500):
@@ -1150,7 +1159,7 @@ def _remove_trigger_phrase(caption: str, trigger: str) -> str:
     suffix = r"(?![a-zA-Z0-9])" if trigger[-1].isalnum() else ""
     pattern = re.compile(rf"{prefix}{escaped}{suffix}", re.IGNORECASE)
     cleaned = pattern.sub("", caption)
-    cleaned = re.sub(r"\s*,\s*(?:,\s*)+", ", ", cleaned)
+    cleaned = collapse_repeated_commas(cleaned)
     cleaned = re.sub(r"\s+([,.;!?])", r"\1", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
     return cleaned.strip(" ,;:-")
@@ -1237,20 +1246,42 @@ def batch_find_replace(dataset_id: str, req: BatchReplaceRequest) -> BatchResult
         items = [it for it in items if it.id in selected]
 
     flags = 0 if req.case_sensitive else re.IGNORECASE
-    try:
-        pattern = re.compile(req.find if req.use_regex else re.escape(req.find), flags)
-    except re.error as exc:
-        raise ValueError(f"Invalid regular expression: {exc}") from exc
+    literal_pattern: re.Pattern[str] | None = None
+    user_regex: regex.Pattern[str] | None = None
+    if req.use_regex:
+        if len(req.find) > _MAX_USER_REGEX_LENGTH:
+            raise ValueError(
+                f"Regular expression exceeds maximum allowed length ({_MAX_USER_REGEX_LENGTH})."
+            )
+        regex_flags = 0 if req.case_sensitive else regex.IGNORECASE
+        try:
+            user_regex = regex.compile(req.find, regex_flags)
+        except regex.error as exc:
+            raise ValueError(f"Invalid regular expression: {exc}") from exc
+    else:
+        literal_pattern = re.compile(re.escape(req.find), flags)
 
     changes: list[tuple[DatasetItem, str]] = []
     for item in items:
         try:
-            new_caption, match_count = pattern.subn(req.replace, item.caption)
-        except re.error as exc:
+            if user_regex is not None:
+                new_caption, match_count = user_regex.subn(
+                    req.replace,
+                    item.caption,
+                    timeout=_USER_REGEX_TIMEOUT_SECONDS,
+                )
+            else:
+                assert literal_pattern is not None
+                new_caption, match_count = literal_pattern.subn(req.replace, item.caption)
+        except TimeoutError as exc:
+            raise ValueError(
+                "Regular expression timed out while matching captions (pattern too complex)."
+            ) from exc
+        except (re.error, regex.error) as exc:
             raise ValueError(f"Invalid replacement template: {exc}") from exc
         if match_count == 0:
             continue
-        new_caption = re.sub(r"\s*,\s*(?:,\s*)+", ", ", new_caption)
+        new_caption = collapse_repeated_commas(new_caption)
         new_caption = re.sub(r"\s{2,}", " ", new_caption).strip(" ,")
         if new_caption != item.caption:
             changes.append((item, new_caption))

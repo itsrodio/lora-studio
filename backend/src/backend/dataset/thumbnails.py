@@ -8,6 +8,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 from backend.config import get_thumbs_dir
+from backend.path_safety import safe_subpath
 
 SUPPORTED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif"}
 THUMB_MAX_SIZE = 384
@@ -30,9 +31,9 @@ def read_sidecar_caption(image_path: Path) -> str:
 
 
 def get_thumb_path(dataset_id: str, item_id: str) -> Path:
-    ds_dir = get_thumbs_dir() / dataset_id
+    ds_dir = safe_subpath(get_thumbs_dir(), dataset_id)
     ds_dir.mkdir(parents=True, exist_ok=True)
-    return ds_dir / f"{item_id}.webp"
+    return safe_subpath(ds_dir, f"{item_id}.webp")
 
 
 def generate_thumbnail(source_path: Path, thumb_path: Path) -> bool:
