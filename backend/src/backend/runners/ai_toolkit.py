@@ -24,6 +24,7 @@ from PIL import Image, ImageDraw, ImageOps
 from backend.config import get_engines_dir, get_jobs_dir, get_ml_python
 from backend.dataset import service as dataset_service
 from backend.db import get_conn
+from backend.path_safety import resolve_local_user_path, safe_subpath
 from backend.process_utils import terminate_process_tree
 from backend.runners.presets import BASE_MODELS
 from backend.runners.schemas import (
@@ -272,7 +273,8 @@ def export_dataset_for_training(
 def _resolve_ai_toolkit_run_py(custom_path: str | None) -> Path | None:
     candidates: list[Path] = []
     if custom_path:
-        candidates.append(Path(custom_path).expanduser())
+        with contextlib.suppress(ValueError):
+            candidates.append(resolve_local_user_path(custom_path))
     env_path = os.environ.get("AI_TOOLKIT_PATH")
     if env_path:
         candidates.append(Path(env_path).expanduser())
@@ -899,7 +901,7 @@ class TrainingManager:
         active: _ActiveJob,
     ) -> None:
         """Runs a lightweight end-to-end pipeline verification without GPU weights."""
-        samples_dir = output_dir / _slugify(config.name) / "samples"
+        samples_dir = safe_subpath(output_dir, _slugify(config.name), "samples")
         samples_dir.mkdir(parents=True, exist_ok=True)
         total = config.steps
         num_ticks = 20

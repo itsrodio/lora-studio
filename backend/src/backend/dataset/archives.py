@@ -5,6 +5,8 @@ import zipfile
 from pathlib import Path
 from typing import BinaryIO
 
+from backend.path_safety import safe_relpath
+
 ARCHIVE_SUFFIXES: tuple[str, ...] = (
     ".tar.gz",
     ".tar.bz2",
@@ -131,8 +133,9 @@ def extract_archive(
                     rel = sanitize_relative_path(info.filename)
                     if rel is None:
                         continue
-                    target = (dest_root / rel).resolve()
-                    if not target.is_relative_to(dest_root):
+                    try:
+                        target = safe_relpath(dest_root, rel)
+                    except ValueError:
                         continue
                     extracted_files += 1
                     if extracted_files > max_files:
@@ -174,8 +177,9 @@ def extract_archive(
                     rel = sanitize_relative_path(member.name)
                     if rel is None:
                         continue
-                    target = (dest_root / rel).resolve()
-                    if not target.is_relative_to(dest_root):
+                    try:
+                        target = safe_relpath(dest_root, rel)
+                    except ValueError:
                         continue
                     extracted_files += 1
                     if extracted_files > max_files:

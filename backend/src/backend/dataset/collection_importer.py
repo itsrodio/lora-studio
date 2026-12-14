@@ -29,6 +29,7 @@ from backend.dataset.schemas import (
     ImportResult,
 )
 from backend.dataset.thumbnails import is_supported_image
+from backend.path_safety import resolve_local_user_path, safe_relpath
 
 _KOHYA_DIR_RE = re.compile(r"^(\d+)_(.+)$")
 _EXPORT_SUFFIX_RE = re.compile(
@@ -360,8 +361,9 @@ def import_collection_from_uploads(
                 continue
             if fallback_name is None:
                 fallback_name = rel.parts[0] if len(rel.parts) > 1 else _strip_archive_ext(rel.name)
-            dest = (staging_root / rel).resolve()
-            if not dest.is_relative_to(staging_root):
+            try:
+                dest = safe_relpath(staging_root, rel)
+            except ValueError:
                 continue
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(content)
@@ -394,7 +396,7 @@ def import_collection_from_paths(
     if not paths:
         raise ValueError("No paths provided")
 
-    resolved_targets = [Path(p).expanduser().resolve() for p in paths]
+    resolved_targets = [resolve_local_user_path(p) for p in paths]
     missing = [str(p) for p in resolved_targets if not p.exists()]
     if missing:
         raise FileNotFoundError(f"Path does not exist: {missing[0]}")

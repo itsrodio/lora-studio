@@ -22,6 +22,7 @@ from backend.dataset.schemas import (
     DatasetSummary,
     ExportImageFormat,
 )
+from backend.path_safety import resolve_local_user_path, safe_relpath
 
 MANIFEST_FILENAME = "lora_studio_manifest.json"
 _SAFE_SLUG_RE = re.compile(r"[^a-zA-Z0-9._-]+")
@@ -296,7 +297,7 @@ def export_dataset_to_folder(
     if ds is None:
         raise service.DatasetNotFoundError("Dataset not found")
 
-    dest_dir = Path(req.destination_path).expanduser()
+    dest_dir = resolve_local_user_path(req.destination_path)
     if dest_dir.exists() and not dest_dir.is_dir():
         raise FileExistsError(f"Destination is not a directory: {dest_dir}")
 
@@ -308,8 +309,9 @@ def export_dataset_to_folder(
     dest_root = dest_dir.resolve()
 
     def _write_disk(rel_path: str, content: bytes) -> int:
-        target = (dest_root / rel_path).resolve()
-        if not target.is_relative_to(dest_root):
+        try:
+            target = safe_relpath(dest_root, rel_path)
+        except ValueError:
             return 0
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)

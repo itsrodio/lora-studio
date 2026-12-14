@@ -57,6 +57,7 @@ from backend.dataset.schemas import (
 )
 from backend.dataset.thumbnails import generate_thumbnail, get_thumb_path
 from backend.dataset.upscale_manager import upscale_manager
+from backend.path_safety import safe_relpath, safe_subpath
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
@@ -91,8 +92,9 @@ async def _stream_uploads_to_dir(
                 if len(rel.parts) > 1
                 else collection_importer._strip_archive_ext(rel.name)
             )
-        dest = (dest_root / rel).resolve()
-        if not dest.is_relative_to(dest_root):
+        try:
+            dest = safe_relpath(dest_root, rel)
+        except ValueError:
             skipped += 1
             await upload.close()
             continue
@@ -288,9 +290,10 @@ async def upload_dataset_images(
     dataset_id: str,
     files: list[UploadFile] = File(...),  # noqa: B008
 ) -> ImportResult:
-    if await asyncio.to_thread(service.get_dataset, dataset_id) is None:
+    ds = await asyncio.to_thread(service.get_dataset, dataset_id)
+    if ds is None:
         raise HTTPException(status_code=404, detail="Dataset not found")
-    batch_dir = get_uploads_dir() / dataset_id / f"batch_{uuid.uuid4().hex[:8]}"
+    batch_dir = safe_subpath(get_uploads_dir(), ds.id, f"batch_{uuid.uuid4().hex[:8]}")
     try:
         staged_archives, errors, skipped, _ = await _stream_uploads_to_dir(
             files,
@@ -299,7 +302,7 @@ async def upload_dataset_images(
         )
         return await asyncio.to_thread(
             service.import_staged_dir,
-            dataset_id,
+            ds.id,
             batch_dir,
             staged_archives,
             initial_errors=errors,
@@ -371,9 +374,10 @@ def transform_dataset_item(
     operation_id="deleteDatasetItems",
 )
 def delete_dataset_items(dataset_id: str, payload: DeleteItemsRequest) -> BatchResult:
-    if service.get_dataset(dataset_id) is None:
+    ds = service.get_dataset(dataset_id)
+    if ds is None:
         raise HTTPException(status_code=404, detail="Dataset not found")
-    deleted = service.delete_items(dataset_id, payload.item_ids)
+    deleted = service.delete_items(ds.id, payload.item_ids)
     return BatchResult(updated_count=deleted, matched_count=deleted)
 
 
@@ -396,7 +400,7 @@ def get_item_thumbnail(dataset_id: str, item_id: str) -> FileResponse:
     item = service.get_item(dataset_id, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Dataset item not found")
-    thumb_path = get_thumb_path(dataset_id, item_id)
+    thumb_path = get_thumb_path(item.dataset_id, item.id)
     source = Path(item.source_path)
     if not thumb_path.is_file():
         if not source.is_file():
@@ -577,7 +581,7 @@ def export_dataset_folder(
         return exporter.export_dataset_to_folder(dataset_id, payload)
     except service.DatasetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except (LookupError, FileExistsError, OSError) as exc:
+    except (LookupError, FileExistsError, OSError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 

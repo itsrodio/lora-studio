@@ -275,6 +275,30 @@ _DEFAULT_VLM_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
 )
 
 
+def collapse_repeated_commas(text: str) -> str:
+    """Collapse runs of two or more commas (with optional surrounding whitespace) into ', '."""
+    if "," not in text:
+        return text
+    parts = text.split(",")
+    out: list[str] = [parts[0]]
+    i = 1
+    n = len(parts)
+    while i < n:
+        if i < n - 1 and not parts[i].strip():
+            j = i + 1
+            while j < n - 1 and not parts[j].strip():
+                j += 1
+            out[-1] = out[-1].rstrip()
+            out.append(", ")
+            out.append(parts[j].lstrip())
+            i = j + 1
+        else:
+            out.append(",")
+            out.append(parts[i])
+            i += 1
+    return "".join(out)
+
+
 def clean_caption_text(
     caption: str,
     phrases: list[str],
@@ -295,7 +319,7 @@ def clean_caption_text(
         text = pattern.sub("", text)
 
     if normalize_whitespace:
-        text = re.sub(r"\s*,\s*(?:,\s*)+", ", ", text)
+        text = collapse_repeated_commas(text)
         text = re.sub(r"\s+\.", ".", text)
         text = re.sub(r"\s+,", ",", text)
         text = re.sub(r"\s{2,}", " ", text)
