@@ -103,7 +103,7 @@ jobs:
           Set-Content -Path apps/desktop/tauri.bundle-uv.conf.json -Value '{"bundle":{"resources":{"bin/uv.exe":"bin/uv.exe"}}}'
 
       - name: Build & upload Tauri installers
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
