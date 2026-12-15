@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
+      release_id: ${{ steps.release.outputs.id }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - uses: actions/create-github-app-token@v3
@@ -102,6 +103,20 @@ jobs:
           Remove-Item uv.zip -Force
           Set-Content -Path apps/desktop/tauri.bundle-uv.conf.json -Value '{"bundle":{"resources":{"bin/uv.exe":"bin/uv.exe"}}}'
 
+      - name: Resolve GitHub Release ID
+        id: resolve_release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+        run: |
+          if [ -n "$RELEASE_ID" ]; then
+            echo "release_id=$RELEASE_ID" >> "$GITHUB_OUTPUT"
+          else
+            ID=$(gh release view "$TAG_NAME" --json databaseId --jq '.databaseId')
+            echo "release_id=$ID" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build & upload Tauri installers
         uses: tauri-apps/tauri-action@v1
         env:
@@ -111,7 +126,7 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: pnpm exec tauri
-          tagName: ${{ env.TAG_NAME }}
+          releaseId: ${{ steps.resolve_release.outputs.release_id }}
           includeUpdaterJson: true
           args: --config tauri.bundle-uv.conf.json ${{ matrix.args }}
 
