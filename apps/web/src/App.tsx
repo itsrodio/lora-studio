@@ -59,6 +59,7 @@ export default function App() {
   const { theme, setTheme, resolvedTheme, systemTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsScope, setSettingsScope] = useState<SettingsScope>("general");
+  const [settingsVersion, setSettingsVersion] = useState(0);
   const [visitedTabs, setVisitedTabs] = useState<Set<StudioTab>>(() => new Set([tab]));
 
   if (!visitedTabs.has(tab)) {
@@ -338,6 +339,8 @@ export default function App() {
                       routeJobId={route.tab === "training" ? route.jobId : null}
                       isActiveTab={tab === "training"}
                       onNavigateRoute={navigate}
+                      onOpenSettings={openSettings}
+                      settingsVersion={settingsVersion}
                     />
                   </Suspense>
                 </div>
@@ -354,7 +357,10 @@ export default function App() {
           <SettingsModal
             open={settingsOpen}
             initialScope={settingsScope}
-            onClose={() => setSettingsOpen(false)}
+            onClose={() => {
+              setSettingsOpen(false);
+              setSettingsVersion((v) => v + 1);
+            }}
             theme={theme}
             systemTheme={systemTheme}
             onThemeChange={setTheme}

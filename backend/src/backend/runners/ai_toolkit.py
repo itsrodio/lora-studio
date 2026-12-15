@@ -31,6 +31,12 @@ from backend.process_utils import (
     clean_subprocess_line,
     terminate_process_tree,
 )
+from backend.runners.diagnostics import (
+    diagnose_training_failure,
+    find_cached_base_model,
+    resolve_job_log_path,
+    safe_read_log_tail,
+)
 from backend.runners.engine_installer import (
     inspect_ai_toolkit_engine,
     resolve_ai_toolkit_dir,
@@ -40,13 +46,13 @@ from backend.runners.presets import BASE_MODELS
 from backend.runners.schemas import (
     SampleImage,
     TrainingConfig,
+    TrainingDiagnosis,
     TrainingJob,
     TrainingMetricPoint,
     TrainingPhase,
     YamlPreviewResponse,
 )
 from backend.system.ml_runtime import format_exception
-from backend.system.models import resolve_local_model_path
 from backend.system.profiler import collect_system_info
 from backend.system.settings import build_hf_env
 
@@ -312,9 +318,7 @@ def build_ai_toolkit_yaml(
     """Translate clean Pydantic TrainingConfig into a valid ostris/ai-toolkit YAML."""
     model_meta = BASE_MODELS[config.base_model]
     model_path = (
-        config.custom_model_path
-        or resolve_local_model_path(model_meta.hf_repo)
-        or model_meta.hf_repo
+        config.custom_model_path or find_cached_base_model(model_meta.hf_repo) or model_meta.hf_repo
     )
     job_slug = _slugify(config.name)
     warnings: list[str] = []
@@ -583,6 +587,7 @@ class _ActiveJob:
     phase: TrainingPhase | None = None
     phase_message: str | None = None
     phase_progress: int | None = None
+    log_path: Path | None = None
     logs: list[str] = field(default_factory=list)
     subscribers: set[asyncio.Queue[dict[str, Any]]] = field(default_factory=set)
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -635,6 +640,8 @@ class TrainingManager:
             else (_find_latest_safetensors(work_dir) if include_details else None)
         )
         has_artifact = bool(artifact and artifact.is_file())
+        log_path = resolve_job_log_path(work_dir) if include_details else None
+        has_log = log_path is not None
 
         phase: TrainingPhase | None = None
         phase_message: str | None = None
@@ -645,6 +652,20 @@ class TrainingManager:
                 phase = active.phase
                 phase_message = active.phase_message
                 phase_progress = active.phase_progress
+
+        diagnosis: TrainingDiagnosis | None = None
+        if include_details and row["status"] in ("failed", "stopped"):
+            diag_logs: list[str] = []
+            if active is not None and active.logs:
+                diag_logs = list(active.logs[-200:])
+            elif log_path is not None:
+                diag_logs = safe_read_log_tail(log_path, max_lines=200)
+            diagnosis = diagnose_training_failure(
+                row["error_message"],
+                diag_logs,
+                base_model=str(row["base_model"]),
+                status=str(row["status"]),
+            )
 
         return TrainingJob(
             id=job_id,
@@ -666,7 +687,9 @@ class TrainingManager:
             phase_progress=phase_progress,
             has_artifact=has_artifact,
             artifact_filename=artifact.name if has_artifact and artifact else None,
+            has_log=has_log,
             error_message=row["error_message"],
+            diagnosis=diagnosis,
             metrics=metrics,
             samples=samples,
             created_at=row["created_at"],
@@ -722,6 +745,18 @@ class TrainingManager:
                 return p
         work_dir = Path(row["work_dir"]) if row["work_dir"] else None
         return _find_latest_safetensors(work_dir)
+
+    def get_log_path(self, job_id: str) -> tuple[Path, str] | None:
+        with get_conn() as conn:
+            row = conn.execute(
+                "SELECT name, work_dir FROM training_jobs WHERE id = ?", (job_id,)
+            ).fetchone()
+        if row is None or not row["work_dir"]:
+            return None
+        log_path = resolve_job_log_path(Path(row["work_dir"]))
+        if log_path is None:
+            return None
+        return (log_path, f"{_slugify(str(row['name']))}_{job_id}.log")
 
     def delete_job(self, job_id: str) -> bool:
         active = self._active.get(job_id)
@@ -864,7 +899,11 @@ class TrainingManager:
 
         await asyncio.to_thread(_insert_job)
 
-        active = _ActiveJob()
+        log_path = work_dir / "train.log"
+        with contextlib.suppress(OSError):
+            log_path.write_text("", encoding="utf-8")
+
+        active = _ActiveJob(log_path=log_path)
         self._active[job_id] = active
         active.task = asyncio.create_task(
             self._execute_job(
@@ -952,7 +991,18 @@ class TrainingManager:
 
         await asyncio.to_thread(_reset_job_for_resume)
 
-        active = _ActiveJob(current_step=job.current_step if has_checkpoint else 0)
+        log_path = work_dir / "train.log"
+        if has_checkpoint:
+            with contextlib.suppress(OSError), log_path.open("a", encoding="utf-8") as fh:
+                fh.write(f"\n[LoRA Studio] --- Resuming run at {_now_iso()} ---\n")
+        else:
+            with contextlib.suppress(OSError):
+                log_path.write_text("", encoding="utf-8")
+
+        active = _ActiveJob(
+            current_step=job.current_step if has_checkpoint else 0,
+            log_path=log_path,
+        )
         self._active[job_id] = active
         active.task = asyncio.create_task(
             self._execute_job(
@@ -988,6 +1038,12 @@ class TrainingManager:
                 active.logs.append(line)
                 if len(active.logs) > 500:
                     active.logs = active.logs[-500:]
+            if not replaced and active.log_path is not None:
+                with (
+                    contextlib.suppress(OSError),
+                    active.log_path.open("a", encoding="utf-8") as fh,
+                ):
+                    fh.write(line + "\n")
         self._broadcast(job_id, {"type": "log", "line": line, "replace_last": replaced})
 
     def _set_phase(
@@ -1600,7 +1656,16 @@ class TrainingManager:
             active = None
 
         if job.status in ("completed", "stopped", "failed") or active is None:
-            logs_snap = list(active.logs[-100:]) if active is not None else []
+            if active is not None and active.logs:
+                logs_snap = list(active.logs[-300:])
+            else:
+                work_dir = Path(job.work_dir) if job.work_dir else None
+                log_path = resolve_job_log_path(work_dir)
+                logs_snap = (
+                    await asyncio.to_thread(safe_read_log_tail, log_path, 300)
+                    if log_path is not None
+                    else []
+                )
             snap = json.dumps({"type": "snapshot", "job": job.model_dump(), "logs": logs_snap})
             yield f"data: {snap}\n\n"
             return
@@ -1609,7 +1674,7 @@ class TrainingManager:
         active.subscribers.add(queue)
         try:
             snap = json.dumps(
-                {"type": "snapshot", "job": job.model_dump(), "logs": active.logs[-100:]}
+                {"type": "snapshot", "job": job.model_dump(), "logs": active.logs[-300:]}
             )
             yield f"data: {snap}\n\n"
             while True:

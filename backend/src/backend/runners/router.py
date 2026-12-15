@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 
 from backend.runners.ai_toolkit import build_ai_toolkit_yaml, training_manager
+from backend.runners.diagnostics import run_training_preflight
 from backend.runners.engine_installer import inspect_ai_toolkit_engine, training_engine_manager
 from backend.runners.presets import build_training_presets
 from backend.runners.schemas import (
@@ -14,6 +15,7 @@ from backend.runners.schemas import (
     TrainingEngineInstallStatus,
     TrainingEngineStatusResponse,
     TrainingJob,
+    TrainingPreflightResponse,
     TrainingPresetsResponse,
     YamlPreviewResponse,
 )
@@ -78,6 +80,15 @@ async def stream_training_engine_install() -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post(
+    "/preflight",
+    response_model=TrainingPreflightResponse,
+    operation_id="preflightTrainingJob",
+)
+async def preflight_training_job(config: TrainingConfig) -> TrainingPreflightResponse:
+    return await asyncio.to_thread(run_training_preflight, config)
 
 
 @router.post(
@@ -175,4 +186,17 @@ def export_training_artifact(job_id: str) -> FileResponse:
         artifact,
         media_type="application/octet-stream",
         filename=artifact.name,
+    )
+
+
+@router.get("/jobs/{job_id}/log", include_in_schema=False)
+def download_training_log(job_id: str) -> FileResponse:
+    result = training_manager.get_log_path(job_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="No training log available yet")
+    log_path, filename = result
+    return FileResponse(
+        log_path,
+        media_type="text/plain; charset=utf-8",
+        filename=filename,
     )
