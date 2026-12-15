@@ -53,6 +53,7 @@ Commits are validated by `commitlint` using [Conventional Commits](https://www.c
 
 - `feat: ...` — new features (triggers minor version bump)
 - `fix: ...` — bug fixes (triggers patch version bump)
+- `ui: ...` — UI and UX refinements (shown under 🎨 UI in the changelog)
 - `docs: ...` — documentation updates
 - `refactor: ...` — code refactoring without behavior changes
 - `perf: ...` — performance improvements
