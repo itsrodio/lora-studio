@@ -12,6 +12,8 @@ export function taskKindLabel(kind: ActiveTaskInfo["kind"]): string {
       return "LoRA Training";
     case "runtime_install":
       return "ML Runtime";
+    case "engine_install":
+      return "Training Engine";
   }
 }
 
@@ -26,6 +28,7 @@ export function formatTaskTitle(task: ActiveTaskInfo): string {
     case "upscale":
       return `Upscaling (${task.subtitle || "AI"}): ${task.label}`;
     case "runtime_install":
+    case "engine_install":
       return task.label;
   }
 }

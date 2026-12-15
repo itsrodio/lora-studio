@@ -11,6 +11,7 @@ import type { TrainingMetricPoint } from "@/lib/api";
 
 interface LossChartProps {
   metrics: TrainingMetricPoint[];
+  isRunning?: boolean;
 }
 
 const chartConfig = {
@@ -20,7 +21,7 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
-export function LossChart({ metrics }: LossChartProps) {
+export function LossChart({ metrics, isRunning = true }: LossChartProps) {
   if (metrics.length === 0) {
     return (
       <Empty className="h-48 border border-border bg-background/40 p-4">
@@ -29,7 +30,9 @@ export function LossChart({ metrics }: LossChartProps) {
             <Activity />
           </EmptyMedia>
           <EmptyDescription className="text-xs">
-            Waiting for first loss telemetry point...
+            {isRunning
+              ? "Waiting for first loss telemetry point..."
+              : "No loss metrics recorded for this run."}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

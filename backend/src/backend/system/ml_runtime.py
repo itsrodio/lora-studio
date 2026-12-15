@@ -14,7 +14,11 @@ from pathlib import Path
 from typing import Any
 
 from backend.config import get_ml_python, get_ml_venv_dir
-from backend.process_utils import terminate_process_tree
+from backend.process_utils import (
+    apply_no_color_env,
+    clean_subprocess_line,
+    terminate_process_tree,
+)
 from backend.system.schemas import RuntimeInstallStatus
 
 _PYTORCH_CU124_INDEX = "https://download.pytorch.org/whl/cu124"
@@ -77,7 +81,7 @@ def inspect_ml_venv() -> dict[str, Any]:
     }
 
 
-def _find_uv() -> str | None:
+def find_uv() -> str | None:
     env_uv = os.environ.get("LORA_STUDIO_UV_BIN", "").strip()
     if env_uv and Path(env_uv).is_file():
         return env_uv
@@ -94,7 +98,10 @@ def _find_uv() -> str | None:
     return None
 
 
-def _resolve_python_312_arg() -> str:
+_find_uv = find_uv
+
+
+def resolve_python_312_arg() -> str:
     """Resolve a concrete Python 3.12 interpreter path when available.
 
     On Windows, launching the app elevated (e.g. from the MSI installer) causes
@@ -117,6 +124,9 @@ def _resolve_python_312_arg() -> str:
                     if candidate.is_file():
                         return str(candidate)
     return "3.12"
+
+
+_resolve_python_312_arg = resolve_python_312_arg
 
 
 class _InstallCancelledError(RuntimeError):
@@ -231,6 +241,10 @@ class MlRuntimeManager:
         self._update_status(loop, progress=start_pct, message=step_msg)
         self._append_log(loop, f"$ {' '.join(args)}")
 
+        env = apply_no_color_env(dict(os.environ))
+        env["PYTHONUNBUFFERED"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+
         creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         proc: subprocess.Popen[str] | None = None
         try:
@@ -241,6 +255,7 @@ class MlRuntimeManager:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
+                env=env,
                 creationflags=creationflags,
             )
             with self._state.lock:
@@ -260,7 +275,7 @@ class MlRuntimeManager:
             tail_lines: list[str] = []
             assert proc.stdout is not None
             for raw in proc.stdout:
-                line = raw.rstrip()
+                line = clean_subprocess_line(raw)
                 if not line:
                     continue
                 self._append_log(loop, line)

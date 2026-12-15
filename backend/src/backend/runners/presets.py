@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from backend.runners.engine_installer import inspect_ai_toolkit_engine
 from backend.runners.schemas import (
     BaseModelId,
     BaseModelOption,
@@ -75,15 +76,15 @@ def build_training_presets() -> TrainingPresetsResponse:
             vram_gb=8,
             recommended=tier in ("8gb", "cpu"),
             description=(
-                "Aggressive offloading, 4-bit quantization, 512–768px buckets. "
-                "Best with SDXL or quantized Flux."
+                "Fits inside 8 GB VRAM without PCIe spillover: 512px buckets, rank 8, "
+                "low-VRAM offloading & gradient checkpointing."
             ),
             overrides=VramPresetOverrides(
                 lora_rank=8,
                 lora_alpha=8,
                 batch_size=1,
-                gradient_accumulation=2,
-                resolution=[512, 768],
+                gradient_accumulation=1,
+                resolution=[512],
                 optimizer="adamw8bit",
                 dtype=dtype,
                 quantize=True,
@@ -158,14 +159,17 @@ def build_training_presets() -> TrainingPresetsResponse:
         ),
     ]
 
+    engine_health = inspect_ai_toolkit_engine()
+
     return TrainingPresetsResponse(
         detected_gpu=primary_gpu.name if primary_gpu else None,
         detected_vram_mb=primary_gpu.vram_total_mb if primary_gpu else 0,
         recommended_tier=tier,
         supports_bf16=supports_bf16,
         supports_fp8=supports_fp8,
-        ai_toolkit_installed=sys_info.environment.ai_toolkit_installed,
-        ai_toolkit_path=sys_info.environment.ai_toolkit_path,
+        ai_toolkit_installed=engine_health.installed,
+        ai_toolkit_path=engine_health.engine_path,
+        engine_health=engine_health,
         models=list(BASE_MODELS.values()),
         presets=presets,
     )

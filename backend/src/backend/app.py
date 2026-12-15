@@ -21,6 +21,7 @@ from backend.dataset.thumbnails import shutdown_thumbnail_executor
 from backend.dataset.upscale_manager import upscale_manager
 from backend.db import init_db
 from backend.runners.ai_toolkit import training_manager
+from backend.runners.engine_installer import training_engine_manager
 from backend.runners.router import router as training_router
 from backend.system.ml_runtime import ml_runtime_manager
 from backend.system.models import ensure_initial_model_discovery
@@ -37,6 +38,7 @@ def _extra_cors_origins() -> list[str]:
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
+    training_manager.reconcile_orphaned_jobs()
     discovery_cancel = threading.Event()
     discovery_task: asyncio.Task[None] | None = None
     if os.environ.get("LORA_STUDIO_DISABLE_AUTO_DISCOVERY") != "1":
@@ -57,6 +59,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             autocrop_manager.stop_all_active(),
             upscale_manager.stop_all_active(),
             ml_runtime_manager.stop_install(reason="Installation cancelled on app exit."),
+            training_engine_manager.stop_install(reason="Installation cancelled on app exit."),
             return_exceptions=True,
         )
         shutdown_thumbnail_executor()

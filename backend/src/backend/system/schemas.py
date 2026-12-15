@@ -55,6 +55,7 @@ class EnvironmentInfo(BaseModel):
     spandrel_installed: bool = False
     ml_venv_path: str | None = None
     ai_toolkit_installed: bool = False
+    ai_toolkit_ready: bool = False
     ai_toolkit_path: str | None = None
 
 
@@ -117,7 +118,9 @@ class AppSettingsUpdate(BaseModel):
     hf_disable_hub_kernels: bool | None = None
 
 
-ActiveTaskKind = Literal["training", "autotag", "autocrop", "upscale", "runtime_install"]
+ActiveTaskKind = Literal[
+    "training", "autotag", "autocrop", "upscale", "runtime_install", "engine_install"
+]
 
 
 class ActiveTaskInfo(BaseModel):

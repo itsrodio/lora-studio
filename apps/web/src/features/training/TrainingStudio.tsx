@@ -1,7 +1,7 @@
 import { AlertTriangle, FileCode2, Flame, PanelLeft, Play, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -55,12 +55,15 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TrainingEngineCard } from "@/features/training/TrainingEngineCard";
 import { TrainingMonitor } from "@/features/training/TrainingMonitor";
+import { YamlCodeBlock } from "@/features/training/YamlCodeBlock";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import {
   api,
   type DatasetSummary,
   type TrainingConfig,
+  type TrainingEngineHealth,
   type TrainingJob,
   type TrainingPresetsResponse,
   type VramPreset,
@@ -81,6 +84,25 @@ interface TrainingStudioProps {
   routeJobId: string | null;
   isActiveTab: boolean;
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
+}
+
+const STEP_PRESETS = [500, 800, 1000, 1200, 1500, 2000] as const;
+
+const DEFAULT_SAMPLE_PROMPTS = [
+  "studio portrait photo, natural lighting, sharp focus",
+  "candid outdoor photograph, golden hour, 85mm lens",
+] as const;
+
+function buildDefaultPromptsText(triggerWord: string): string {
+  const tw = triggerWord.trim();
+  return DEFAULT_SAMPLE_PROMPTS.map((p) => (tw ? `${tw}, ${p}` : p)).join("\n");
+}
+
+function recommendStepsForDataset(imageCount: number | undefined, modelDefault: number): number {
+  if (!imageCount || imageCount <= 0) return modelDefault;
+  // Rule of thumb for photo LoRA: ~40 steps per image, rounded to nearest 100, clamped [400, 3000]
+  const raw = Math.round((imageCount * 40) / 100) * 100;
+  return Math.max(400, Math.min(3000, raw));
 }
 
 const OPTIMIZER_OPTIONS: ReadonlyArray<{
@@ -174,9 +196,7 @@ export function TrainingStudio({
     dry_run: false,
   });
 
-  const [promptsText, setPromptsText] = useState(
-    "studio portrait photo, natural lighting, sharp focus\ncandid outdoor photograph, golden hour, 85mm lens",
-  );
+  const [customPromptsText, setCustomPromptsText] = useState<string | null>(null);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [yamlPreview, setYamlPreview] = useState<YamlPreviewResponse | null>(null);
   const [yamlOpen, setYamlOpen] = useState(false);
@@ -190,6 +210,25 @@ export function TrainingStudio({
     selectedJobIdRef.current = selectedJobId;
     activePresetIdRef.current = activePresetId;
   });
+
+  const handleEngineHealthChanged = useCallback(
+    (health: TrainingEngineHealth, options?: { fromInstall?: boolean }) => {
+      setPresetsData((prev) =>
+        prev
+          ? {
+              ...prev,
+              ai_toolkit_installed: Boolean(health.installed),
+              ai_toolkit_path: health.engine_path ?? null,
+              engine_health: health,
+            }
+          : prev,
+      );
+      if (options?.fromInstall && health.ready) {
+        setConfig((prev) => (prev.dry_run ? { ...prev, dry_run: false } : prev));
+      }
+    },
+    [],
+  );
 
   const handleJobUpdated = useCallback((fresh: TrainingJob) => {
     setJobs((prev) => prev.map((j) => (j.id === fresh.id ? fresh : j)));
@@ -254,7 +293,7 @@ export function TrainingStudio({
         setConfig((prev) => ({
           ...prev,
           ...recommended.overrides,
-          dry_run: !presetRes.ai_toolkit_installed,
+          dry_run: !presetRes.engine_health?.ready,
         }));
       }
 
@@ -294,6 +333,21 @@ export function TrainingStudio({
     onNavigateRoute({ tab: "training", jobId: null });
   }, [onNavigateRoute]);
 
+  const handleEditJobConfig = useCallback(
+    (sourceJob: TrainingJob) => {
+      setConfig({
+        ...sourceJob.config,
+        name:
+          sourceJob.status === "completed" ? `${sourceJob.config.name}-v2` : sourceJob.config.name,
+      });
+      setCustomPromptsText((sourceJob.config.sample_prompts ?? []).join("\n"));
+      setError(null);
+      openConfigureMode();
+      toast.info(`Loaded configuration from "${sourceJob.name}"`);
+    },
+    [openConfigureMode],
+  );
+
   const openMonitorJob = useCallback(
     (jobId: string) => {
       setSelectedJobId(jobId);
@@ -304,9 +358,12 @@ export function TrainingStudio({
     [onNavigateRoute],
   );
 
+  const effectivePromptsText =
+    customPromptsText ?? buildDefaultPromptsText(config.trigger_word ?? "");
+
   const buildEffectiveConfig = (): TrainingConfig => ({
     ...config,
-    sample_prompts: promptsText
+    sample_prompts: effectivePromptsText
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean),
@@ -366,6 +423,10 @@ export function TrainingStudio({
   const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? null;
   const selectedDataset = datasets.find((d) => d.id === config.dataset_id);
   const selectedBaseModel = (presetsData?.models ?? []).find((m) => m.id === config.base_model);
+  const recommendedSteps = recommendStepsForDataset(
+    selectedDataset?.item_count,
+    selectedBaseModel?.default_steps ?? 1000,
+  );
   const isMonitorMode = mode === "monitor" && Boolean(selectedJob);
 
   const leftSidebarContent = (
@@ -422,11 +483,27 @@ export function TrainingStudio({
                           <span
                             className={`inline-block size-1.5 shrink-0 rounded-full ${statusDotClass(job.status)}`}
                           />
-                          <span className="capitalize">{job.status}</span>
-                          <span>·</span>
-                          <span>
-                            {job.current_step}/{job.total_steps}
-                          </span>
+                          {job.status === "running" &&
+                          job.current_step === 0 &&
+                          job.phase === "downloading" ? (
+                            <>
+                              <span>Downloading</span>
+                              {job.phase_progress !== null && job.phase_progress !== undefined && (
+                                <>
+                                  <span>·</span>
+                                  <span>{job.phase_progress}%</span>
+                                </>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <span className="capitalize">{job.status}</span>
+                              <span>·</span>
+                              <span>
+                                {job.current_step}/{job.total_steps}
+                              </span>
+                            </>
+                          )}
                         </ItemDescription>
                       </button>
                     </ItemContent>
@@ -545,6 +622,8 @@ export function TrainingStudio({
               key={selectedJob.id}
               job={selectedJob}
               onJobUpdated={handleJobUpdated}
+              onEditConfig={handleEditJobConfig}
+              onRequestDelete={setDeleteJobTarget}
             />
           ) : (
             <form
@@ -558,21 +637,12 @@ export function TrainingStudio({
                 </Alert>
               )}
 
-              {/* Engine status banner */}
-              {presetsData && !presetsData.ai_toolkit_installed && (
-                <Alert className="border-amber-500/30 bg-amber-500/5">
-                  <AlertTriangle className="text-amber-500 dark:text-amber-400" />
-                  <AlertTitle className="text-amber-600 dark:text-amber-300">
-                    ostris/ai-toolkit not detected in local engines folder
-                  </AlertTitle>
-                  <AlertDescription className="text-xs">
-                    Provide a custom <code>ai-toolkit</code> folder path below, or keep{" "}
-                    <strong>Dry-Run Pipeline Verification</strong> enabled to test dataset crop
-                    export, YAML translation, live loss charting, sample previews, and{" "}
-                    <code>.safetensors</code> export right away.
-                  </AlertDescription>
-                </Alert>
-              )}
+              {/* Engine readiness & one-click installer */}
+              <TrainingEngineCard
+                initialHealth={presetsData?.engine_health ?? null}
+                customPath={config.ai_toolkit_path ?? undefined}
+                onHealthChanged={handleEngineHealthChanged}
+              />
 
               {/* Hardware-Profiler VRAM Presets */}
               {presetsData && (
@@ -661,7 +731,7 @@ export function TrainingStudio({
                           setConfig((c) => ({
                             ...c,
                             dataset_id: value,
-                            trigger_word: ds?.trigger_word || c.trigger_word,
+                            trigger_word: ds?.trigger_word ?? "",
                           }));
                         }}
                       >
@@ -690,9 +760,15 @@ export function TrainingStudio({
                         value={config.base_model}
                         onValueChange={(value) => {
                           if (!value) return;
+                          const modelId = value as TrainingConfig["base_model"];
+                          const nextModel = (presetsData?.models ?? []).find(
+                            (m) => m.id === modelId,
+                          );
                           setConfig((c) => ({
                             ...c,
-                            base_model: value as TrainingConfig["base_model"],
+                            base_model: modelId,
+                            steps: nextModel?.default_steps ?? c.steps,
+                            learning_rate: nextModel?.default_lr ?? c.learning_rate,
                           }));
                         }}
                       >
@@ -775,20 +851,52 @@ export function TrainingStudio({
                       </Field>
 
                       <Field>
-                        <FieldLabel htmlFor="train-steps" className="text-xs">
-                          Total Steps
-                        </FieldLabel>
+                        <div className="flex items-center justify-between gap-2">
+                          <FieldLabel htmlFor="train-steps" className="text-xs">
+                            Total Steps
+                          </FieldLabel>
+                          <button
+                            type="button"
+                            onClick={() => setConfig((c) => ({ ...c, steps: recommendedSteps }))}
+                            className="cursor-pointer text-[11px] font-medium text-primary hover:underline"
+                          >
+                            Auto ({recommendedSteps})
+                          </button>
+                        </div>
                         <Input
                           id="train-steps"
                           type="number"
                           min={10}
                           max={50000}
-                          step={50}
+                          step={1}
                           value={config.steps ?? 1000}
-                          onChange={(e) =>
-                            setConfig((c) => ({ ...c, steps: Number(e.target.value) }))
-                          }
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setConfig((c) => ({
+                              ...c,
+                              steps: Number.isFinite(val) ? Math.trunc(val) : c.steps,
+                            }));
+                          }}
                         />
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {STEP_PRESETS.map((preset) => {
+                            const active = config.steps === preset;
+                            return (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => setConfig((c) => ({ ...c, steps: preset }))}
+                                className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-medium tabular-nums transition ${
+                                  active
+                                    ? "border-primary bg-primary/15 text-primary"
+                                    : "border-border bg-muted/40 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                                }`}
+                              >
+                                {preset}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </Field>
 
                       <Field>
@@ -798,7 +906,9 @@ export function TrainingStudio({
                         <Input
                           id="train-lr"
                           type="number"
-                          step={0.00001}
+                          min={0.0000001}
+                          max={1}
+                          step="any"
                           value={config.learning_rate ?? 0.0001}
                           onChange={(e) =>
                             setConfig((c) => ({ ...c, learning_rate: Number(e.target.value) }))
@@ -962,16 +1072,45 @@ export function TrainingStudio({
                 <CardContent>
                   <FieldGroup className="gap-4">
                     <Field>
-                      <FieldLabel htmlFor="train-prompts" className="text-xs">
-                        Validation Sample Prompts (one per line)
-                      </FieldLabel>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <FieldLabel htmlFor="train-prompts" className="text-xs">
+                          Validation Sample Prompts (one per line)
+                        </FieldLabel>
+                        <div className="flex items-center gap-2">
+                          {config.trigger_word?.trim() && (
+                            <Badge variant="secondary" className="h-5 px-1.5 font-mono text-[10px]">
+                              trigger: {config.trigger_word.trim()}
+                            </Badge>
+                          )}
+                          {customPromptsText !== null && (
+                            <button
+                              type="button"
+                              onClick={() => setCustomPromptsText(null)}
+                              className="cursor-pointer text-[11px] font-medium text-primary hover:underline"
+                            >
+                              Reset defaults
+                            </button>
+                          )}
+                        </div>
+                      </div>
                       <Textarea
                         id="train-prompts"
                         rows={3}
-                        value={promptsText}
-                        onChange={(e) => setPromptsText(e.target.value)}
+                        value={effectivePromptsText}
+                        onChange={(e) => setCustomPromptsText(e.target.value)}
                         className="text-xs"
                       />
+                      {config.trigger_word?.trim() ? (
+                        <FieldDescription className="text-[11px]">
+                          Trigger word <code>{config.trigger_word.trim()}</code> is synced from the
+                          dataset and automatically prepended to any prompt line that omits it.
+                        </FieldDescription>
+                      ) : (
+                        <FieldDescription className="text-[11px]">
+                          Set a Trigger Word above (or in your dataset) to include it in validation
+                          samples automatically.
+                        </FieldDescription>
+                      )}
                     </Field>
 
                     <Field>
@@ -1058,11 +1197,7 @@ export function TrainingStudio({
                 </AlertDescription>
               </Alert>
             )}
-            <ScrollArea className="max-h-[60vh] rounded-lg bg-zinc-950">
-              <pre className="p-4 font-mono text-xs text-zinc-200">
-                {yamlPreview?.yaml_content ?? ""}
-              </pre>
-            </ScrollArea>
+            <YamlCodeBlock value={yamlPreview?.yaml_content ?? ""} className="max-h-[60vh]" />
           </div>
         </DialogContent>
       </Dialog>

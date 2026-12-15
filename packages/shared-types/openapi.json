@@ -2381,6 +2381,124 @@
         }
       }
     },
+    "/api/training/engine/status": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Get Training Engine Status",
+        "operationId": "getTrainingEngineStatus",
+        "parameters": [
+          {
+            "name": "custom_path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingEngineStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/engine/install": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Install Training Engine",
+        "operationId": "installTrainingEngine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TrainingEngineInstallRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingEngineInstallStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/engine/stop": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Stop Training Engine Install",
+        "operationId": "stopTrainingEngineInstall",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingEngineInstallStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/training/preview-yaml": {
       "post": {
         "tags": [
@@ -2602,6 +2720,48 @@
           }
         }
       }
+    },
+    "/api/training/jobs/{job_id}/resume": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Resume Training Job",
+        "operationId": "resumeTrainingJob",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2615,7 +2775,8 @@
               "autotag",
               "autocrop",
               "upscale",
-              "runtime_install"
+              "runtime_install",
+              "engine_install"
             ],
             "title": "Kind"
           },
@@ -4702,6 +4863,11 @@
             "title": "Ai Toolkit Installed",
             "default": false
           },
+          "ai_toolkit_ready": {
+            "type": "boolean",
+            "title": "Ai Toolkit Ready",
+            "default": false
+          },
           "ai_toolkit_path": {
             "anyOf": [
               {
@@ -5904,6 +6070,198 @@
         ],
         "title": "TrainingConfig"
       },
+      "TrainingEngineHealth": {
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "title": "Installed",
+            "default": false
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "default": false
+          },
+          "is_managed": {
+            "type": "boolean",
+            "title": "Is Managed",
+            "default": false
+          },
+          "engine_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Path"
+          },
+          "python_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Python Path"
+          },
+          "uses_dedicated_venv": {
+            "type": "boolean",
+            "title": "Uses Dedicated Venv",
+            "default": false
+          },
+          "git_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Commit"
+          },
+          "git_available": {
+            "type": "boolean",
+            "title": "Git Available",
+            "default": false
+          },
+          "uv_available": {
+            "type": "boolean",
+            "title": "Uv Available",
+            "default": false
+          },
+          "torch_installed": {
+            "type": "boolean",
+            "title": "Torch Installed",
+            "default": false
+          },
+          "torch_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Torch Version"
+          },
+          "torch_cuda_available": {
+            "type": "boolean",
+            "title": "Torch Cuda Available",
+            "default": false
+          },
+          "diffusers_installed": {
+            "type": "boolean",
+            "title": "Diffusers Installed",
+            "default": false
+          },
+          "transformers_installed": {
+            "type": "boolean",
+            "title": "Transformers Installed",
+            "default": false
+          },
+          "peft_installed": {
+            "type": "boolean",
+            "title": "Peft Installed",
+            "default": false
+          },
+          "accelerate_installed": {
+            "type": "boolean",
+            "title": "Accelerate Installed",
+            "default": false
+          },
+          "bitsandbytes_installed": {
+            "type": "boolean",
+            "title": "Bitsandbytes Installed",
+            "default": false
+          },
+          "missing_packages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Packages"
+          }
+        },
+        "type": "object",
+        "title": "TrainingEngineHealth"
+      },
+      "TrainingEngineInstallRequest": {
+        "properties": {
+          "update": {
+            "type": "boolean",
+            "title": "Update",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "TrainingEngineInstallRequest"
+      },
+      "TrainingEngineInstallStatus": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "installing",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "default": "idle"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage",
+            "default": ""
+          },
+          "progress": {
+            "type": "integer",
+            "title": "Progress",
+            "default": 0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "title": "TrainingEngineInstallStatus"
+      },
+      "TrainingEngineStatusResponse": {
+        "properties": {
+          "health": {
+            "$ref": "#/components/schemas/TrainingEngineHealth"
+          },
+          "install": {
+            "$ref": "#/components/schemas/TrainingEngineInstallStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "health",
+          "install"
+        ],
+        "title": "TrainingEngineStatusResponse"
+      },
       "TrainingJob": {
         "properties": {
           "id": {
@@ -5992,6 +6350,49 @@
               }
             ],
             "title": "Eta Seconds"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "exporting",
+                  "starting",
+                  "downloading",
+                  "loading_model",
+                  "caching",
+                  "training",
+                  "sampling",
+                  "saving"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "phase_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase Message"
+          },
+          "phase_progress": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase Progress"
           },
           "has_artifact": {
             "type": "boolean",
@@ -6164,6 +6565,9 @@
             ],
             "title": "Ai Toolkit Path"
           },
+          "engine_health": {
+            "$ref": "#/components/schemas/TrainingEngineHealth"
+          },
           "models": {
             "items": {
               "$ref": "#/components/schemas/BaseModelOption"
@@ -6188,6 +6592,7 @@
           "supports_fp8",
           "ai_toolkit_installed",
           "ai_toolkit_path",
+          "engine_health",
           "models",
           "presets"
         ],

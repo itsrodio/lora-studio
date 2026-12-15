@@ -938,10 +938,56 @@ def ensure_initial_model_discovery(cancel_event: threading.Event | None = None) 
         return
 
 
+_DIFFUSERS_WEIGHT_COMPONENTS: tuple[str, ...] = (
+    "unet",
+    "transformer",
+    "vae",
+    "text_encoder",
+    "text_encoder_2",
+    "text_encoder_3",
+)
+
+
+def _is_complete_diffusers_dir(model_dir: Path) -> bool:
+    """Verify a local Diffusers folder has weight files for all declared neural components."""
+    index_file = model_dir / "model_index.json"
+    if not index_file.is_file():
+        return False
+    try:
+        payload = json.loads(index_file.read_text(encoding="utf-8", errors="replace"))
+    except Exception:
+        return False
+    if not isinstance(payload, dict):
+        return False
+
+    checked_any = False
+    for comp in _DIFFUSERS_WEIGHT_COMPONENTS:
+        spec = payload.get(comp)
+        if not isinstance(spec, list) or len(spec) < 2 or not spec[0] or not spec[1]:
+            continue
+        checked_any = True
+        comp_dir = model_dir / comp
+        if not comp_dir.is_dir():
+            return False
+        has_weights = any(
+            p.is_file() and p.suffix.lower() in {".safetensors", ".bin", ".pt"}
+            for p in comp_dir.iterdir()
+        )
+        if not has_weights:
+            return False
+
+    return checked_any
+
+
 def resolve_local_model_path(hf_repo: str) -> str | None:
-    """Resolve an indexed local Diffusers directory matching a Hugging Face repo ID."""
+    """Resolve a complete external local Diffusers directory matching a Hugging Face repo ID.
+
+    Snapshots living inside the active ``HF_HOME`` cache are intentionally skipped so callers
+    pass the canonical ``hf_repo`` ID to Diffusers / Hugging Face Hub — allowing it to reuse
+    cached blobs *and* automatically resume/download any missing shards from interrupted downloads.
+    """
     with get_conn() as conn:
-        row = conn.execute(
+        rows = conn.execute(
             """
             SELECT m.path
             FROM indexed_models m
@@ -950,12 +996,22 @@ def resolve_local_model_path(hf_repo: str) -> str | None:
               AND m.format = 'diffusers'
               AND LOWER(m.hf_repo) = LOWER(?)
             ORDER BY m.indexed_at DESC
-            LIMIT 1
             """,
             (hf_repo,),
-        ).fetchone()
-    if row:
+        ).fetchall()
+
+    hf_home_root = Path(get_effective_hf_home()).resolve()
+    for row in rows:
         candidate = Path(str(row["path"]))
-        if candidate.is_dir():
-            return str(candidate)
+        if not candidate.is_dir():
+            continue
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            continue
+        # Let huggingface_hub handle its own active cache (supports self-healing partial downloads)
+        if resolved.is_relative_to(hf_home_root):
+            continue
+        if _is_complete_diffusers_dir(resolved):
+            return str(resolved)
     return None
