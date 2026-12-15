@@ -13,9 +13,13 @@
 
 ### 🐛 Bug Fixes
 
-* **dataset:** move collection close action to top toolbar and add breadcrumb ([#26](https://github.com/itsrodio/lora-studio/issues/26)) ([6282e02](https://github.com/itsrodio/lora-studio/commit/6282e0211da8644822c4b6b4fab427a8375e5ec5))
 * **security:** resolve CodeQL path injection, regex, and CI permission alerts ([#21](https://github.com/itsrodio/lora-studio/issues/21)) ([aee1a3f](https://github.com/itsrodio/lora-studio/commit/aee1a3f45d91fcc5f3f06b59a30dd12b92d39ce4))
 * **security:** sanitize training job paths in resume_job ([#27](https://github.com/itsrodio/lora-studio/issues/27)) ([6c7c7cf](https://github.com/itsrodio/lora-studio/commit/6c7c7cf0da624059510296ef67fd8882f6beab4f))
+
+
+### 🛠 Refactors
+
+* **dataset:** move collection close action to top toolbar and add breadcrumb ([#26](https://github.com/itsrodio/lora-studio/issues/26)) ([6282e02](https://github.com/itsrodio/lora-studio/commit/6282e0211da8644822c4b6b4fab427a8375e5ec5))
 
 
 ### ⚙️ CI
