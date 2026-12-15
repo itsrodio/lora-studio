@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/diagnostics/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Diagnostic Report */
+        post: operations["generateDiagnosticReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/settings": {
         parameters: {
             query?: never;
@@ -1933,6 +1950,50 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /** DiagnosticReportRequest */
+        DiagnosticReportRequest: {
+            /** Job Id */
+            job_id?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Include Job Logs
+             * @default true
+             */
+            include_job_logs: boolean;
+        };
+        /** DiagnosticReportResponse */
+        DiagnosticReportResponse: {
+            /** Generated At */
+            generated_at: string;
+            /** App Version */
+            app_version: string;
+            /** Os Label */
+            os_label: string;
+            /** Gpu Label */
+            gpu_label: string;
+            /** Suggested Title */
+            suggested_title: string;
+            /** Summary Markdown */
+            summary_markdown: string;
+            /** Github Issue Url */
+            github_issue_url: string;
+            /**
+             * Url Logs Truncated
+             * @default false
+             */
+            url_logs_truncated: boolean;
+            /** Included Job Id */
+            included_job_id?: string | null;
+            /** Included Job Name */
+            included_job_name?: string | null;
+            /** Bundle Files */
+            bundle_files?: string[];
+            /** Redacted Items */
+            redacted_items?: string[];
+        };
         /** DuplicateGroup */
         DuplicateGroup: {
             /** Group Id */
@@ -3159,6 +3220,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HardwareCapabilitiesResponse"];
+                };
+            };
+        };
+    };
+    generateDiagnosticReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DiagnosticReportRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

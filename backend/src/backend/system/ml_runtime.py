@@ -156,6 +156,10 @@ class MlRuntimeManager:
         with self._state.lock:
             return self._state.status.model_copy()
 
+    def get_recent_logs(self, limit: int = 120) -> list[str]:
+        with self._state.lock:
+            return list(self._state.logs[-limit:])
+
     def _emit(self, loop: asyncio.AbstractEventLoop | None, event: dict[str, Any]) -> None:
         if loop is None:
             return

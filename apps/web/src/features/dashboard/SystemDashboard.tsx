@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bug,
   CheckCircle2,
   Cpu,
   Download,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DiagnosticReportDialog } from "@/components/DiagnosticReportDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +60,7 @@ export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDas
   const [installStatus, setInstallStatus] = useState<RuntimeInstallStatus | null>(null);
   const [engineInstallStatus, setEngineInstallStatus] =
     useState<TrainingEngineInstallStatus | null>(null);
+  const [diagnosticDialogOpen, setDiagnosticDialogOpen] = useState(false);
   const sseRef = useRef<EventSource | null>(null);
   const engineSseRef = useRef<EventSource | null>(null);
   const onRefreshRef = useRef(onRefresh);
@@ -217,6 +220,15 @@ export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDas
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setDiagnosticDialogOpen(true)}
+          >
+            <Bug className="size-3.5" />
+            <span className="hidden sm:inline">Report Issue</span>
+          </Button>
           <Button type="button" variant="outline" size="sm" onClick={onRefresh}>
             <RefreshCw className="size-3.5" />
             <span className="hidden sm:inline">Refresh</span>
@@ -585,6 +597,7 @@ export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDas
           )}
         </div>
       </ScrollArea>
+      <DiagnosticReportDialog open={diagnosticDialogOpen} onOpenChange={setDiagnosticDialogOpen} />
     </div>
   );
 }
