@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ArrowUpDown,
   BarChart3,
   CheckSquare,
@@ -35,6 +36,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -65,6 +74,7 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -1392,6 +1402,25 @@ export function DatasetStudio({
 
           {activeDataset ? (
             <>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label="Back to datasets"
+                      onClick={closeDataset}
+                    />
+                  }
+                >
+                  <ArrowLeft className="size-3.5" />
+                </TooltipTrigger>
+                <TooltipContent>Back to all datasets</TooltipContent>
+              </Tooltip>
+
+              <Separator orientation="vertical" className="h-4" />
+
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={<Button type="button" size="sm" variant="outline" disabled={importing} />}
@@ -1802,7 +1831,27 @@ export function DatasetStudio({
           {/* Selection & Status Sub-bar */}
           <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/20 px-3 text-xs text-muted-foreground sm:px-4">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate font-medium text-foreground">{activeDataset.name}</span>
+              <Breadcrumb className="min-w-0">
+                <BreadcrumbList className="flex-nowrap gap-1 text-xs sm:gap-1.5">
+                  <BreadcrumbItem className="hidden shrink-0 sm:inline-flex">
+                    <BreadcrumbLink
+                      render={<button type="button" onClick={closeDataset} />}
+                      className="cursor-pointer"
+                    >
+                      Datasets
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator className="hidden sm:inline-flex" />
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbPage
+                      className="max-w-40 truncate font-medium sm:max-w-60"
+                      title={activeDataset.name}
+                    >
+                      {activeDataset.name}
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
               <span className="text-border">·</span>
               <span className="shrink-0 tabular-nums">
                 {items.length} item(s) · {selectedIds.size} selected
@@ -1916,23 +1965,6 @@ export function DatasetStudio({
                   </DropdownMenu>
                 </>
               )}
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label="Close dataset"
-                      onClick={closeDataset}
-                      className="size-5 text-muted-foreground hover:text-foreground"
-                    />
-                  }
-                >
-                  <X className="size-3" />
-                </TooltipTrigger>
-                <TooltipContent>Close dataset</TooltipContent>
-              </Tooltip>
             </div>
           </div>
 
