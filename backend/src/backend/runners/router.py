@@ -1,16 +1,23 @@
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 
 from backend.runners.ai_toolkit import build_ai_toolkit_yaml, training_manager
+from backend.runners.engine_installer import inspect_ai_toolkit_engine, training_engine_manager
 from backend.runners.presets import build_training_presets
 from backend.runners.schemas import (
     TrainingConfig,
+    TrainingEngineInstallRequest,
+    TrainingEngineInstallStatus,
+    TrainingEngineStatusResponse,
     TrainingJob,
     TrainingPresetsResponse,
     YamlPreviewResponse,
 )
+from backend.system.profiler import collect_system_info
 
 router = APIRouter(prefix="/api/training", tags=["training"])
 
@@ -18,6 +25,59 @@ router = APIRouter(prefix="/api/training", tags=["training"])
 @router.get("/presets", response_model=TrainingPresetsResponse, operation_id="getTrainingPresets")
 def get_training_presets() -> TrainingPresetsResponse:
     return build_training_presets()
+
+
+@router.get(
+    "/engine/status",
+    response_model=TrainingEngineStatusResponse,
+    operation_id="getTrainingEngineStatus",
+)
+def get_training_engine_status(custom_path: str | None = None) -> TrainingEngineStatusResponse:
+    return TrainingEngineStatusResponse(
+        health=inspect_ai_toolkit_engine(custom_path),
+        install=training_engine_manager.get_status(),
+    )
+
+
+@router.post(
+    "/engine/install",
+    response_model=TrainingEngineInstallStatus,
+    operation_id="installTrainingEngine",
+)
+async def install_training_engine(
+    body: TrainingEngineInstallRequest | None = None,
+) -> TrainingEngineInstallStatus:
+    sys_info = await asyncio.to_thread(collect_system_info)
+    primary_gpu = sys_info.gpus[0] if sys_info.gpus else None
+    return await training_engine_manager.start_install(
+        has_nvidia_gpu=primary_gpu is not None,
+        cuda_version=primary_gpu.cuda_version if primary_gpu else None,
+        compute_capability=primary_gpu.compute_capability if primary_gpu else None,
+        update=bool(body.update) if body is not None else False,
+    )
+
+
+@router.post(
+    "/engine/stop",
+    response_model=TrainingEngineInstallStatus,
+    operation_id="stopTrainingEngineInstall",
+)
+async def stop_training_engine_install() -> TrainingEngineInstallStatus:
+    await training_engine_manager.stop_install()
+    return training_engine_manager.get_status()
+
+
+@router.get("/engine/stream", include_in_schema=False)
+async def stream_training_engine_install() -> StreamingResponse:
+    return StreamingResponse(
+        training_engine_manager.subscribe(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.post(
@@ -57,6 +117,19 @@ def get_training_job(job_id: str) -> TrainingJob:
 @router.post("/jobs/{job_id}/stop", response_model=TrainingJob, operation_id="stopTrainingJob")
 async def stop_training_job(job_id: str) -> TrainingJob:
     job = await training_manager.stop_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Training job not found")
+    return job
+
+
+@router.post("/jobs/{job_id}/resume", response_model=TrainingJob, operation_id="resumeTrainingJob")
+async def resume_training_job(job_id: str) -> TrainingJob:
+    try:
+        job = await training_manager.resume_job(job_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if job is None:
         raise HTTPException(status_code=404, detail="Training job not found")
     return job

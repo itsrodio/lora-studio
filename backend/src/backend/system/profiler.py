@@ -3,17 +3,14 @@ from __future__ import annotations
 import contextlib
 import importlib.metadata
 import importlib.util
-import os
 import platform
 import threading
 import time
 import warnings
 from datetime import UTC, datetime
-from pathlib import Path
 
 import psutil
 
-from backend.config import get_engines_dir
 from backend.system.ml_runtime import inspect_ml_venv
 from backend.system.schemas import (
     CpuInfo,
@@ -29,20 +26,6 @@ def _decode_str(value: bytes | str) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace")
     return str(value)
-
-
-def _detect_ai_toolkit_path() -> str | None:
-    env_path = os.environ.get("AI_TOOLKIT_PATH")
-    candidates: list[Path] = []
-    if env_path:
-        candidates.append(Path(env_path).expanduser())
-    candidates.append(get_engines_dir() / "ai-toolkit")
-    candidates.append(Path.home() / "ai-toolkit")
-
-    for candidate in candidates:
-        if (candidate / "run.py").is_file():
-            return str(candidate.resolve())
-    return None
 
 
 _NVML_LOCK = threading.Lock()
@@ -89,7 +72,9 @@ def _collect_environment() -> EnvironmentInfo:
     if not spandrel_installed:
         spandrel_installed = importlib.util.find_spec("spandrel") is not None
 
-    ai_toolkit_path = _detect_ai_toolkit_path()
+    from backend.runners.engine_installer import inspect_ai_toolkit_engine
+
+    engine_health = inspect_ai_toolkit_engine()
 
     env_info = EnvironmentInfo(
         os_name=platform.system(),
@@ -102,8 +87,9 @@ def _collect_environment() -> EnvironmentInfo:
         bitsandbytes_installed=bitsandbytes_installed,
         spandrel_installed=spandrel_installed,
         ml_venv_path=ml_info["python_path"],
-        ai_toolkit_installed=ai_toolkit_path is not None,
-        ai_toolkit_path=ai_toolkit_path,
+        ai_toolkit_installed=engine_health.installed,
+        ai_toolkit_ready=engine_health.ready,
+        ai_toolkit_path=engine_health.engine_path,
     )
     with _ENV_CACHE_LOCK:
         _ENV_CACHE = (now, env_info)

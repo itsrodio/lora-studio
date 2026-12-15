@@ -861,6 +861,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/training/engine/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Training Engine Status */
+        get: operations["getTrainingEngineStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/training/engine/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install Training Engine */
+        post: operations["installTrainingEngine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/training/engine/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Training Engine Install */
+        post: operations["stopTrainingEngineInstall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/training/preview-yaml": {
         parameters: {
             query?: never;
@@ -931,6 +982,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/training/jobs/{job_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume Training Job */
+        post: operations["resumeTrainingJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -941,7 +1009,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "training" | "autotag" | "autocrop" | "upscale" | "runtime_install";
+            kind: "training" | "autotag" | "autocrop" | "upscale" | "runtime_install" | "engine_install";
             /** Id */
             id: string;
             /** Label */
@@ -1818,6 +1886,11 @@ export interface components {
              * @default false
              */
             ai_toolkit_installed: boolean;
+            /**
+             * Ai Toolkit Ready
+             * @default false
+             */
+            ai_toolkit_ready: boolean;
             /** Ai Toolkit Path */
             ai_toolkit_path?: string | null;
         };
@@ -2327,6 +2400,123 @@ export interface components {
              */
             dry_run: boolean;
         };
+        /** TrainingEngineHealth */
+        TrainingEngineHealth: {
+            /**
+             * Installed
+             * @default false
+             */
+            installed: boolean;
+            /**
+             * Ready
+             * @default false
+             */
+            ready: boolean;
+            /**
+             * Is Managed
+             * @default false
+             */
+            is_managed: boolean;
+            /** Engine Path */
+            engine_path?: string | null;
+            /** Python Path */
+            python_path?: string | null;
+            /**
+             * Uses Dedicated Venv
+             * @default false
+             */
+            uses_dedicated_venv: boolean;
+            /** Git Commit */
+            git_commit?: string | null;
+            /**
+             * Git Available
+             * @default false
+             */
+            git_available: boolean;
+            /**
+             * Uv Available
+             * @default false
+             */
+            uv_available: boolean;
+            /**
+             * Torch Installed
+             * @default false
+             */
+            torch_installed: boolean;
+            /** Torch Version */
+            torch_version?: string | null;
+            /**
+             * Torch Cuda Available
+             * @default false
+             */
+            torch_cuda_available: boolean;
+            /**
+             * Diffusers Installed
+             * @default false
+             */
+            diffusers_installed: boolean;
+            /**
+             * Transformers Installed
+             * @default false
+             */
+            transformers_installed: boolean;
+            /**
+             * Peft Installed
+             * @default false
+             */
+            peft_installed: boolean;
+            /**
+             * Accelerate Installed
+             * @default false
+             */
+            accelerate_installed: boolean;
+            /**
+             * Bitsandbytes Installed
+             * @default false
+             */
+            bitsandbytes_installed: boolean;
+            /** Missing Packages */
+            missing_packages?: string[];
+        };
+        /** TrainingEngineInstallRequest */
+        TrainingEngineInstallRequest: {
+            /**
+             * Update
+             * @default false
+             */
+            update: boolean;
+        };
+        /** TrainingEngineInstallStatus */
+        TrainingEngineInstallStatus: {
+            /**
+             * Status
+             * @default idle
+             * @enum {string}
+             */
+            status: "idle" | "installing" | "ready" | "failed";
+            /**
+             * Stage
+             * @default
+             */
+            stage: string;
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Error */
+            error?: string | null;
+        };
+        /** TrainingEngineStatusResponse */
+        TrainingEngineStatusResponse: {
+            health: components["schemas"]["TrainingEngineHealth"];
+            install: components["schemas"]["TrainingEngineInstallStatus"];
+        };
         /** TrainingJob */
         TrainingJob: {
             /** Id */
@@ -2368,6 +2558,12 @@ export interface components {
             steps_per_sec?: number | null;
             /** Eta Seconds */
             eta_seconds?: number | null;
+            /** Phase */
+            phase?: ("exporting" | "starting" | "downloading" | "loading_model" | "caching" | "training" | "sampling" | "saving") | null;
+            /** Phase Message */
+            phase_message?: string | null;
+            /** Phase Progress */
+            phase_progress?: number | null;
             /**
              * Has Artifact
              * @default false
@@ -2417,6 +2613,7 @@ export interface components {
             ai_toolkit_installed: boolean;
             /** Ai Toolkit Path */
             ai_toolkit_path: string | null;
+            engine_health: components["schemas"]["TrainingEngineHealth"];
             /** Models */
             models: components["schemas"]["BaseModelOption"][];
             /** Presets */
@@ -4248,6 +4445,90 @@ export interface operations {
             };
         };
     };
+    getTrainingEngineStatus: {
+        parameters: {
+            query?: {
+                custom_path?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingEngineStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    installTrainingEngine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TrainingEngineInstallRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingEngineInstallStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stopTrainingEngineInstall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingEngineInstallStatus"];
+                };
+            };
+        };
+    };
     previewTrainingYaml: {
         parameters: {
             query?: never;
@@ -4395,6 +4676,37 @@ export interface operations {
         };
     };
     stopTrainingJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resumeTrainingJob: {
         parameters: {
             query?: never;
             header?: never;

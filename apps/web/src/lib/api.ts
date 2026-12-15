@@ -56,6 +56,10 @@ export type AutoCropJobStatus = components["schemas"]["AutoCropJobStatus"];
 export type UpscaleStartRequest = components["schemas"]["UpscaleStartRequest"];
 export type UpscaleJobStatus = components["schemas"]["UpscaleJobStatus"];
 export type TrainingConfig = components["schemas"]["TrainingConfig"];
+export type TrainingEngineHealth = components["schemas"]["TrainingEngineHealth"];
+export type TrainingEngineInstallRequest = components["schemas"]["TrainingEngineInstallRequest"];
+export type TrainingEngineInstallStatus = components["schemas"]["TrainingEngineInstallStatus"];
+export type TrainingEngineStatusResponse = components["schemas"]["TrainingEngineStatusResponse"];
 export type TrainingPresetsResponse = components["schemas"]["TrainingPresetsResponse"];
 export type VramPreset = components["schemas"]["VramPreset"];
 export type BaseModelOption = components["schemas"]["BaseModelOption"];
@@ -446,6 +450,25 @@ export const api = {
 
   // Training
   getTrainingPresets: () => request<TrainingPresetsResponse>("/api/training/presets"),
+  getTrainingEngineStatus: (customPath?: string) => {
+    const qs = customPath?.trim() ? `?custom_path=${encodeURIComponent(customPath.trim())}` : "";
+    return request<TrainingEngineStatusResponse>(`/api/training/engine/status${qs}`);
+  },
+  installTrainingEngine: async (body?: TrainingEngineInstallRequest) => {
+    const res = await request<TrainingEngineInstallStatus>("/api/training/engine/install", {
+      method: "POST",
+      body: JSON.stringify(body ?? { update: false }),
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
+  stopTrainingEngineInstall: async () => {
+    const res = await request<TrainingEngineInstallStatus>("/api/training/engine/stop", {
+      method: "POST",
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
   previewTrainingYaml: (body: TrainingConfig) =>
     request<YamlPreviewResponse>("/api/training/preview-yaml", {
       method: "POST",
@@ -463,6 +486,13 @@ export const api = {
   getTrainingJob: (jobId: string) => request<TrainingJob>(`/api/training/jobs/${jobId}`),
   stopTrainingJob: async (jobId: string) => {
     const res = await request<TrainingJob>(`/api/training/jobs/${jobId}/stop`, { method: "POST" });
+    notifyActiveJobsChanged();
+    return res;
+  },
+  resumeTrainingJob: async (jobId: string) => {
+    const res = await request<TrainingJob>(`/api/training/jobs/${jobId}/resume`, {
+      method: "POST",
+    });
     notifyActiveJobsChanged();
     return res;
   },

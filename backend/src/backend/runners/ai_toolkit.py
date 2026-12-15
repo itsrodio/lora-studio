@@ -18,20 +18,31 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import psutil
 import yaml
 from PIL import Image, ImageDraw, ImageOps
 
-from backend.config import get_engines_dir, get_jobs_dir, get_ml_python
+from backend.config import get_engines_dir, get_jobs_dir
 from backend.dataset import service as dataset_service
 from backend.db import get_conn
-from backend.path_safety import resolve_local_user_path, safe_subpath
-from backend.process_utils import terminate_process_tree
+from backend.path_safety import safe_subpath
+from backend.process_utils import (
+    apply_no_color_env,
+    clean_subprocess_line,
+    terminate_process_tree,
+)
+from backend.runners.engine_installer import (
+    inspect_ai_toolkit_engine,
+    resolve_ai_toolkit_dir,
+    resolve_ai_toolkit_python,
+)
 from backend.runners.presets import BASE_MODELS
 from backend.runners.schemas import (
     SampleImage,
     TrainingConfig,
     TrainingJob,
     TrainingMetricPoint,
+    TrainingPhase,
     YamlPreviewResponse,
 )
 from backend.system.ml_runtime import format_exception
@@ -47,10 +58,87 @@ _LR_RE = re.compile(r"lr[:=\s]+(?P<lr>[0-9]+(?:\.[0-9]+)?(?:e[+-]?\d+)?)", re.IG
 _IT_PER_SEC_RE = re.compile(r"(?P<rate>[0-9]+(?:\.[0-9]+)?)\s*it/s", re.IGNORECASE)
 _SEC_PER_IT_RE = re.compile(r"(?P<rate>[0-9]+(?:\.[0-9]+)?)\s*s/it", re.IGNORECASE)
 _STEP_FROM_FILENAME_RE = re.compile(r"(?:step[_-]?|_)(?P<step>\d{2,6})", re.IGNORECASE)
+_PCT_RE = re.compile(r"(?P<pct>\d{1,3})%")
+_TRANSFER_SIZE_RE = re.compile(
+    r"(?P<size>\d+(?:\.\d+)?\s*[KMGT]?i?B(?:\s*/\s*\d+(?:\.\d+)?\s*[KMGT]?i?B)?)"
+    r"(?:,\s*(?P<speed>\d+(?:\.\d+)?\s*[KMGT]?i?B/s))?",
+    re.IGNORECASE,
+)
+_FETCHING_FILES_RE = re.compile(
+    r"fetching\s+\d+\s+files?.*?(?P<pct>\d{1,3})%.*?(?P<done>\d+/\d+)",
+    re.IGNORECASE,
+)
+_DOWNLOAD_FILE_RE = re.compile(
+    r"(?:downloading|reconstructing|model|diffusion|transformer|unet|vae|text_encoder|"
+    r"\.safetensors|\.bin|\.pt|\.json)",
+    re.IGNORECASE,
+)
+_TQDM_BAR_RE = re.compile(r"^(?P<label>.*?):\s*\d{1,3}%\|[^|]*\|\s*(?P<count>[^\s\[]+)")
 
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
+
+
+_PROGRESS_LINE_PREFIXES: tuple[str, ...] = (
+    "downloading bytes:",
+    "reconstructing (",
+    "fetching ",
+    "loading checkpoint shards:",
+)
+
+
+def _progress_line_bucket(line: str) -> str | None:
+    lower = line.lstrip().lower()
+    for prefix in _PROGRESS_LINE_PREFIXES:
+        if lower.startswith(prefix):
+            return prefix
+    return None
+
+
+def format_subprocess_exit_error(rc: int, recent_logs: list[str]) -> str:
+    """Turn a non-zero ai-toolkit exit code + recent logs into an actionable error message."""
+    # Windows STATUS_ACCESS_VIOLATION (0xC0000005) — unsigned or signed 32-bit
+    if rc in (3221225477, -1073741819):
+        return (
+            "ai-toolkit crashed with Windows Access Violation (0xC0000005 / code 3221225477). "
+            "On 8–16 GB RAM systems this usually happens when loading or quantizing a large "
+            "model (like FLUX 23.8 GB) runs out of system RAM / pagefile. Try SDXL 1.0 Base "
+            "or increase Windows virtual memory (pagefile)."
+        )
+    # Windows STATUS_STACK_BUFFER_OVERRUN (0xC0000409)
+    if rc in (3221226505, -1073740791):
+        return (
+            "ai-toolkit crashed with Windows native fatal error (0xC0000409). "
+            "Check VRAM/RAM headroom and GPU driver compatibility."
+        )
+    # POSIX SIGKILL (OOM killer)
+    if rc in (-9, 137):
+        return (
+            f"ai-toolkit was killed by the OS (exit code {rc}), typically due to running out "
+            "of system RAM (OOM killer). Try a smaller model or lower VRAM/RAM preset."
+        )
+
+    # Extract last concrete Python/HF error line when present
+    for line in reversed(recent_logs[-40:]):
+        stripped = line.strip()
+        if any(
+            token in stripped
+            for token in (
+                "GatedRepoError:",
+                "OutOfMemoryError:",
+                "CUDA out of memory",
+                "RuntimeError:",
+                "ValueError:",
+                "OSError:",
+                "ModuleNotFoundError:",
+                "ImportError:",
+                "Error running job:",
+            )
+        ):
+            return f"ai-toolkit exited with code {rc}: {stripped[:260]}"
+
+    return f"ai-toolkit exited with code {rc}"
 
 
 def _slugify(name: str) -> str:
@@ -93,6 +181,129 @@ def parse_training_log_line(line: str) -> dict[str, Any] | None:
     }
 
 
+def _extract_percent(line: str) -> int | None:
+    match = _PCT_RE.search(line)
+    if not match:
+        return None
+    return max(0, min(100, int(match.group("pct"))))
+
+
+def _format_transfer_suffix(line: str) -> str:
+    match = _TRANSFER_SIZE_RE.search(line)
+    if not match:
+        return ""
+    size_part = " ".join(match.group("size").split())
+    speed_part = match.group("speed")
+    if speed_part:
+        return f" ({size_part}, {speed_part})"
+    return f" ({size_part})"
+
+
+def _format_tqdm_phase_message(line: str, fallback_label: str | None = None) -> str:
+    """Convert raw tqdm bar lines into a clean '<Label> (<done>/<total>)' summary."""
+    match = _TQDM_BAR_RE.match(line)
+    if match:
+        raw_label = match.group("label").rstrip(".").strip()
+        label = fallback_label or raw_label or "Working"
+        count = match.group("count").strip()
+        return f"{label} ({count})" if count else label
+    cleaned = re.sub(r"\|[█▉▊▋▌▍▎▏#\s]+\|", "", line)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return (fallback_label or cleaned)[:110]
+
+
+def parse_training_phase_line(
+    line: str,
+    current_step: int = 0,
+) -> tuple[TrainingPhase, str, int | None] | None:
+    """Detect model download, loading, caching, sampling, and checkpoint-saving phases from logs."""
+    stripped = line.strip()
+    if not stripped or stripped.startswith(('"', "{", "}", "[", "]")):
+        return None
+    lower = stripped.lower()
+
+    # 1. Hugging Face / Xet weight downloads (most common before step 1)
+    fetch_match = _FETCHING_FILES_RE.search(stripped)
+    if fetch_match:
+        pct = max(0, min(100, int(fetch_match.group("pct"))))
+        done = fetch_match.group("done")
+        return ("downloading", f"Fetching base model files ({done})", pct)
+
+    if "reconstructing" in lower or "downloading bytes" in lower or "downloading (" in lower:
+        pct = _extract_percent(stripped)
+        suffix = _format_transfer_suffix(stripped)
+        return ("downloading", f"Downloading base model weights{suffix}", pct)
+
+    if current_step == 0 and "%" in stripped and _DOWNLOAD_FILE_RE.search(stripped):
+        has_size_or_bar = "|" in stripped or _TRANSFER_SIZE_RE.search(stripped) is not None
+        if has_size_or_bar:
+            pct = _extract_percent(stripped)
+            suffix = _format_transfer_suffix(stripped)
+            return ("downloading", f"Downloading base model weights{suffix}", pct)
+
+    # 2. Caching latents / text embeddings
+    if (
+        "caching latents" in lower
+        or "cache_latents" in lower
+        or "caching text" in lower
+        or "caching embeddings" in lower
+    ):
+        pct = _extract_percent(stripped)
+        label = (
+            "Caching text embeddings"
+            if ("text" in lower or "embedding" in lower)
+            else "Caching dataset latents"
+        )
+        return ("caching", _format_tqdm_phase_message(stripped, label), pct)
+
+    # 3. Loading / quantizing base model into VRAM
+    if current_step == 0 and any(
+        token in lower
+        for token in (
+            "loading model",
+            "loading flux",
+            "loading sd",
+            "loading transformer",
+            "loading unet",
+            "loading vae",
+            "loading text encoder",
+            "loading pipeline components",
+            "loading weights",
+            "loading checkpoint shards",
+            "quantizing",
+            "creating lora",
+            "create lora network",
+            "moving model",
+            "preparing model",
+            "loading adapter",
+        )
+    ):
+        pct = _extract_percent(stripped)
+        return ("loading_model", _format_tqdm_phase_message(stripped), pct)
+
+    # 4. Baseline or mid-training sampling & checkpoint saving
+    if (
+        "generating baseline samples" in lower
+        or "generating images" in lower
+        or "generating sample" in lower
+    ):
+        pct = _extract_percent(stripped)
+        return (
+            "sampling",
+            _format_tqdm_phase_message(stripped, "Generating validation samples"),
+            pct,
+        )
+
+    if (
+        current_step > 0
+        and "saving" in lower
+        and any(token in lower for token in ("checkpoint", "lora", "safetensors", "model"))
+    ):
+        return ("saving", "Saving LoRA checkpoint...", None)
+
+    return None
+
+
 def build_ai_toolkit_yaml(
     config: TrainingConfig,
     dataset_export_dir: str,
@@ -119,6 +330,12 @@ def build_ai_toolkit_yaml(
         warnings.append("Detected GPU does not support native bf16; consider switching to fp16.")
     if config.base_model.startswith("flux") and not config.quantize and vram_gb < 22:
         warnings.append("FLUX.1 without quantization usually exceeds 16 GB VRAM.")
+    if config.base_model.startswith("flux") and sys_info.memory.total_mb < 22_000:
+        ram_gb = sys_info.memory.total_mb / 1024.0
+        warnings.append(
+            f"FLUX.1 needs ~24 GB system RAM to load & quantize its 23.8 GB transformer "
+            f"(detected {ram_gb:.1f} GB RAM). Use SDXL 1.0 Base or increase pagefile size."
+        )
 
     prompts = [p.strip() for p in config.sample_prompts if p.strip()]
     if config.trigger_word.strip():
@@ -132,12 +349,16 @@ def build_ai_toolkit_yaml(
     }
     if model_meta.arch == "flux":
         model_section["is_flux"] = True
+        if config.low_vram:
+            model_section["layer_offloading"] = True
         if config.base_model == "flux-schnell":
             model_section["assistant_lora_path"] = "ostris/FLUX.1-schnell-training-adapter"
     elif model_meta.arch == "sdxl":
         model_section["is_xl"] = True
     elif model_meta.arch == "sd35":
         model_section["is_v3"] = True
+        if config.low_vram:
+            model_section["layer_offloading"] = True
 
     train_section: dict[str, Any] = {
         "batch_size": config.batch_size,
@@ -149,13 +370,20 @@ def build_ai_toolkit_yaml(
         "noise_scheduler": "flowmatch" if model_meta.arch in ("flux", "sd35") else "ddpm",
         "optimizer": config.optimizer,
         "lr": config.learning_rate,
-        "ema_config": {"use_ema": True, "ema_decay": 0.99},
+        "ema_config": {"use_ema": not config.low_vram, "ema_decay": 0.99},
         "dtype": config.dtype,
     }
-    if config.cache_text_embeddings:
+    if config.low_vram:
+        train_section["skip_first_sample"] = True
+    # ai-toolkit replaces unloaded text encoders with FakeTextEncoder, which breaks
+    # StableDiffusionXLPipeline sampling (missing text_encoder_2.config.projection_dim).
+    if config.cache_text_embeddings and model_meta.arch != "sdxl":
         train_section["cache_text_embeddings"] = True
 
-    sample_height = max(config.resolution) if config.resolution else 1024
+    if config.resolution:
+        sample_height = min(config.resolution) if config.low_vram else max(config.resolution)
+    else:
+        sample_height = 512 if config.low_vram else 1024
     sample_width = sample_height
 
     payload = {
@@ -191,7 +419,9 @@ def build_ai_toolkit_yaml(
                     "train": train_section,
                     "model": model_section,
                     "sample": {
-                        "sampler": "flowmatch" if model_meta.arch in ("flux", "sd35") else "ddpm",
+                        "sampler": (
+                            "flowmatch" if model_meta.arch in ("flux", "sd35") else "euler_a"
+                        ),
                         "sample_every": config.sample_every,
                         "width": sample_width,
                         "height": sample_height,
@@ -271,21 +501,11 @@ def export_dataset_for_training(
 
 
 def _resolve_ai_toolkit_run_py(custom_path: str | None) -> Path | None:
-    candidates: list[Path] = []
-    if custom_path:
-        with contextlib.suppress(ValueError):
-            candidates.append(resolve_local_user_path(custom_path))
-    env_path = os.environ.get("AI_TOOLKIT_PATH")
-    if env_path:
-        candidates.append(Path(env_path).expanduser())
-    candidates.append(get_engines_dir() / "ai-toolkit")
-    candidates.append(Path.home() / "ai-toolkit")
-
-    for candidate in candidates:
-        run_py = candidate / "run.py"
-        if run_py.is_file():
-            return run_py.resolve()
-    return None
+    engine_dir = resolve_ai_toolkit_dir(custom_path)
+    if engine_dir is None:
+        return None
+    run_py = engine_dir / "run.py"
+    return run_py.resolve() if run_py.is_file() else None
 
 
 _SAMPLE_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
@@ -359,6 +579,10 @@ class _ActiveJob:
     process: subprocess.Popen[str] | None = None
     task: asyncio.Task[None] | None = None
     cancelled: bool = False
+    current_step: int = 0
+    phase: TrainingPhase | None = None
+    phase_message: str | None = None
+    phase_progress: int | None = None
     logs: list[str] = field(default_factory=list)
     subscribers: set[asyncio.Queue[dict[str, Any]]] = field(default_factory=set)
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -412,6 +636,16 @@ class TrainingManager:
         )
         has_artifact = bool(artifact and artifact.is_file())
 
+        phase: TrainingPhase | None = None
+        phase_message: str | None = None
+        phase_progress: int | None = None
+        active = self._active.get(job_id)
+        if active is not None and row["status"] in ("pending", "exporting", "running"):
+            with active.lock:
+                phase = active.phase
+                phase_message = active.phase_message
+                phase_progress = active.phase_progress
+
         return TrainingJob(
             id=job_id,
             dataset_id=row["dataset_id"],
@@ -427,6 +661,9 @@ class TrainingManager:
             last_loss=row["last_loss"],
             steps_per_sec=row["steps_per_sec"],
             eta_seconds=row["eta_seconds"],
+            phase=phase,
+            phase_message=phase_message,
+            phase_progress=phase_progress,
             has_artifact=has_artifact,
             artifact_filename=artifact.name if has_artifact and artifact else None,
             error_message=row["error_message"],
@@ -544,14 +781,29 @@ class TrainingManager:
             eta = int((total_steps - step) / steps_per_sec)
 
         with get_conn() as conn:
-            conn.execute(
-                """
-                INSERT INTO training_metrics
-                    (job_id, step, loss, learning_rate, steps_per_sec, timestamp)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (job_id, step, loss, lr, steps_per_sec, ts),
-            )
+            existing = conn.execute(
+                "SELECT id FROM training_metrics WHERE job_id = ? AND step = ? "
+                "ORDER BY id DESC LIMIT 1",
+                (job_id, step),
+            ).fetchone()
+            if existing is not None:
+                conn.execute(
+                    """
+                    UPDATE training_metrics
+                    SET loss = ?, learning_rate = ?, steps_per_sec = ?, timestamp = ?
+                    WHERE id = ?
+                    """,
+                    (loss, lr, steps_per_sec, ts, int(existing["id"])),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO training_metrics
+                        (job_id, step, loss, learning_rate, steps_per_sec, timestamp)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (job_id, step, loss, lr, steps_per_sec, ts),
+                )
             conn.execute(
                 """
                 UPDATE training_jobs
@@ -625,13 +877,157 @@ class TrainingManager:
         assert job is not None
         return job
 
+    async def resume_job(self, job_id: str) -> TrainingJob | None:
+        """Resume a stopped/failed job from its latest checkpoint, or re-run it cleanly in-place."""
+        job = await asyncio.to_thread(self.get_job, job_id)
+        if job is None:
+            return None
+
+        if self._is_state_live(self._active.get(job_id)) or job.status in (
+            "pending",
+            "exporting",
+            "running",
+        ):
+            raise RuntimeError("Training job is already running.")
+
+        if job.status == "completed":
+            raise RuntimeError(
+                "Completed training runs cannot be resumed in-place. Use Edit & Re-run instead."
+            )
+
+        work_dir = Path(job.work_dir) if job.work_dir else (get_jobs_dir() / job_id)
+        dataset_dir = work_dir / "dataset"
+        output_dir = work_dir / "output"
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        has_exported_images = dataset_dir.is_dir() and any(
+            p.is_file() and p.suffix.lower() in _SAMPLE_IMAGE_EXTS for p in dataset_dir.iterdir()
+        )
+        if not has_exported_images:
+            ds = await asyncio.to_thread(dataset_service.get_dataset, job.dataset_id)
+            if ds is None:
+                raise ValueError("Source dataset no longer exists.")
+
+        has_checkpoint = (await asyncio.to_thread(_find_latest_safetensors, work_dir)) is not None
+        preview = await asyncio.to_thread(
+            build_ai_toolkit_yaml, job.config, str(dataset_dir), str(output_dir)
+        )
+
+        def _reset_job_for_resume() -> None:
+            with get_conn(immediate=True) as conn:
+                if not has_checkpoint:
+                    conn.execute("DELETE FROM training_metrics WHERE job_id = ?", (job_id,))
+                    conn.execute(
+                        """
+                        UPDATE training_jobs
+                        SET status = 'exporting',
+                            yaml_config = ?,
+                            work_dir = ?,
+                            current_step = 0,
+                            total_steps = ?,
+                            last_loss = NULL,
+                            steps_per_sec = NULL,
+                            eta_seconds = NULL,
+                            output_path = NULL,
+                            error_message = NULL,
+                            finished_at = NULL
+                        WHERE id = ?
+                        """,
+                        (preview.yaml_content, str(work_dir), job.config.steps, job_id),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        UPDATE training_jobs
+                        SET status = 'exporting',
+                            yaml_config = ?,
+                            work_dir = ?,
+                            total_steps = ?,
+                            error_message = NULL,
+                            finished_at = NULL
+                        WHERE id = ?
+                        """,
+                        (preview.yaml_content, str(work_dir), job.config.steps, job_id),
+                    )
+
+        await asyncio.to_thread(_reset_job_for_resume)
+
+        active = _ActiveJob(current_step=job.current_step if has_checkpoint else 0)
+        self._active[job_id] = active
+        active.task = asyncio.create_task(
+            self._execute_job(
+                job_id,
+                job.config,
+                work_dir,
+                dataset_dir,
+                output_dir,
+                preview.yaml_content,
+                reuse_existing_export=has_exported_images,
+                resuming=has_checkpoint,
+            ),
+            name=f"training-{job_id}",
+        )
+
+        refreshed = await asyncio.to_thread(self.get_job, job_id)
+        assert refreshed is not None
+        return refreshed
+
     def _emit_log(self, job_id: str, line: str) -> None:
         active = self._active.get(job_id)
+        replaced = False
         if active is not None:
-            active.logs.append(line)
-            if len(active.logs) > 500:
-                active.logs = active.logs[-500:]
-        self._broadcast(job_id, {"type": "log", "line": line})
+            bucket = _progress_line_bucket(line)
+            if (
+                bucket is not None
+                and active.logs
+                and _progress_line_bucket(active.logs[-1]) == bucket
+            ):
+                active.logs[-1] = line
+                replaced = True
+            else:
+                active.logs.append(line)
+                if len(active.logs) > 500:
+                    active.logs = active.logs[-500:]
+        self._broadcast(job_id, {"type": "log", "line": line, "replace_last": replaced})
+
+    def _set_phase(
+        self,
+        job_id: str,
+        phase: TrainingPhase,
+        message: str | None,
+        progress: int | None = None,
+        preserve_progress_if_none: bool = False,
+    ) -> None:
+        active = self._active.get(job_id)
+        if active is None:
+            return
+        with active.lock:
+            effective_progress = progress
+            if (
+                preserve_progress_if_none
+                and effective_progress is None
+                and active.phase == phase
+                and active.phase_progress is not None
+            ):
+                effective_progress = active.phase_progress
+            if (
+                active.phase == phase
+                and active.phase_message == message
+                and active.phase_progress == effective_progress
+            ):
+                return
+            active.phase = phase
+            active.phase_message = message
+            active.phase_progress = effective_progress
+        self._broadcast(
+            job_id,
+            {
+                "type": "phase",
+                "phase": phase,
+                "phase_message": message,
+                "phase_progress": effective_progress,
+            },
+        )
 
     def _maybe_evict_active(self, job_id: str) -> None:
         active = self._active.get(job_id)
@@ -654,16 +1050,44 @@ class TrainingManager:
         dataset_dir: Path,
         output_dir: Path,
         yaml_content: str,
+        *,
+        reuse_existing_export: bool = False,
+        resuming: bool = False,
     ) -> None:
         active = self._active.setdefault(job_id, _ActiveJob())
         try:
-            self._emit_log(job_id, f"[LoRA Studio] Exporting dataset '{config.dataset_id}'...")
-            exported_count = await asyncio.to_thread(
-                export_dataset_for_training,
-                config.dataset_id,
-                dataset_dir,
-                config.trigger_word,
-            )
+            if reuse_existing_export:
+                existing_count = sum(
+                    1
+                    for p in dataset_dir.iterdir()
+                    if p.is_file() and p.suffix.lower() in _SAMPLE_IMAGE_EXTS
+                )
+                self._set_phase(
+                    job_id,
+                    "exporting",
+                    "Reusing exported dataset & cached latents..."
+                    if resuming
+                    else "Reusing exported dataset...",
+                )
+                self._emit_log(
+                    job_id,
+                    f"[LoRA Studio] Reusing {existing_count} exported image(s) in {dataset_dir}",
+                )
+            else:
+                self._set_phase(job_id, "exporting", "Exporting dataset images and captions...")
+                self._emit_log(job_id, f"[LoRA Studio] Exporting dataset '{config.dataset_id}'...")
+                exported_count = await asyncio.to_thread(
+                    export_dataset_for_training,
+                    config.dataset_id,
+                    dataset_dir,
+                    config.trigger_word,
+                )
+                self._emit_log(
+                    job_id,
+                    f"[LoRA Studio] Exported {exported_count} image/caption pair(s) "
+                    f"to {dataset_dir}",
+                )
+
             with active.lock:
                 cancelled_after_export = active.cancelled
             if cancelled_after_export:
@@ -675,14 +1099,17 @@ class TrainingManager:
 
             config_file = work_dir / "config.yaml"
             await asyncio.to_thread(config_file.write_text, yaml_content, "utf-8")
-            self._emit_log(
-                job_id,
-                f"[LoRA Studio] Exported {exported_count} image/caption pair(s) to {dataset_dir}",
-            )
             self._emit_log(job_id, f"[LoRA Studio] Wrote ai-toolkit config to {config_file}")
 
             await asyncio.to_thread(
                 self._update_job_fields, job_id, status="running", started_at=_now_iso()
+            )
+            self._set_phase(
+                job_id,
+                "training" if config.dry_run else "starting",
+                "Running dry-run verification..."
+                if config.dry_run
+                else "Starting ostris/ai-toolkit & preparing model...",
             )
             self._broadcast(job_id, {"type": "status", "status": "running"})
 
@@ -693,9 +1120,9 @@ class TrainingManager:
             run_py = _resolve_ai_toolkit_run_py(config.ai_toolkit_path)
             if run_py is None:
                 err = (
-                    "ostris/ai-toolkit was not found. Clone it into "
-                    f"{get_engines_dir() / 'ai-toolkit'} (or set AI_TOOLKIT_PATH), "
-                    "or enable Dry-Run Simulation to test the export and monitoring pipeline."
+                    "ostris/ai-toolkit was not found. Click 'Install ai-toolkit' in Training "
+                    f"Studio to install it into {get_engines_dir() / 'ai-toolkit'} "
+                    "(or set AI_TOOLKIT_PATH), or enable Dry-Run Verification to test the pipeline."
                 )
                 self._emit_log(job_id, f"[Error] {err}")
                 await asyncio.to_thread(
@@ -708,12 +1135,37 @@ class TrainingManager:
                 self._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
                 return
 
-            ml_py = get_ml_python()
-            runner_py = str(ml_py or sys.executable)
-            uses_ml_venv = ml_py is not None
+            engine_health = await asyncio.to_thread(
+                inspect_ai_toolkit_engine, config.ai_toolkit_path
+            )
+            resolved_py, uses_dedicated_venv, venv_dir = resolve_ai_toolkit_python(run_py.parent)
+            if resolved_py is None or not engine_health.ready:
+                missing_str = ", ".join(engine_health.missing_packages)
+                detail = (
+                    f"Missing required packages: {missing_str}."
+                    if missing_str
+                    else "No isolated Python environment was found for ai-toolkit."
+                )
+                err = (
+                    f"ostris/ai-toolkit environment at {run_py.parent} is not ready. {detail} "
+                    "Use 'Install / Repair Dependencies' in Training Studio."
+                )
+                self._emit_log(job_id, f"[Error] {err}")
+                await asyncio.to_thread(
+                    self._update_job_fields,
+                    job_id,
+                    status="failed",
+                    error_message=err,
+                    finished_at=_now_iso(),
+                )
+                self._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
+                return
+
+            runner_py = str(resolved_py)
+            venv_kind = "dedicated ai-toolkit .venv" if uses_dedicated_venv else "shared ml-venv"
             self._emit_log(
                 job_id,
-                f"[LoRA Studio] Launching: {runner_py} {run_py} {config_file}",
+                f"[LoRA Studio] Launching ({venv_kind}): {runner_py} {run_py} {config_file}",
             )
             loop = asyncio.get_running_loop()
             rc = await asyncio.to_thread(
@@ -722,7 +1174,7 @@ class TrainingManager:
                 job_id,
                 active,
                 runner_py,
-                uses_ml_venv,
+                venv_dir,
                 run_py,
                 config_file,
                 work_dir,
@@ -750,7 +1202,8 @@ class TrainingManager:
                 )
                 self._broadcast(job_id, {"type": "status", "status": "completed"})
             else:
-                err = f"ai-toolkit exited with code {rc}"
+                err = format_subprocess_exit_error(rc, list(active.logs))
+                self._emit_log(job_id, f"[Error] {err}")
                 await asyncio.to_thread(
                     self._update_job_fields,
                     job_id,
@@ -781,7 +1234,7 @@ class TrainingManager:
         job_id: str,
         active: _ActiveJob,
         runner_py: str,
-        uses_ml_venv: bool,
+        venv_dir: Path | None,
         run_py: Path,
         config_file: Path,
         work_dir: Path,
@@ -790,13 +1243,19 @@ class TrainingManager:
             if active.cancelled:
                 return 0
 
-        env = build_hf_env()
+        env = apply_no_color_env(build_hf_env())
         env["PYTHONUNBUFFERED"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
-        if uses_ml_venv:
+        if venv_dir is not None:
             env.pop("PYTHONPATH", None)
             env.pop("PYTHONHOME", None)
-            env.pop("VIRTUAL_ENV", None)
+            env["VIRTUAL_ENV"] = str(venv_dir)
+            bin_dir = venv_dir / ("Scripts" if sys.platform == "win32" else "bin")
+            if bin_dir.is_dir():
+                existing_path = env.get("PATH", "")
+                env["PATH"] = (
+                    f"{bin_dir}{os.pathsep}{existing_path}" if existing_path else str(bin_dir)
+                )
 
         creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         proc: subprocess.Popen[str] | None = None
@@ -806,6 +1265,7 @@ class TrainingManager:
                 cwd=str(run_py.parent),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
+                bufsize=1,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
@@ -828,13 +1288,15 @@ class TrainingManager:
 
             assert proc.stdout is not None
             for raw_line in proc.stdout:
-                line = raw_line.rstrip()
+                line = clean_subprocess_line(raw_line)
                 if not line:
                     continue
                 with contextlib.suppress(RuntimeError):
                     loop.call_soon_threadsafe(self._emit_log, job_id, line)
                 parsed = parse_training_log_line(line)
                 if parsed:
+                    with active.lock:
+                        active.current_step = parsed["step"]
                     point = self._record_metric(
                         job_id,
                         step=parsed["step"],
@@ -844,6 +1306,7 @@ class TrainingManager:
                         steps_per_sec=parsed["steps_per_sec"],
                     )
                     with contextlib.suppress(RuntimeError):
+                        loop.call_soon_threadsafe(self._set_phase, job_id, "training", None, None)
                         loop.call_soon_threadsafe(
                             self._broadcast,
                             job_id,
@@ -855,6 +1318,21 @@ class TrainingManager:
                                 "steps_per_sec": parsed["steps_per_sec"],
                             },
                         )
+                else:
+                    with active.lock:
+                        cur_step = active.current_step
+                    phase_info = parse_training_phase_line(line, cur_step)
+                    if phase_info is not None:
+                        phase_name, phase_msg, phase_pct = phase_info
+                        with contextlib.suppress(RuntimeError):
+                            loop.call_soon_threadsafe(
+                                self._set_phase,
+                                job_id,
+                                phase_name,
+                                phase_msg,
+                                phase_pct,
+                                True,
+                            )
 
                 now_mono = time.monotonic()
                 if now_mono - last_sample_scan >= 2.5 or "sample" in line.lower():
@@ -994,8 +1472,74 @@ class TrainingManager:
         draw.text((48, 168), f"Loss: {loss:.4f}", fill=(160, 230, 180))
         img.save(path, format="PNG")
 
+    @staticmethod
+    def _is_state_live(state: _ActiveJob | None) -> bool:
+        if state is None:
+            return False
+        with state.lock:
+            if state.cancelled:
+                return False
+            task_alive = state.task is not None and not state.task.done()
+            proc_alive = state.process is not None and state.process.poll() is None
+            return task_alive or proc_alive
+
+    def _terminate_orphaned_job_processes(self, job_ids: set[str]) -> int:
+        """Terminate lingering ai-toolkit subprocesses referencing orphaned jobs on disk."""
+        if not job_ids:
+            return 0
+        jobs_root_str = str(get_jobs_dir().resolve()).lower()
+        target_markers = [
+            f"{jobs_root_str}{os.sep}{jid.lower()}{os.sep}config.yaml" for jid in job_ids
+        ]
+        killed = 0
+        for proc in psutil.process_iter(["pid", "cmdline"]):
+            try:
+                cmdline = proc.info.get("cmdline") or []
+                joined = " ".join(cmdline).lower()
+                if not any(marker in joined for marker in target_markers):
+                    continue
+                for child in proc.children(recursive=True):
+                    with contextlib.suppress(psutil.Error, OSError):
+                        child.kill()
+                proc.kill()
+                killed += 1
+            except psutil.Error, OSError:
+                continue
+        return killed
+
+    def reconcile_orphaned_jobs(self) -> int:
+        """Mark stale DB jobs left in active states from a prior process as stopped."""
+        now = _now_iso()
+        interrupted_msg = "Interrupted because the backend restarted before this run finished."
+        with get_conn(immediate=True) as conn:
+            rows = conn.execute(
+                "SELECT id FROM training_jobs WHERE status IN ('pending', 'exporting', 'running')"
+            ).fetchall()
+            orphan_ids = [
+                str(r["id"])
+                for r in rows
+                if not self._is_state_live(self._active.get(str(r["id"])))
+            ]
+            if not orphan_ids:
+                return 0
+            placeholders = ",".join("?" for _ in orphan_ids)
+            conn.execute(
+                f"UPDATE training_jobs "
+                f"SET status = 'stopped', "
+                f"    error_message = COALESCE(error_message, ?), "
+                f"    finished_at = COALESCE(finished_at, ?) "
+                f"WHERE id IN ({placeholders})",
+                [interrupted_msg, now, *orphan_ids],
+            )
+        self._terminate_orphaned_job_processes(set(orphan_ids))
+        for jid in orphan_ids:
+            self._active.pop(jid, None)
+        return len(orphan_ids)
+
     def list_active_jobs(self) -> list[TrainingJob]:
-        active_ids = [job_id for job_id, state in list(self._active.items()) if not state.cancelled]
+        active_ids = [
+            job_id for job_id, state in list(self._active.items()) if self._is_state_live(state)
+        ]
         if not active_ids:
             return []
         placeholders = ",".join("?" for _ in active_ids)
@@ -1040,7 +1584,27 @@ class TrainingManager:
             yield f"data: {json.dumps({'type': 'error', 'error': 'Job not found'})}\n\n"
             return
 
-        active = self._active.setdefault(job_id, _ActiveJob())
+        active = self._active.get(job_id)
+        if job.status in ("pending", "exporting", "running") and not self._is_state_live(active):
+            await asyncio.to_thread(
+                self._update_job_fields,
+                job_id,
+                status="stopped",
+                error_message=job.error_message
+                or "Interrupted because the backend restarted before this run finished.",
+                finished_at=job.finished_at or _now_iso(),
+            )
+            refreshed = await asyncio.to_thread(self.get_job, job_id)
+            if refreshed is not None:
+                job = refreshed
+            active = None
+
+        if job.status in ("completed", "stopped", "failed") or active is None:
+            logs_snap = list(active.logs[-100:]) if active is not None else []
+            snap = json.dumps({"type": "snapshot", "job": job.model_dump(), "logs": logs_snap})
+            yield f"data: {snap}\n\n"
+            return
+
         queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=512)
         active.subscribers.add(queue)
         try:
@@ -1048,8 +1612,6 @@ class TrainingManager:
                 {"type": "snapshot", "job": job.model_dump(), "logs": active.logs[-100:]}
             )
             yield f"data: {snap}\n\n"
-            if job.status in ("completed", "stopped", "failed"):
-                return
             while True:
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=15.0)

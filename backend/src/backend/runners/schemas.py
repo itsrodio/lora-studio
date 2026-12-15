@@ -8,6 +8,16 @@ BaseModelId = Literal["flux-dev", "flux-schnell", "sdxl", "sd35-large"]
 OptimizerType = Literal["adamw8bit", "prodigy", "adamw"]
 PrecisionType = Literal["bf16", "fp16"]
 TrainingJobStatus = Literal["pending", "exporting", "running", "completed", "stopped", "failed"]
+TrainingPhase = Literal[
+    "exporting",
+    "starting",
+    "downloading",
+    "loading_model",
+    "caching",
+    "training",
+    "sampling",
+    "saving",
+]
 
 
 class BaseModelOption(BaseModel):
@@ -77,6 +87,44 @@ class VramPreset(BaseModel):
     overrides: VramPresetOverrides
 
 
+class TrainingEngineHealth(BaseModel):
+    installed: bool = False
+    ready: bool = False
+    is_managed: bool = False
+    engine_path: str | None = None
+    python_path: str | None = None
+    uses_dedicated_venv: bool = False
+    git_commit: str | None = None
+    git_available: bool = False
+    uv_available: bool = False
+    torch_installed: bool = False
+    torch_version: str | None = None
+    torch_cuda_available: bool = False
+    diffusers_installed: bool = False
+    transformers_installed: bool = False
+    peft_installed: bool = False
+    accelerate_installed: bool = False
+    bitsandbytes_installed: bool = False
+    missing_packages: list[str] = Field(default_factory=list)
+
+
+class TrainingEngineInstallRequest(BaseModel):
+    update: bool = False
+
+
+class TrainingEngineInstallStatus(BaseModel):
+    status: Literal["idle", "installing", "ready", "failed"] = "idle"
+    stage: str = ""
+    progress: int = 0
+    message: str = ""
+    error: str | None = None
+
+
+class TrainingEngineStatusResponse(BaseModel):
+    health: TrainingEngineHealth
+    install: TrainingEngineInstallStatus
+
+
 class TrainingPresetsResponse(BaseModel):
     detected_gpu: str | None
     detected_vram_mb: int
@@ -85,6 +133,7 @@ class TrainingPresetsResponse(BaseModel):
     supports_fp8: bool
     ai_toolkit_installed: bool
     ai_toolkit_path: str | None
+    engine_health: TrainingEngineHealth
     models: list[BaseModelOption]
     presets: list[VramPreset]
 
@@ -124,6 +173,9 @@ class TrainingJob(BaseModel):
     last_loss: float | None = None
     steps_per_sec: float | None = None
     eta_seconds: int | None = None
+    phase: TrainingPhase | None = None
+    phase_message: str | None = None
+    phase_progress: int | None = None
     has_artifact: bool = False
     artifact_filename: str | None = None
     error_message: str | None = None

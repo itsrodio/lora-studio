@@ -7,11 +7,12 @@ import {
   FolderKanban,
   HardDrive,
   RefreshCw,
+  Square,
   Thermometer,
   XCircle,
   Zap,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +38,13 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { api, type RuntimeInstallStatus, resolveApiUrl, type SystemInfoResponse } from "@/lib/api";
+import {
+  api,
+  type RuntimeInstallStatus,
+  resolveApiUrl,
+  type SystemInfoResponse,
+  type TrainingEngineInstallStatus,
+} from "@/lib/api";
 import { formatGb } from "@/lib/format";
 
 interface SystemDashboardProps {
@@ -49,46 +56,134 @@ interface SystemDashboardProps {
 export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDashboardProps) {
   const gpu = systemInfo?.gpus?.[0] ?? null;
   const [installStatus, setInstallStatus] = useState<RuntimeInstallStatus | null>(null);
+  const [engineInstallStatus, setEngineInstallStatus] =
+    useState<TrainingEngineInstallStatus | null>(null);
   const sseRef = useRef<EventSource | null>(null);
+  const engineSseRef = useRef<EventSource | null>(null);
+  const onRefreshRef = useRef(onRefresh);
 
   useEffect(() => {
-    return () => {
-      sseRef.current?.close();
+    onRefreshRef.current = onRefresh;
+  });
+
+  const connectVlmStream = useCallback(() => {
+    sseRef.current?.close();
+    const es = new EventSource(resolveApiUrl("/api/system/runtime/stream"));
+    sseRef.current = es;
+    es.onmessage = (event) => {
+      try {
+        const parsed = JSON.parse(event.data) as {
+          type: string;
+          status?: RuntimeInstallStatus;
+        };
+        if (parsed.status) {
+          setInstallStatus(parsed.status);
+          if (parsed.status.status === "ready" || parsed.status.status === "failed") {
+            es.close();
+            sseRef.current = null;
+            onRefreshRef.current();
+          }
+        }
+      } catch {
+        // ignore keepalive
+      }
+    };
+    es.onerror = () => {
+      es.close();
       sseRef.current = null;
     };
   }, []);
+
+  const connectEngineStream = useCallback(() => {
+    engineSseRef.current?.close();
+    const es = new EventSource(resolveApiUrl("/api/training/engine/stream"));
+    engineSseRef.current = es;
+    es.onmessage = (event) => {
+      try {
+        const parsed = JSON.parse(event.data) as {
+          type: string;
+          status?: TrainingEngineInstallStatus;
+        };
+        if (parsed.status) {
+          setEngineInstallStatus(parsed.status);
+          if (parsed.status.status === "ready" || parsed.status.status === "failed") {
+            es.close();
+            engineSseRef.current = null;
+            onRefreshRef.current();
+          }
+        }
+      } catch {
+        // ignore keepalive
+      }
+    };
+    es.onerror = () => {
+      es.close();
+      engineSseRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .getMlRuntimeStatus()
+      .then((status) => {
+        if (!active) return;
+        if (status.status === "installing") {
+          setInstallStatus(status);
+          connectVlmStream();
+        }
+      })
+      .catch(() => {});
+
+    void api
+      .getTrainingEngineStatus()
+      .then((res) => {
+        if (!active) return;
+        if (res.install.status === "installing") {
+          setEngineInstallStatus(res.install);
+          connectEngineStream();
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      sseRef.current?.close();
+      sseRef.current = null;
+      engineSseRef.current?.close();
+      engineSseRef.current = null;
+    };
+  }, [connectEngineStream, connectVlmStream]);
 
   const handleInstallVlm = async () => {
     try {
       const status = await api.installVlmRuntime();
       setInstallStatus(status);
-      sseRef.current?.close();
-      const es = new EventSource(resolveApiUrl("/api/system/runtime/stream"));
-      sseRef.current = es;
-      es.onmessage = (event) => {
-        try {
-          const parsed = JSON.parse(event.data) as {
-            type: string;
-            status?: RuntimeInstallStatus;
-          };
-          if (parsed.status) {
-            setInstallStatus(parsed.status);
-            if (parsed.status.status === "ready" || parsed.status.status === "failed") {
-              es.close();
-              sseRef.current = null;
-              onRefresh();
-            }
-          }
-        } catch {
-          // ignore keepalive
-        }
-      };
-      es.onerror = () => {
-        es.close();
-        sseRef.current = null;
-      };
+      connectVlmStream();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to start ML runtime install");
+    }
+  };
+
+  const handleInstallTrainingEngine = async () => {
+    try {
+      const status = await api.installTrainingEngine({ update: false });
+      setEngineInstallStatus(status);
+      connectEngineStream();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to start training engine install");
+    }
+  };
+
+  const handleStopTrainingEngineInstall = async () => {
+    try {
+      const status = await api.stopTrainingEngineInstall();
+      setEngineInstallStatus(status);
+      engineSseRef.current?.close();
+      engineSseRef.current = null;
+      toast.info("Training engine installation cancelled");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to cancel training engine install");
     }
   };
 
@@ -96,7 +191,9 @@ export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDas
     systemInfo &&
     (!systemInfo.environment.torch_installed || !systemInfo.environment.transformers_installed),
   );
+  const needsTrainingEngine = Boolean(systemInfo && !systemInfo.environment.ai_toolkit_ready);
   const isInstalling = installStatus?.status === "installing";
+  const isInstallingEngine = engineInstallStatus?.status === "installing";
   const vramPct =
     gpu && gpu.vram_total_mb > 0
       ? Math.min(100, Math.round((gpu.vram_used_mb / Math.max(gpu.vram_total_mb, 1)) * 100))
@@ -304,27 +401,54 @@ export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDas
                   {systemInfo.environment.os_name} {systemInfo.environment.os_version} · Python{" "}
                   {systemInfo.environment.python_version}
                 </CardDescription>
-                {needsVlmRuntime && (
+                {(needsVlmRuntime || needsTrainingEngine) && (
                   <CardAction>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      disabled={isInstalling}
-                      onClick={() => void handleInstallVlm()}
-                    >
-                      {isInstalling ? (
-                        <>
-                          <Spinner className="size-3.5" />
-                          Installing VLM Runtime ({installStatus?.progress ?? 0}%)...
-                        </>
-                      ) : (
-                        <>
-                          <Download className="size-3.5" />
-                          Install VLM Runtime
-                        </>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {needsVlmRuntime && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={isInstalling}
+                          onClick={() => void handleInstallVlm()}
+                        >
+                          {isInstalling ? (
+                            <>
+                              <Spinner className="size-3.5" />
+                              Installing VLM Runtime ({installStatus?.progress ?? 0}%)...
+                            </>
+                          ) : (
+                            <>
+                              <Download className="size-3.5" />
+                              Install VLM Runtime
+                            </>
+                          )}
+                        </Button>
                       )}
-                    </Button>
+                      {needsTrainingEngine && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={isInstallingEngine}
+                          onClick={() => void handleInstallTrainingEngine()}
+                        >
+                          {isInstallingEngine ? (
+                            <>
+                              <Spinner className="size-3.5" />
+                              Installing ai-toolkit ({engineInstallStatus?.progress ?? 0}%)...
+                            </>
+                          ) : (
+                            <>
+                              <Flame className="size-3.5" />
+                              {systemInfo.environment.ai_toolkit_installed
+                                ? "Repair ai-toolkit"
+                                : "Install ai-toolkit"}
+                            </>
+                          )}
+                        </Button>
+                      )}
+                    </div>
                   </CardAction>
                 )}
               </CardHeader>
@@ -358,6 +482,49 @@ export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDas
                   </Alert>
                 )}
 
+                {engineInstallStatus && engineInstallStatus.status !== "idle" && (
+                  <Alert
+                    variant={engineInstallStatus.status === "failed" ? "destructive" : "default"}
+                  >
+                    <AlertDescription className="w-full space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-foreground">
+                          [ai-toolkit] {engineInstallStatus.message}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="tabular-nums text-muted-foreground">
+                            {engineInstallStatus.progress ?? 0}%
+                          </span>
+                          {isInstallingEngine && (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="destructive"
+                              onClick={() => void handleStopTrainingEngineInstall()}
+                            >
+                              <Square className="size-3" />
+                              Cancel
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <Progress
+                        value={engineInstallStatus.progress ?? 0}
+                        className={`[&_[data-slot=progress-track]]:h-1.5 ${
+                          engineInstallStatus.status === "failed"
+                            ? "[&_[data-slot=progress-indicator]]:bg-destructive"
+                            : engineInstallStatus.status === "ready"
+                              ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
+                              : "[&_[data-slot=progress-indicator]]:bg-orange-500"
+                        }`}
+                      />
+                      {engineInstallStatus.error && (
+                        <p className="text-destructive">{engineInstallStatus.error}</p>
+                      )}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 <ItemGroup className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {[
                     {
@@ -383,10 +550,12 @@ export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDas
                     },
                     {
                       label: "ostris/ai-toolkit",
-                      ready: systemInfo.environment.ai_toolkit_installed,
-                      detail: systemInfo.environment.ai_toolkit_installed
-                        ? (systemInfo.environment.ai_toolkit_path ?? "Detected")
-                        : "Dry-Run mode ready · Set path in Training",
+                      ready: Boolean(systemInfo.environment.ai_toolkit_ready),
+                      detail: systemInfo.environment.ai_toolkit_ready
+                        ? (systemInfo.environment.ai_toolkit_path ?? "Ready")
+                        : systemInfo.environment.ai_toolkit_installed
+                          ? "Installed · dependencies incomplete"
+                          : "Not installed · one-click install available",
                     },
                   ].map((entry) => (
                     <Item

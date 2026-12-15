@@ -36,6 +36,7 @@ function taskDestinationLabel(kind: ActiveTaskInfo["kind"]): string {
     case "upscale":
       return "Go to Dataset";
     case "training":
+    case "engine_install":
       return "Go to Training";
     case "runtime_install":
       return "Go to System";
@@ -55,6 +56,8 @@ function progressBarClass(kind: ActiveTaskInfo["kind"], indeterminate: boolean):
       return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-violet-500${pulse}`;
     case "runtime_install":
       return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-amber-500${pulse}`;
+    case "engine_install":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-orange-500${pulse}`;
   }
 }
 
@@ -77,6 +80,104 @@ export function ActiveJobsDock({ connected, onNavigateRoute }: ActiveJobsDockPro
     };
   }, []);
 
+  const navigateToTask = useCallback(
+    (task: ActiveTaskInfo) => {
+      if (task.kind === "autotag" || task.kind === "autocrop" || task.kind === "upscale") {
+        onNavigateRoute({
+          tab: "datasets",
+          datasetId: task.id,
+          itemId: null,
+          view: "gallery",
+        });
+      } else if (task.kind === "training") {
+        onNavigateRoute({
+          tab: "training",
+          jobId: task.id,
+        });
+      } else if (task.kind === "engine_install") {
+        onNavigateRoute({
+          tab: "training",
+          jobId: null,
+        });
+      } else {
+        onNavigateRoute({ tab: "system" });
+      }
+    },
+    [onNavigateRoute],
+  );
+
+  const notifyTaskEnded = useCallback(
+    async (task: ActiveTaskInfo) => {
+      let status: "completed" | "failed" | "stopped" = "completed";
+      let errorDetail: string | null = null;
+
+      try {
+        if (task.kind === "training") {
+          const job = await api.getTrainingJob(task.id);
+          if (job.status === "failed") {
+            status = "failed";
+            errorDetail = job.error_message ?? null;
+          } else if (job.status === "stopped") {
+            status = "stopped";
+          }
+        } else if (task.kind === "engine_install") {
+          const res = await api.getTrainingEngineStatus();
+          if (res.install.status === "failed") {
+            status = res.install.error === "Cancelled" ? "stopped" : "failed";
+            errorDetail = res.install.error ?? res.install.message ?? null;
+          }
+        } else if (task.kind === "runtime_install") {
+          const st = await api.getMlRuntimeStatus();
+          if (st.status === "failed") {
+            status = st.error === "Cancelled" ? "stopped" : "failed";
+            errorDetail = st.error ?? st.message ?? null;
+          }
+        } else if (task.kind === "autotag") {
+          const st = await api.getAutotagStatus(task.id);
+          if (st.status === "failed") {
+            status = "failed";
+            errorDetail = st.message ?? null;
+          } else if (st.status === "cancelled") {
+            status = "stopped";
+          }
+        } else if (task.kind === "autocrop") {
+          const st = await api.getAutoCropStatus(task.id);
+          if (st.status === "failed") {
+            status = "failed";
+            errorDetail = st.message ?? null;
+          } else if (st.status === "cancelled") {
+            status = "stopped";
+          }
+        } else if (task.kind === "upscale") {
+          const st = await api.getUpscaleStatus(task.id);
+          if (st.status === "failed") {
+            status = "failed";
+            errorDetail = st.message ?? null;
+          } else if (st.status === "cancelled") {
+            status = "stopped";
+          }
+        }
+      } catch {
+        // Fall back to generic notification if status lookup fails
+      }
+
+      if (status === "failed") {
+        toast.error(`${taskKindLabel(task.kind)} failed: ${task.label}`, {
+          description: errorDetail ? errorDetail.slice(0, 180) : undefined,
+          action: {
+            label: "Inspect",
+            onClick: () => navigateToTask(task),
+          },
+        });
+      } else if (status === "stopped") {
+        toast.info(`${taskKindLabel(task.kind)} stopped: ${task.label}`);
+      } else {
+        toast.success(`${taskKindLabel(task.kind)} finished: ${task.label}`);
+      }
+    },
+    [navigateToTask],
+  );
+
   const fetchTasks = useCallback(async () => {
     if (!connected) return;
     const seq = ++fetchSeqRef.current;
@@ -86,13 +187,13 @@ export function ActiveJobsDock({ connected, onNavigateRoute }: ActiveJobsDockPro
       const nextList = res.tasks ?? [];
       const nextMap = new Map(nextList.map((t) => [taskKey(t), t]));
 
-      // Notify when a background job completes naturally
+      // Notify with actual outcome when a background job ends
       for (const [key, prev] of prevTasksRef.current.entries()) {
         if (!nextMap.has(key)) {
           if (manuallyStoppedRef.current.has(key)) {
             manuallyStoppedRef.current.delete(key);
           } else {
-            toast.success(`${taskKindLabel(prev.kind)} finished: ${prev.label}`);
+            void notifyTaskEnded(prev);
           }
         }
       }
@@ -102,7 +203,7 @@ export function ActiveJobsDock({ connected, onNavigateRoute }: ActiveJobsDockPro
     } catch {
       // ignore transient polling errors
     }
-  }, [connected]);
+  }, [connected, notifyTaskEnded]);
 
   const hasTasks = tasks.length > 0;
 
@@ -127,24 +228,6 @@ export function ActiveJobsDock({ connected, onNavigateRoute }: ActiveJobsDockPro
     };
   }, [connected, fetchTasks, hasTasks]);
 
-  const navigateToTask = (task: ActiveTaskInfo) => {
-    if (task.kind === "autotag" || task.kind === "autocrop" || task.kind === "upscale") {
-      onNavigateRoute({
-        tab: "datasets",
-        datasetId: task.id,
-        itemId: null,
-        view: "gallery",
-      });
-    } else if (task.kind === "training") {
-      onNavigateRoute({
-        tab: "training",
-        jobId: task.id,
-      });
-    } else {
-      onNavigateRoute({ tab: "system" });
-    }
-  };
-
   const handleInspectTask = (task: ActiveTaskInfo) => {
     setInspectedTaskKey(taskKey(task));
     setInspectedSnapshot(task);
@@ -167,6 +250,9 @@ export function ActiveJobsDock({ connected, onNavigateRoute }: ActiveJobsDockPro
       } else if (task.kind === "training") {
         await api.stopTrainingJob(task.id);
         toast.info(`Training stopped: "${task.label}"`);
+      } else if (task.kind === "engine_install") {
+        await api.stopTrainingEngineInstall();
+        toast.info("Training engine installation cancelled");
       } else {
         await api.stopVlmRuntimeInstall();
         toast.info("ML runtime installation cancelled");

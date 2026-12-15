@@ -65,16 +65,40 @@ def get_engines_dir() -> Path:
     return path
 
 
+def get_ai_toolkit_dir() -> Path:
+    return get_engines_dir() / "ai-toolkit"
+
+
+def get_venv_python(venv_dir: Path) -> Path | None:
+    candidate = (
+        venv_dir / "Scripts" / "python.exe"
+        if sys.platform == "win32"
+        else venv_dir / "bin" / "python"
+    )
+    return candidate if candidate.is_file() else None
+
+
+def get_ai_toolkit_venv_dir(engine_dir: Path | None = None) -> Path:
+    base = engine_dir if engine_dir is not None else get_ai_toolkit_dir()
+    return base / ".venv"
+
+
+def get_ai_toolkit_python(engine_dir: Path | None = None) -> Path | None:
+    """Locate a dedicated Python interpreter inside an ai-toolkit directory (.venv or venv)."""
+    base = engine_dir if engine_dir is not None else get_ai_toolkit_dir()
+    for venv_name in (".venv", "venv"):
+        py = get_venv_python(base / venv_name)
+        if py is not None:
+            return py
+    return None
+
+
 def get_ml_venv_dir() -> Path:
     return get_data_dir() / "ml-venv"
 
 
 def get_ml_python() -> Path | None:
-    venv = get_ml_venv_dir()
-    candidate = (
-        venv / "Scripts" / "python.exe" if sys.platform == "win32" else venv / "bin" / "python"
-    )
-    return candidate if candidate.is_file() else None
+    return get_venv_python(get_ml_venv_dir())
 
 
 def get_backend_src_dir() -> Path:

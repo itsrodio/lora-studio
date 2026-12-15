@@ -19,5 +19,7 @@ export function TaskIcon({
       return <Maximize2 className={`${className} shrink-0 text-violet-500`} />;
     case "runtime_install":
       return <Package className={`${className} shrink-0 text-amber-500`} />;
+    case "engine_install":
+      return <Package className={`${className} shrink-0 text-orange-500`} />;
   }
 }
