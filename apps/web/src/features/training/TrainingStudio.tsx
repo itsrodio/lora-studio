@@ -1,6 +1,8 @@
 import { AlertTriangle, FileCode2, Flame, PanelLeft, Play, Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
+import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -63,14 +65,22 @@ import type { TrainingQuickFix } from "@/features/training/TrainingTroubleshooti
 import { YamlCodeBlock } from "@/features/training/YamlCodeBlock";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import {
+  filterOptionsByCapability,
+  indexCapabilities,
+  pickRecommendedOption,
+  useHardwareCapabilities,
+} from "@/hooks/useHardwareCapabilities";
+import {
   api,
   type DatasetSummary,
+  type QualitySpeedTier,
   type TrainingConfig,
   type TrainingEngineHealth,
   type TrainingJob,
   type TrainingPreflightCheck,
   type TrainingPreflightResponse,
   type TrainingPresetsResponse,
+  type TrainingProfilePreset,
   type VramPreset,
   type YamlPreviewResponse,
 } from "@/lib/api";
@@ -214,8 +224,132 @@ export function TrainingStudio({
   const [error, setError] = useState<string | null>(null);
   const [preflight, setPreflight] = useState<TrainingPreflightResponse | null>(null);
   const [engineRefreshNonce, setEngineRefreshNonce] = useState(0);
+  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
+  const appliedSmartDefaultRef = useRef(false);
   const selectedJobIdRef = useRef(selectedJobId);
   const activePresetIdRef = useRef(activePresetId);
+
+  const { capabilities, hideUnsupported } = useHardwareCapabilities(isActiveTab);
+
+  const activeTrainingProfile = useMemo(
+    () => capabilities?.training.profiles?.find((p) => p.tier === qualityTier) ?? null,
+    [capabilities, qualityTier],
+  );
+
+  const applyTrainingProfile = useCallback((profile: TrainingProfilePreset) => {
+    setActivePresetId(profile.preset_id);
+    setConfig((prev) => ({
+      ...prev,
+      base_model: profile.base_model as TrainingConfig["base_model"],
+      lora_rank: profile.lora_rank,
+      lora_alpha: profile.lora_alpha,
+      steps: profile.steps,
+      batch_size: profile.batch_size,
+      gradient_accumulation: profile.gradient_accumulation,
+      resolution: profile.resolution,
+      optimizer: profile.optimizer as TrainingConfig["optimizer"],
+      dtype: profile.dtype as TrainingConfig["dtype"],
+      quantize: profile.quantize,
+      low_vram: profile.low_vram,
+      gradient_checkpointing: profile.gradient_checkpointing,
+      cache_text_embeddings: profile.cache_text_embeddings,
+    }));
+  }, []);
+
+  const handleQualityTierChange = useCallback(
+    (nextTier: QualitySpeedTier) => {
+      setQualityTier(nextTier);
+      const profile = capabilities?.training.profiles?.find((p) => p.tier === nextTier);
+      if (profile) {
+        applyTrainingProfile(profile);
+      }
+    },
+    [applyTrainingProfile, capabilities],
+  );
+
+  // Auto-apply the Max Quality profile tuned for the user's rig once capabilities load
+  useEffect(() => {
+    if (appliedSmartDefaultRef.current || !capabilities || !hideUnsupported) return;
+    const maxProfile = capabilities.training.profiles?.find((p) => p.tier === "quality");
+    if (!maxProfile) return;
+    appliedSmartDefaultRef.current = true;
+    const timer = window.setTimeout(() => {
+      applyTrainingProfile(maxProfile);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [applyTrainingProfile, capabilities, hideUnsupported]);
+
+  const baseModelCapMap = useMemo(
+    () => indexCapabilities(capabilities?.training.base_models),
+    [capabilities],
+  );
+  const presetCapMap = useMemo(
+    () => indexCapabilities(capabilities?.training.vram_presets),
+    [capabilities],
+  );
+  const dtypeCapMap = useMemo(
+    () => indexCapabilities(capabilities?.training.dtypes),
+    [capabilities],
+  );
+  const optimizerCapMap = useMemo(
+    () => indexCapabilities(capabilities?.training.optimizers),
+    [capabilities],
+  );
+
+  const filteredModels = useMemo(() => {
+    const wrapped = (presetsData?.models ?? []).map((m) => ({ ...m, value: m.id }));
+    return filterOptionsByCapability(wrapped, baseModelCapMap, hideUnsupported);
+  }, [baseModelCapMap, hideUnsupported, presetsData?.models]);
+
+  const filteredPresets = useMemo(() => {
+    const wrapped = (presetsData?.presets ?? []).map((p) => ({ ...p, value: p.id }));
+    return filterOptionsByCapability(wrapped, presetCapMap, hideUnsupported);
+  }, [hideUnsupported, presetCapMap, presetsData?.presets]);
+
+  const filteredDtypes = useMemo(
+    () => filterOptionsByCapability(DTYPE_OPTIONS, dtypeCapMap, hideUnsupported),
+    [dtypeCapMap, hideUnsupported],
+  );
+
+  const filteredOptimizers = useMemo(
+    () => filterOptionsByCapability(OPTIMIZER_OPTIONS, optimizerCapMap, hideUnsupported),
+    [hideUnsupported, optimizerCapMap],
+  );
+
+  const effectiveBaseModel = (
+    filteredModels.visible.length === 0 ||
+    filteredModels.visible.some((m) => m.id === config.base_model)
+      ? config.base_model
+      : (pickRecommendedOption(filteredModels.visible, baseModelCapMap) ?? config.base_model)
+  ) as NonNullable<TrainingConfig["base_model"]>;
+
+  const effectiveDtype = (
+    filteredDtypes.visible.some((d) => d.value === (config.dtype ?? "bf16"))
+      ? (config.dtype ?? "bf16")
+      : (pickRecommendedOption(filteredDtypes.visible, dtypeCapMap) ?? config.dtype ?? "bf16")
+  ) as NonNullable<TrainingConfig["dtype"]>;
+
+  const effectiveOptimizer = (
+    filteredOptimizers.visible.some((o) => o.value === (config.optimizer ?? "adamw8bit"))
+      ? (config.optimizer ?? "adamw8bit")
+      : (pickRecommendedOption(filteredOptimizers.visible, optimizerCapMap) ??
+        config.optimizer ??
+        "adamw8bit")
+  ) as NonNullable<TrainingConfig["optimizer"]>;
+
+  const selectedModelCap = baseModelCapMap.get(effectiveBaseModel);
+  const selectedDtypeCap = dtypeCapMap.get(effectiveDtype);
+  const selectedOptimizerCap = optimizerCapMap.get(effectiveOptimizer);
+  const totalHiddenCount =
+    filteredModels.hiddenCount +
+    filteredPresets.hiddenCount +
+    filteredDtypes.hiddenCount +
+    filteredOptimizers.hiddenCount;
+  const totalUnsupportedCount =
+    filteredModels.unsupportedCount +
+    filteredPresets.unsupportedCount +
+    filteredDtypes.unsupportedCount +
+    filteredOptimizers.unsupportedCount;
 
   useEffect(() => {
     selectedJobIdRef.current = selectedJobId;
@@ -347,6 +481,7 @@ export function TrainingStudio({
 
   const handleEditJobConfig = useCallback(
     (sourceJob: TrainingJob) => {
+      appliedSmartDefaultRef.current = true;
       setConfig({
         ...sourceJob.config,
         name:
@@ -450,8 +585,18 @@ export function TrainingStudio({
   const effectivePromptsText =
     customPromptsText ?? buildDefaultPromptsText(config.trigger_word ?? "");
 
+  const effectiveConfig = useMemo<TrainingConfig>(
+    () => ({
+      ...config,
+      base_model: effectiveBaseModel,
+      dtype: effectiveDtype,
+      optimizer: effectiveOptimizer,
+    }),
+    [config, effectiveBaseModel, effectiveDtype, effectiveOptimizer],
+  );
+
   const buildEffectiveConfig = (): TrainingConfig => ({
-    ...config,
+    ...effectiveConfig,
     sample_prompts: effectivePromptsText
       .split("\n")
       .map((s) => s.trim())
@@ -511,7 +656,7 @@ export function TrainingStudio({
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? null;
   const selectedDataset = datasets.find((d) => d.id === config.dataset_id);
-  const selectedBaseModel = (presetsData?.models ?? []).find((m) => m.id === config.base_model);
+  const selectedBaseModel = (presetsData?.models ?? []).find((m) => m.id === effectiveBaseModel);
   const recommendedSteps = recommendStepsForDataset(
     selectedDataset?.item_count,
     selectedBaseModel?.default_steps ?? 1000,
@@ -740,56 +885,121 @@ export function TrainingStudio({
                 onHealthChanged={handleEngineHealthChanged}
               />
 
-              {/* Hardware-Profiler VRAM Presets */}
-              {presetsData && (
+              {/* Smart hardware capability filter bar */}
+              <HardwareFilterNotice
+                hardware={capabilities?.hardware}
+                hideUnsupported={hideUnsupported}
+                hiddenCount={totalHiddenCount}
+                unsupportedCount={totalUnsupportedCount}
+                onOpenSettings={onOpenSettings}
+              />
+
+              {/* Smart Speed/Quality rig optimizer OR full VRAM Hardware Presets in Advanced Mode */}
+              {hideUnsupported && activeTrainingProfile ? (
                 <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm">VRAM Hardware Presets</CardTitle>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm">Rig-Optimized Profile</CardTitle>
                     <CardDescription className="text-xs">
-                      Choose a hardware profile to auto-tune precision, quantization, and offloading
-                      for{" "}
-                      {presetsData.detected_gpu
+                      Automatically tuned to squeeze maximum quality out of{" "}
+                      {presetsData?.detected_gpu
                         ? `${presetsData.detected_gpu} (${formatGb(presetsData.detected_vram_mb, 1)})`
-                        : "CPU mode"}
-                      .
+                        : "your system"}
+                      . Slide between Speed and Max Quality to adjust model, rank, and resolution.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent>
-                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                      {presetsData.presets.map((preset) => {
-                        const active = activePresetId === preset.id;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => applyPreset(preset)}
-                            className={`flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                              active
-                                ? "border-primary bg-primary/10 ring-1 ring-primary"
-                                : "border-border bg-muted/20 hover:border-foreground/25 hover:bg-muted/40"
-                            }`}
-                          >
-                            <div className="flex w-full items-center justify-between gap-1">
-                              <span className="text-xs font-semibold">{preset.label}</span>
-                              {preset.recommended && (
-                                <Badge
-                                  variant="outline"
-                                  className="h-4 border-emerald-500/30 bg-emerald-500/15 px-1.5 text-[10px] text-emerald-600 dark:text-emerald-400"
-                                >
-                                  Auto
-                                </Badge>
-                              )}
-                            </div>
-                            <p className="text-[11px] leading-snug text-muted-foreground">
-                              {preset.description}
-                            </p>
-                          </button>
-                        );
-                      })}
+                  <CardContent className="space-y-3">
+                    <QualitySpeedControl
+                      value={qualityTier}
+                      onChange={handleQualityTierChange}
+                      description={activeTrainingProfile.description}
+                      hardware={capabilities?.hardware}
+                    />
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <Badge variant="secondary" className="h-5 px-2 text-[10px]">
+                        {selectedBaseModel?.name ?? effectiveBaseModel}
+                      </Badge>
+                      <Badge variant="outline" className="h-5 px-2 text-[10px] tabular-nums">
+                        Rank {config.lora_rank}/{config.lora_alpha}
+                      </Badge>
+                      <Badge variant="outline" className="h-5 px-2 text-[10px] tabular-nums">
+                        {(config.resolution ?? []).join(" / ")}px
+                      </Badge>
+                      <Badge variant="outline" className="h-5 px-2 text-[10px]">
+                        {effectiveDtype} · {effectiveOptimizer}
+                      </Badge>
                     </div>
                   </CardContent>
                 </Card>
+              ) : (
+                presetsData && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-sm">VRAM Hardware Presets</CardTitle>
+                      <CardDescription className="text-xs">
+                        Choose a hardware profile to auto-tune precision, quantization, and
+                        offloading for{" "}
+                        {presetsData.detected_gpu
+                          ? `${presetsData.detected_gpu} (${formatGb(presetsData.detected_vram_mb, 1)})`
+                          : "CPU mode"}
+                        .
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div
+                        className={`grid gap-2.5 sm:grid-cols-2 ${
+                          filteredPresets.visible.length >= 4
+                            ? "lg:grid-cols-4"
+                            : filteredPresets.visible.length === 3
+                              ? "lg:grid-cols-3"
+                              : "lg:grid-cols-2"
+                        }`}
+                      >
+                        {filteredPresets.visible.map((preset) => {
+                          const active = activePresetId === preset.id;
+                          const cap = presetCapMap.get(preset.id);
+                          const isUnsupported = cap?.support === "unsupported";
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              aria-pressed={active}
+                              title={cap?.reason ?? undefined}
+                              onClick={() => applyPreset(preset)}
+                              className={`flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                active
+                                  ? "border-primary bg-primary/10 ring-1 ring-primary"
+                                  : isUnsupported
+                                    ? "border-destructive/30 bg-destructive/5 opacity-80 hover:border-destructive/50"
+                                    : "border-border bg-muted/20 hover:border-foreground/25 hover:bg-muted/40"
+                              }`}
+                            >
+                              <div className="flex w-full items-center justify-between gap-1">
+                                <span className="text-xs font-semibold">{preset.label}</span>
+                                {isUnsupported ? (
+                                  <Badge variant="destructive" className="h-4 px-1.5 text-[10px]">
+                                    Unsupported
+                                  </Badge>
+                                ) : (
+                                  preset.recommended && (
+                                    <Badge
+                                      variant="outline"
+                                      className="h-4 border-emerald-500/30 bg-emerald-500/15 px-1.5 text-[10px] text-emerald-600 dark:text-emerald-400"
+                                    >
+                                      Auto
+                                    </Badge>
+                                  )
+                                )}
+                              </div>
+                              <p className="text-[11px] leading-snug text-muted-foreground">
+                                {isUnsupported && cap?.reason ? cap.reason : preset.description}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )
               )}
 
               {/* Run Identity & Dataset */}
@@ -853,7 +1063,7 @@ export function TrainingStudio({
                         Base Model
                       </FieldLabel>
                       <Select
-                        value={config.base_model}
+                        value={effectiveBaseModel}
                         onValueChange={(value) => {
                           if (!value) return;
                           const modelId = value as TrainingConfig["base_model"];
@@ -872,19 +1082,39 @@ export function TrainingStudio({
                           <SelectValue>
                             {selectedBaseModel
                               ? `${selectedBaseModel.name} (min ${selectedBaseModel.min_vram_gb} GB${selectedBaseModel.approx_size_gb ? ` · ~${selectedBaseModel.approx_size_gb} GB` : ""}${selectedBaseModel.gated ? " · Gated" : ""})`
-                              : config.base_model}
+                              : effectiveBaseModel}
                           </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
-                          {(presetsData?.models ?? []).map((m) => (
-                            <SelectItem key={m.id} value={m.id}>
-                              {m.name} (min {m.min_vram_gb} GB
-                              {m.approx_size_gb ? ` · ~${m.approx_size_gb} GB` : ""}
-                              {m.gated ? " · Gated" : ""})
-                            </SelectItem>
-                          ))}
+                          {filteredModels.visible.map((m) => {
+                            const cap = baseModelCapMap.get(m.id);
+                            const tag =
+                              cap?.support === "unsupported"
+                                ? " · Unsupported"
+                                : cap?.support === "warning"
+                                  ? " · Tight fit"
+                                  : "";
+                            return (
+                              <SelectItem key={m.id} value={m.id}>
+                                {m.name} (min {m.min_vram_gb} GB
+                                {m.approx_size_gb ? ` · ~${m.approx_size_gb} GB` : ""}
+                                {m.gated ? " · Gated" : ""}){tag}
+                              </SelectItem>
+                            );
+                          })}
                         </SelectContent>
                       </Select>
+                      {selectedModelCap?.reason && (
+                        <p
+                          className={`text-[11px] leading-snug ${
+                            selectedModelCap.support === "unsupported"
+                              ? "text-destructive"
+                              : "text-amber-600 dark:text-amber-400"
+                          }`}
+                        >
+                          {selectedModelCap.reason}
+                        </p>
+                      )}
                     </Field>
 
                     <Field>
@@ -905,7 +1135,7 @@ export function TrainingStudio({
 
               {/* Pre-flight readiness & model weight cache status */}
               <TrainingPreflightCard
-                config={config}
+                config={effectiveConfig}
                 refreshSignal={engineRefreshNonce + settingsVersion}
                 onPreflightChange={setPreflight}
                 onOpenSettings={onOpenSettings}
@@ -1028,7 +1258,7 @@ export function TrainingStudio({
                           Optimizer
                         </FieldLabel>
                         <Select
-                          value={config.optimizer ?? "adamw8bit"}
+                          value={effectiveOptimizer}
                           onValueChange={(value) => {
                             if (!value) return;
                             setConfig((c) => ({
@@ -1036,22 +1266,43 @@ export function TrainingStudio({
                               optimizer: value as TrainingConfig["optimizer"],
                             }));
                           }}
+                          disabled={hideUnsupported && filteredOptimizers.visible.length <= 1}
                         >
                           <SelectTrigger id="train-optimizer" className="w-full">
                             <SelectValue>
-                              {OPTIMIZER_OPTIONS.find(
-                                (o) => o.value === (config.optimizer ?? "adamw8bit"),
-                              )?.label ?? config.optimizer}
+                              {OPTIMIZER_OPTIONS.find((o) => o.value === effectiveOptimizer)
+                                ?.label ?? effectiveOptimizer}
                             </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
-                            {OPTIMIZER_OPTIONS.map((opt) => (
-                              <SelectItem key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </SelectItem>
-                            ))}
+                            {filteredOptimizers.visible.map((opt) => {
+                              const cap = optimizerCapMap.get(opt.value);
+                              const tag =
+                                cap?.support === "unsupported"
+                                  ? " · Unsupported"
+                                  : cap?.support === "warning"
+                                    ? " · Higher VRAM"
+                                    : "";
+                              return (
+                                <SelectItem key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                  {tag}
+                                </SelectItem>
+                              );
+                            })}
                           </SelectContent>
                         </Select>
+                        {selectedOptimizerCap?.reason && (
+                          <p
+                            className={`text-[11px] leading-snug ${
+                              selectedOptimizerCap.support === "unsupported"
+                                ? "text-destructive"
+                                : "text-amber-600 dark:text-amber-400"
+                            }`}
+                          >
+                            {selectedOptimizerCap.reason}
+                          </p>
+                        )}
                       </Field>
 
                       <Field>
@@ -1059,7 +1310,7 @@ export function TrainingStudio({
                           Precision
                         </FieldLabel>
                         <Select
-                          value={config.dtype ?? "bf16"}
+                          value={effectiveDtype}
                           onValueChange={(value) => {
                             if (!value) return;
                             setConfig((c) => ({
@@ -1067,21 +1318,38 @@ export function TrainingStudio({
                               dtype: value as TrainingConfig["dtype"],
                             }));
                           }}
+                          disabled={hideUnsupported && filteredDtypes.visible.length <= 1}
                         >
                           <SelectTrigger id="train-dtype" className="w-full">
                             <SelectValue>
-                              {DTYPE_OPTIONS.find((o) => o.value === (config.dtype ?? "bf16"))
-                                ?.label ?? config.dtype}
+                              {DTYPE_OPTIONS.find((o) => o.value === effectiveDtype)?.label ??
+                                effectiveDtype}
                             </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
-                            {DTYPE_OPTIONS.map((opt) => (
-                              <SelectItem key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </SelectItem>
-                            ))}
+                            {filteredDtypes.visible.map((opt) => {
+                              const cap = dtypeCapMap.get(opt.value);
+                              const tag = cap?.support === "unsupported" ? " · Unsupported" : "";
+                              return (
+                                <SelectItem key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                  {tag}
+                                </SelectItem>
+                              );
+                            })}
                           </SelectContent>
                         </Select>
+                        {selectedDtypeCap?.reason && (
+                          <p
+                            className={`text-[11px] leading-snug ${
+                              selectedDtypeCap.support === "unsupported"
+                                ? "text-destructive"
+                                : "text-amber-600 dark:text-amber-400"
+                            }`}
+                          >
+                            {selectedDtypeCap.reason}
+                          </p>
+                        )}
                       </Field>
                     </div>
 

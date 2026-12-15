@@ -74,6 +74,7 @@ import { DatasetInspector, type InspectorTab } from "@/features/dataset/DatasetI
 import { DatasetModalsHost } from "@/features/dataset/DatasetModalsHost";
 import { DatasetSidebar } from "@/features/dataset/DatasetSidebar";
 import { type PhotoOpenMode, VirtualGallery } from "@/features/dataset/VirtualGallery";
+import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import {
   api,
@@ -115,7 +116,7 @@ interface DatasetStudioProps {
   isActiveTab: boolean;
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
   onTrainDataset: (datasetId: string) => void;
-  onOpenSettings?: () => void;
+  onOpenSettings?: (scope?: SettingsScope) => void;
 }
 
 const QUALITY_FILTER_OPTIONS = [

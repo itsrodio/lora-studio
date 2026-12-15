@@ -18,6 +18,7 @@ from backend.system.schemas import (
 _KEY_HF_TOKEN = "hf_token"
 _KEY_HF_OFFLINE_FIRST = "hf_offline_first"
 _KEY_HF_DISABLE_HUB_KERNELS = "hf_disable_hub_kernels"
+_KEY_HIDE_UNSUPPORTED_OPTIONS = "hide_unsupported_options"
 _HF_TOKEN_PATTERN = re.compile(r"^hf_[A-Za-z0-9_-]{7,}$")
 _HF_WHOAMI_URL = "https://huggingface.co/api/whoami-v2"
 
@@ -91,6 +92,7 @@ def get_app_settings() -> AppSettingsResponse:
         hf_token_preview=token_preview,
         hf_offline_first=_parse_bool(raw.get(_KEY_HF_OFFLINE_FIRST), default=True),
         hf_disable_hub_kernels=_parse_bool(raw.get(_KEY_HF_DISABLE_HUB_KERNELS), default=True),
+        hide_unsupported_options=_parse_bool(raw.get(_KEY_HIDE_UNSUPPORTED_OPTIONS), default=True),
     )
 
 
@@ -216,6 +218,11 @@ def update_app_settings(patch: AppSettingsUpdate) -> AppSettingsResponse:
 
     if patch.hf_disable_hub_kernels is not None:
         _upsert_setting(_KEY_HF_DISABLE_HUB_KERNELS, "1" if patch.hf_disable_hub_kernels else "0")
+
+    if patch.hide_unsupported_options is not None:
+        _upsert_setting(
+            _KEY_HIDE_UNSUPPORTED_OPTIONS, "1" if patch.hide_unsupported_options else "0"
+        )
 
     return get_app_settings()
 

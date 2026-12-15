@@ -1,7 +1,8 @@
 import { Maximize2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
+import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -24,8 +25,15 @@ import {
   WorkerModalFooter,
   WorkerRuntimeInstallAlert,
 } from "@/features/dataset/WorkerModalShared";
+import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useDatasetWorkerJob } from "@/hooks/useDatasetWorkerJob";
-import { api, type DatasetItem, type UpscaleStartRequest } from "@/lib/api";
+import {
+  filterOptionsByCapability,
+  indexCapabilities,
+  pickRecommendedOption,
+  useHardwareCapabilities,
+} from "@/hooks/useHardwareCapabilities";
+import { api, type DatasetItem, type QualitySpeedTier, type UpscaleStartRequest } from "@/lib/api";
 
 interface UpscaleModalProps {
   open: boolean;
@@ -35,6 +43,7 @@ interface UpscaleModalProps {
   selectedIds: string[];
   defaultOnlySelected?: boolean;
   onClose: () => void;
+  onOpenSettings?: (scope?: SettingsScope) => void;
   onItemUpdated: (item: DatasetItem) => void;
   onCompleted: () => void;
 }
@@ -54,15 +63,49 @@ export function UpscaleModal({
   selectedIds,
   defaultOnlySelected = false,
   onClose,
+  onOpenSettings,
   onItemUpdated,
   onCompleted,
 }: UpscaleModalProps) {
-  const [model, setModel] = useState<NonNullable<UpscaleStartRequest["model"]>>("lanczos");
-  const [scale, setScale] = useState<number>(2);
+  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
+  const [manualModel, setManualModel] = useState<NonNullable<UpscaleStartRequest["model"]> | null>(
+    null,
+  );
+  const [manualScale, setManualScale] = useState<number | null>(null);
   const [onlyLowRes, setOnlyLowRes] = useState(!defaultOnlySelected);
   const [minShortSide, setMinShortSide] = useState<number>(defaultThreshold);
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
-  const userChoseModelRef = useRef(false);
+
+  const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
+
+  const activeProfile = useMemo(
+    () => capabilities?.dataset.upscale_profiles?.find((p) => p.tier === qualityTier) ?? null,
+    [capabilities, qualityTier],
+  );
+  const modelCapMap = useMemo(
+    () => indexCapabilities(capabilities?.dataset.upscale_models),
+    [capabilities],
+  );
+  const filteredModels = useMemo(
+    () => filterOptionsByCapability(UPSCALE_MODELS, modelCapMap, hideUnsupported),
+    [hideUnsupported, modelCapMap],
+  );
+  const desiredModel = (manualModel ?? activeProfile?.model ?? "realesrgan_x2") as NonNullable<
+    UpscaleStartRequest["model"]
+  >;
+  const effectiveModel = (
+    filteredModels.visible.some((o) => o.value === desiredModel)
+      ? desiredModel
+      : (pickRecommendedOption(filteredModels.visible, modelCapMap) ?? desiredModel)
+  ) as NonNullable<UpscaleStartRequest["model"]>;
+  const effectiveScale = manualScale ?? activeProfile?.scale ?? 2;
+  const selectedModelCap = modelCapMap.get(effectiveModel);
+
+  const handleTierChange = (nextTier: QualitySpeedTier) => {
+    setQualityTier(nextTier);
+    setManualModel(null);
+    setManualScale(null);
+  };
 
   const {
     jobStatus,
@@ -81,11 +124,6 @@ export function UpscaleModal({
     stopJob: api.stopUpscale,
     isRuntimeReady: (sys) =>
       Boolean(sys.environment.torch_installed && sys.environment.spandrel_installed),
-    onRuntimeDetected: (ready) => {
-      if (ready && !userChoseModelRef.current) {
-        setModel("realesrgan_x2");
-      }
-    },
     onItemUpdated,
     onCompleted,
   });
@@ -105,8 +143,8 @@ export function UpscaleModal({
     setError(null);
     try {
       const status = await api.startUpscale(datasetId, {
-        model,
-        scale,
+        model: effectiveModel,
+        scale: effectiveScale,
         only_low_res: onlyLowRes,
         min_short_side: minShortSide,
         item_ids: onlySelected && selectedIds.length > 0 ? selectedIds : undefined,
@@ -125,7 +163,7 @@ export function UpscaleModal({
   const isRunning = jobStatus?.status === "running";
   const isCompleted = jobStatus?.status === "completed";
   const isInstalling = installStatus?.status === "installing";
-  const needsRuntime = model !== "lanczos" && upscaleAiReady === false;
+  const needsRuntime = effectiveModel !== "lanczos" && upscaleAiReady === false;
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -142,34 +180,75 @@ export function UpscaleModal({
         </DialogHeader>
 
         <FieldGroup className="gap-4">
+          {hideUnsupported && (
+            <QualitySpeedControl
+              compact
+              value={qualityTier}
+              onChange={handleTierChange}
+              description={activeProfile?.description}
+              hardware={capabilities?.hardware}
+              disabled={isRunning}
+            />
+          )}
+
+          <HardwareFilterNotice
+            compact
+            hardware={capabilities?.hardware}
+            hideUnsupported={hideUnsupported}
+            hiddenCount={filteredModels.hiddenCount}
+            unsupportedCount={filteredModels.unsupportedCount}
+            onOpenSettings={onOpenSettings}
+          />
+
           <div className="grid gap-3 sm:grid-cols-2">
             <Field className="sm:col-span-2">
               <FieldLabel htmlFor="upscale-model" className="text-xs text-muted-foreground">
                 Upscaler Engine
               </FieldLabel>
               <Select
-                value={model}
+                value={effectiveModel}
                 onValueChange={(v) => {
                   if (v) {
-                    userChoseModelRef.current = true;
-                    setModel(v as NonNullable<UpscaleStartRequest["model"]>);
+                    setManualModel(v as NonNullable<UpscaleStartRequest["model"]>);
                   }
                 }}
-                disabled={isRunning}
+                disabled={isRunning || (hideUnsupported && filteredModels.visible.length <= 1)}
               >
                 <SelectTrigger id="upscale-model" className="w-full">
                   <SelectValue>
-                    {UPSCALE_MODELS.find((o) => o.value === model)?.label ?? model}
+                    {UPSCALE_MODELS.find((o) => o.value === effectiveModel)?.label ??
+                      effectiveModel}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {UPSCALE_MODELS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
+                  {filteredModels.visible.map((opt) => {
+                    const cap = modelCapMap.get(opt.value);
+                    const tag =
+                      cap?.support === "unsupported"
+                        ? " · Unsupported"
+                        : cap?.support === "warning"
+                          ? " · Slow on CPU"
+                          : "";
+                    return (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                        {tag}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
+              {selectedModelCap?.reason && (
+                <p
+                  className={`text-[11px] leading-snug ${
+                    selectedModelCap.support === "unsupported"
+                      ? "text-destructive"
+                      : "text-amber-600 dark:text-amber-400"
+                  }`}
+                >
+                  {selectedModelCap.reason}
+                </p>
+              )}
             </Field>
 
             <Field>
@@ -177,14 +256,14 @@ export function UpscaleModal({
                 Output Scale
               </FieldLabel>
               <Select
-                value={String(scale)}
+                value={String(effectiveScale)}
                 onValueChange={(v) => {
-                  if (v) setScale(Number(v));
+                  if (v) setManualScale(Number(v));
                 }}
                 disabled={isRunning}
               >
                 <SelectTrigger id="upscale-scale" className="w-full">
-                  <SelectValue>{scale}× Resolution</SelectValue>
+                  <SelectValue>{effectiveScale}× Resolution</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="2">2× Resolution (Recommended)</SelectItem>
@@ -251,21 +330,8 @@ export function UpscaleModal({
               title="AI Upscaler runtime (PyTorch + Spandrel) not installed yet"
               description={
                 <p>
-                  Install or update the isolated ML environment to enable Real-ESRGAN / UltraSharp,
-                  or switch to{" "}
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    onClick={() => {
-                      userChoseModelRef.current = true;
-                      setModel("lanczos");
-                    }}
-                    className="h-auto p-0 text-xs underline"
-                  >
-                    Fast Lanczos
-                  </Button>{" "}
-                  for instant offline upscaling.
+                  Install or update the isolated ML environment to enable GPU AI upscaling
+                  (Real-ESRGAN / UltraSharp).
                 </p>
               }
               installStatus={installStatus}

@@ -48,6 +48,27 @@
         }
       }
     },
+    "/api/system/capabilities": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Hardware Capabilities",
+        "operationId": "getHardwareCapabilities",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HardwareCapabilitiesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system/settings": {
       "get": {
         "tags": [
@@ -2973,6 +2994,11 @@
             "type": "boolean",
             "title": "Hf Disable Hub Kernels",
             "default": true
+          },
+          "hide_unsupported_options": {
+            "type": "boolean",
+            "title": "Hide Unsupported Options",
+            "default": true
           }
         },
         "type": "object",
@@ -3017,6 +3043,17 @@
               }
             ],
             "title": "Hf Disable Hub Kernels"
+          },
+          "hide_unsupported_options": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hide Unsupported Options"
           }
         },
         "type": "object",
@@ -3159,6 +3196,39 @@
         "type": "object",
         "title": "AutoCropStartRequest"
       },
+      "AutocropProfilePreset": {
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "balanced",
+              "quality"
+            ],
+            "title": "Tier"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tier",
+          "label",
+          "description",
+          "model"
+        ],
+        "title": "AutocropProfilePreset"
+      },
       "AutotagJobStatus": {
         "properties": {
           "job_id": {
@@ -3231,6 +3301,44 @@
           "dataset_id"
         ],
         "title": "AutotagJobStatus"
+      },
+      "AutotagProfilePreset": {
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "balanced",
+              "quality"
+            ],
+            "title": "Tier"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "quantization": {
+            "type": "string",
+            "title": "Quantization"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tier",
+          "label",
+          "description",
+          "model",
+          "quantization"
+        ],
+        "title": "AutotagProfilePreset"
       },
       "AutotagStartRequest": {
         "properties": {
@@ -4112,6 +4220,71 @@
           "warnings"
         ],
         "title": "DatasetAnalyticsResponse"
+      },
+      "DatasetCapabilities": {
+        "properties": {
+          "autotag_models": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCapability"
+            },
+            "type": "array",
+            "title": "Autotag Models"
+          },
+          "autotag_quantizations": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCapability"
+            },
+            "type": "array",
+            "title": "Autotag Quantizations"
+          },
+          "autotag_model_quantizations": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/OptionCapability"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Autotag Model Quantizations"
+          },
+          "autotag_profiles": {
+            "items": {
+              "$ref": "#/components/schemas/AutotagProfilePreset"
+            },
+            "type": "array",
+            "title": "Autotag Profiles"
+          },
+          "autocrop_models": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCapability"
+            },
+            "type": "array",
+            "title": "Autocrop Models"
+          },
+          "autocrop_profiles": {
+            "items": {
+              "$ref": "#/components/schemas/AutocropProfilePreset"
+            },
+            "type": "array",
+            "title": "Autocrop Profiles"
+          },
+          "upscale_models": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCapability"
+            },
+            "type": "array",
+            "title": "Upscale Models"
+          },
+          "upscale_profiles": {
+            "items": {
+              "$ref": "#/components/schemas/UpscaleProfilePreset"
+            },
+            "type": "array",
+            "title": "Upscale Profiles"
+          }
+        },
+        "type": "object",
+        "title": "DatasetCapabilities"
       },
       "DatasetCreate": {
         "properties": {
@@ -5178,6 +5351,121 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HardwareCapabilitiesResponse": {
+        "properties": {
+          "hardware": {
+            "$ref": "#/components/schemas/HardwareProfile"
+          },
+          "hide_unsupported_options": {
+            "type": "boolean",
+            "title": "Hide Unsupported Options",
+            "default": true
+          },
+          "dataset": {
+            "$ref": "#/components/schemas/DatasetCapabilities"
+          },
+          "training": {
+            "$ref": "#/components/schemas/TrainingCapabilities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hardware",
+          "dataset",
+          "training"
+        ],
+        "title": "HardwareCapabilitiesResponse"
+      },
+      "HardwareProfile": {
+        "properties": {
+          "gpu_vendor": {
+            "type": "string",
+            "enum": [
+              "nvidia",
+              "amd",
+              "apple",
+              "intel",
+              "cpu"
+            ],
+            "title": "Gpu Vendor"
+          },
+          "gpu_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Name"
+          },
+          "vram_total_mb": {
+            "type": "integer",
+            "title": "Vram Total Mb",
+            "default": 0
+          },
+          "ram_total_mb": {
+            "type": "integer",
+            "title": "Ram Total Mb",
+            "default": 0
+          },
+          "recommended_vram_tier": {
+            "type": "string",
+            "enum": [
+              "cpu",
+              "8gb",
+              "12gb",
+              "16gb",
+              "24gb_plus"
+            ],
+            "title": "Recommended Vram Tier"
+          },
+          "has_cuda": {
+            "type": "boolean",
+            "title": "Has Cuda",
+            "default": false
+          },
+          "supports_bf16": {
+            "type": "boolean",
+            "title": "Supports Bf16",
+            "default": false
+          },
+          "supports_fp8": {
+            "type": "boolean",
+            "title": "Supports Fp8",
+            "default": false
+          },
+          "cuda_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cuda Version"
+          },
+          "compute_capability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compute Capability"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gpu_vendor",
+          "recommended_vram_tier"
+        ],
+        "title": "HardwareProfile"
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -5808,6 +6096,61 @@
         "type": "object",
         "title": "ModelStorageUpdateRequest"
       },
+      "OptionCapability": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "support": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "warning",
+              "unsupported"
+            ],
+            "title": "Support"
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "no_gpu",
+              "insufficient_vram",
+              "insufficient_ram",
+              "no_bf16",
+              "no_fp8",
+              "no_cuda_quantization",
+              "cpu_slow",
+              "irrational"
+            ],
+            "title": "Reason Code",
+            "default": "ok"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "recommended": {
+            "type": "boolean",
+            "title": "Recommended",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "support"
+        ],
+        "title": "OptionCapability"
+      },
       "OrientationStat": {
         "properties": {
           "label": {
@@ -6030,6 +6373,47 @@
           "percentage"
         ],
         "title": "TagFrequency"
+      },
+      "TrainingCapabilities": {
+        "properties": {
+          "base_models": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCapability"
+            },
+            "type": "array",
+            "title": "Base Models"
+          },
+          "vram_presets": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCapability"
+            },
+            "type": "array",
+            "title": "Vram Presets"
+          },
+          "dtypes": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCapability"
+            },
+            "type": "array",
+            "title": "Dtypes"
+          },
+          "optimizers": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCapability"
+            },
+            "type": "array",
+            "title": "Optimizers"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/TrainingProfilePreset"
+            },
+            "type": "array",
+            "title": "Profiles"
+          }
+        },
+        "type": "object",
+        "title": "TrainingCapabilities"
       },
       "TrainingConfig": {
         "properties": {
@@ -6921,6 +7305,107 @@
         ],
         "title": "TrainingPresetsResponse"
       },
+      "TrainingProfilePreset": {
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "balanced",
+              "quality"
+            ],
+            "title": "Tier"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "base_model": {
+            "type": "string",
+            "title": "Base Model"
+          },
+          "preset_id": {
+            "type": "string",
+            "title": "Preset Id"
+          },
+          "lora_rank": {
+            "type": "integer",
+            "title": "Lora Rank"
+          },
+          "lora_alpha": {
+            "type": "integer",
+            "title": "Lora Alpha"
+          },
+          "steps": {
+            "type": "integer",
+            "title": "Steps"
+          },
+          "batch_size": {
+            "type": "integer",
+            "title": "Batch Size"
+          },
+          "gradient_accumulation": {
+            "type": "integer",
+            "title": "Gradient Accumulation"
+          },
+          "resolution": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Resolution"
+          },
+          "optimizer": {
+            "type": "string",
+            "title": "Optimizer"
+          },
+          "dtype": {
+            "type": "string",
+            "title": "Dtype"
+          },
+          "quantize": {
+            "type": "boolean",
+            "title": "Quantize"
+          },
+          "low_vram": {
+            "type": "boolean",
+            "title": "Low Vram"
+          },
+          "gradient_checkpointing": {
+            "type": "boolean",
+            "title": "Gradient Checkpointing"
+          },
+          "cache_text_embeddings": {
+            "type": "boolean",
+            "title": "Cache Text Embeddings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tier",
+          "label",
+          "description",
+          "base_model",
+          "preset_id",
+          "lora_rank",
+          "lora_alpha",
+          "steps",
+          "batch_size",
+          "gradient_accumulation",
+          "resolution",
+          "optimizer",
+          "dtype",
+          "quantize",
+          "low_vram",
+          "gradient_checkpointing",
+          "cache_text_embeddings"
+        ],
+        "title": "TrainingProfilePreset"
+      },
       "UpscaleJobStatus": {
         "properties": {
           "job_id": {
@@ -6993,6 +7478,44 @@
           "dataset_id"
         ],
         "title": "UpscaleJobStatus"
+      },
+      "UpscaleProfilePreset": {
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "balanced",
+              "quality"
+            ],
+            "title": "Tier"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "scale": {
+            "type": "integer",
+            "title": "Scale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tier",
+          "label",
+          "description",
+          "model",
+          "scale"
+        ],
+        "title": "UpscaleProfilePreset"
       },
       "UpscaleStartRequest": {
         "properties": {

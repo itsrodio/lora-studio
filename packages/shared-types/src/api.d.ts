@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Hardware Capabilities */
+        get: operations["getHardwareCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/settings": {
         parameters: {
             query?: never;
@@ -1086,6 +1103,11 @@ export interface components {
              * @default true
              */
             hf_disable_hub_kernels: boolean;
+            /**
+             * Hide Unsupported Options
+             * @default true
+             */
+            hide_unsupported_options: boolean;
         };
         /** AppSettingsUpdate */
         AppSettingsUpdate: {
@@ -1100,6 +1122,8 @@ export interface components {
             hf_offline_first?: boolean | null;
             /** Hf Disable Hub Kernels */
             hf_disable_hub_kernels?: boolean | null;
+            /** Hide Unsupported Options */
+            hide_unsupported_options?: boolean | null;
         };
         /** AutoCropJobStatus */
         AutoCropJobStatus: {
@@ -1165,6 +1189,20 @@ export interface components {
             /** Item Ids */
             item_ids?: string[] | null;
         };
+        /** AutocropProfilePreset */
+        AutocropProfilePreset: {
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "fast" | "balanced" | "quality";
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Model */
+            model: string;
+        };
         /** AutotagJobStatus */
         AutotagJobStatus: {
             /** Job Id */
@@ -1196,6 +1234,22 @@ export interface components {
             message: string;
             /** Error */
             error?: string | null;
+        };
+        /** AutotagProfilePreset */
+        AutotagProfilePreset: {
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "fast" | "balanced" | "quality";
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Model */
+            model: string;
+            /** Quantization */
+            quantization: string;
         };
         /** AutotagStartRequest */
         AutotagStartRequest: {
@@ -1571,6 +1625,27 @@ export interface components {
             resolution: components["schemas"]["ResolutionHealthStats"];
             /** Warnings */
             warnings: components["schemas"]["HealthWarning"][];
+        };
+        /** DatasetCapabilities */
+        DatasetCapabilities: {
+            /** Autotag Models */
+            autotag_models?: components["schemas"]["OptionCapability"][];
+            /** Autotag Quantizations */
+            autotag_quantizations?: components["schemas"]["OptionCapability"][];
+            /** Autotag Model Quantizations */
+            autotag_model_quantizations?: {
+                [key: string]: components["schemas"]["OptionCapability"][];
+            };
+            /** Autotag Profiles */
+            autotag_profiles?: components["schemas"]["AutotagProfilePreset"][];
+            /** Autocrop Models */
+            autocrop_models?: components["schemas"]["OptionCapability"][];
+            /** Autocrop Profiles */
+            autocrop_profiles?: components["schemas"]["AutocropProfilePreset"][];
+            /** Upscale Models */
+            upscale_models?: components["schemas"]["OptionCapability"][];
+            /** Upscale Profiles */
+            upscale_profiles?: components["schemas"]["UpscaleProfilePreset"][];
         };
         /** DatasetCreate */
         DatasetCreate: {
@@ -2017,6 +2092,61 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HardwareCapabilitiesResponse */
+        HardwareCapabilitiesResponse: {
+            hardware: components["schemas"]["HardwareProfile"];
+            /**
+             * Hide Unsupported Options
+             * @default true
+             */
+            hide_unsupported_options: boolean;
+            dataset: components["schemas"]["DatasetCapabilities"];
+            training: components["schemas"]["TrainingCapabilities"];
+        };
+        /** HardwareProfile */
+        HardwareProfile: {
+            /**
+             * Gpu Vendor
+             * @enum {string}
+             */
+            gpu_vendor: "nvidia" | "amd" | "apple" | "intel" | "cpu";
+            /** Gpu Name */
+            gpu_name?: string | null;
+            /**
+             * Vram Total Mb
+             * @default 0
+             */
+            vram_total_mb: number;
+            /**
+             * Ram Total Mb
+             * @default 0
+             */
+            ram_total_mb: number;
+            /**
+             * Recommended Vram Tier
+             * @enum {string}
+             */
+            recommended_vram_tier: "cpu" | "8gb" | "12gb" | "16gb" | "24gb_plus";
+            /**
+             * Has Cuda
+             * @default false
+             */
+            has_cuda: boolean;
+            /**
+             * Supports Bf16
+             * @default false
+             */
+            supports_bf16: boolean;
+            /**
+             * Supports Fp8
+             * @default false
+             */
+            supports_fp8: boolean;
+            /** Cuda Version */
+            cuda_version?: string | null;
+            /** Compute Capability */
+            compute_capability?: string | null;
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -2276,6 +2406,29 @@ export interface components {
             /** Managed Models Dir */
             managed_models_dir?: string | null;
         };
+        /** OptionCapability */
+        OptionCapability: {
+            /** Id */
+            id: string;
+            /**
+             * Support
+             * @enum {string}
+             */
+            support: "supported" | "warning" | "unsupported";
+            /**
+             * Reason Code
+             * @default ok
+             * @enum {string}
+             */
+            reason_code: "ok" | "no_gpu" | "insufficient_vram" | "insufficient_ram" | "no_bf16" | "no_fp8" | "no_cuda_quantization" | "cpu_slow" | "irrational";
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Recommended
+             * @default false
+             */
+            recommended: boolean;
+        };
         /** OrientationStat */
         OrientationStat: {
             /**
@@ -2362,6 +2515,19 @@ export interface components {
             count: number;
             /** Percentage */
             percentage: number;
+        };
+        /** TrainingCapabilities */
+        TrainingCapabilities: {
+            /** Base Models */
+            base_models?: components["schemas"]["OptionCapability"][];
+            /** Vram Presets */
+            vram_presets?: components["schemas"]["OptionCapability"][];
+            /** Dtypes */
+            dtypes?: components["schemas"]["OptionCapability"][];
+            /** Optimizers */
+            optimizers?: components["schemas"]["OptionCapability"][];
+            /** Profiles */
+            profiles?: components["schemas"]["TrainingProfilePreset"][];
         };
         /** TrainingConfig */
         TrainingConfig: {
@@ -2752,6 +2918,46 @@ export interface components {
             /** Presets */
             presets: components["schemas"]["VramPreset"][];
         };
+        /** TrainingProfilePreset */
+        TrainingProfilePreset: {
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "fast" | "balanced" | "quality";
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Base Model */
+            base_model: string;
+            /** Preset Id */
+            preset_id: string;
+            /** Lora Rank */
+            lora_rank: number;
+            /** Lora Alpha */
+            lora_alpha: number;
+            /** Steps */
+            steps: number;
+            /** Batch Size */
+            batch_size: number;
+            /** Gradient Accumulation */
+            gradient_accumulation: number;
+            /** Resolution */
+            resolution: number[];
+            /** Optimizer */
+            optimizer: string;
+            /** Dtype */
+            dtype: string;
+            /** Quantize */
+            quantize: boolean;
+            /** Low Vram */
+            low_vram: boolean;
+            /** Gradient Checkpointing */
+            gradient_checkpointing: boolean;
+            /** Cache Text Embeddings */
+            cache_text_embeddings: boolean;
+        };
         /** UpscaleJobStatus */
         UpscaleJobStatus: {
             /** Job Id */
@@ -2783,6 +2989,22 @@ export interface components {
             message: string;
             /** Error */
             error?: string | null;
+        };
+        /** UpscaleProfilePreset */
+        UpscaleProfilePreset: {
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "fast" | "balanced" | "quality";
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Model */
+            model: string;
+            /** Scale */
+            scale: number;
         };
         /** UpscaleStartRequest */
         UpscaleStartRequest: {
@@ -2917,6 +3139,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInfoResponse"];
+                };
+            };
+        };
+    };
+    getHardwareCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HardwareCapabilitiesResponse"];
                 };
             };
         };

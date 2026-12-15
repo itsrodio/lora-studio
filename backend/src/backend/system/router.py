@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisc
 from fastapi.responses import StreamingResponse
 
 from backend.config import APP_VERSION, get_data_dir
+from backend.system.capabilities import build_hardware_capabilities
 from backend.system.ml_runtime import ml_runtime_manager
 from backend.system.models import (
     add_model_path,
@@ -24,6 +25,7 @@ from backend.system.schemas import (
     ActiveTasksResponse,
     AppSettingsResponse,
     AppSettingsUpdate,
+    HardwareCapabilitiesResponse,
     HealthResponse,
     HfTokenRevealResponse,
     HfTokenValidationRequest,
@@ -62,6 +64,15 @@ def get_health() -> HealthResponse:
 @router.get("/api/system/info", response_model=SystemInfoResponse, operation_id="getSystemInfo")
 def get_system_info() -> SystemInfoResponse:
     return collect_system_info()
+
+
+@router.get(
+    "/api/system/capabilities",
+    response_model=HardwareCapabilitiesResponse,
+    operation_id="getHardwareCapabilities",
+)
+def get_hardware_capabilities() -> HardwareCapabilitiesResponse:
+    return build_hardware_capabilities()
 
 
 @router.get(

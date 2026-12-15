@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import type { SettingsScope } from "@/features/settings/SettingsModal";
 import type { DatasetAnalyticsResponse, DatasetItem, DatasetSummary } from "@/lib/api";
 
 const AutoCropModal = lazy(() =>
@@ -35,7 +36,7 @@ interface DatasetModalsHostProps {
   onCloseAutotag: () => void;
   onCloseAutoCrop: () => void;
   onCloseUpscale: () => void;
-  onOpenSettings?: () => void;
+  onOpenSettings?: (scope?: SettingsScope) => void;
   onItemUpdated: (item: DatasetItem) => void;
   onUpscaleItemUpdated: (item: DatasetItem) => void;
   onCompletedWithDatasets: () => void;
@@ -98,6 +99,7 @@ export function DatasetModalsHost({
           selectedIds={autoCropOverrideIds ?? selectedIds}
           defaultOnlySelected={Boolean(autoCropOverrideIds && autoCropOverrideIds.length > 0)}
           onClose={onCloseAutoCrop}
+          onOpenSettings={onOpenSettings}
           onItemUpdated={onItemUpdated}
           onCompleted={onCompletedContentsOnly}
         />
@@ -113,6 +115,7 @@ export function DatasetModalsHost({
           selectedIds={upscaleOverrideIds ?? selectedIds}
           defaultOnlySelected={Boolean(upscaleOverrideIds && upscaleOverrideIds.length > 0)}
           onClose={onCloseUpscale}
+          onOpenSettings={onOpenSettings}
           onItemUpdated={onUpscaleItemUpdated}
           onCompleted={onCompletedContentsOnly}
         />

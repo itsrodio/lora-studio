@@ -82,6 +82,7 @@ class AppSettingsResponse(BaseModel):
     hf_token_preview: str | None = None
     hf_offline_first: bool = True
     hf_disable_hub_kernels: bool = True
+    hide_unsupported_options: bool = True
 
 
 class HfTokenRevealResponse(BaseModel):
@@ -116,6 +117,7 @@ class AppSettingsUpdate(BaseModel):
     clear_hf_token: bool = False
     hf_offline_first: bool | None = None
     hf_disable_hub_kernels: bool | None = None
+    hide_unsupported_options: bool | None = None
 
 
 ActiveTaskKind = Literal[
@@ -216,3 +218,109 @@ class ModelDiscoveryResponse(BaseModel):
     added_paths: int = 0
     scanned_models: int = 0
     storage: ModelStorageResponse
+
+
+GpuVendor = Literal["nvidia", "amd", "apple", "intel", "cpu"]
+CapabilitySupport = Literal["supported", "warning", "unsupported"]
+CapabilityReasonCode = Literal[
+    "ok",
+    "no_gpu",
+    "insufficient_vram",
+    "insufficient_ram",
+    "no_bf16",
+    "no_fp8",
+    "no_cuda_quantization",
+    "cpu_slow",
+    "irrational",
+]
+QualitySpeedTier = Literal["fast", "balanced", "quality"]
+
+
+class OptionCapability(BaseModel):
+    id: str
+    support: CapabilitySupport
+    reason_code: CapabilityReasonCode = "ok"
+    reason: str | None = None
+    recommended: bool = False
+
+
+class AutotagProfilePreset(BaseModel):
+    tier: QualitySpeedTier
+    label: str
+    description: str
+    model: str
+    quantization: str
+
+
+class AutocropProfilePreset(BaseModel):
+    tier: QualitySpeedTier
+    label: str
+    description: str
+    model: str
+
+
+class UpscaleProfilePreset(BaseModel):
+    tier: QualitySpeedTier
+    label: str
+    description: str
+    model: str
+    scale: int
+
+
+class TrainingProfilePreset(BaseModel):
+    tier: QualitySpeedTier
+    label: str
+    description: str
+    base_model: str
+    preset_id: str
+    lora_rank: int
+    lora_alpha: int
+    steps: int
+    batch_size: int
+    gradient_accumulation: int
+    resolution: list[int]
+    optimizer: str
+    dtype: str
+    quantize: bool
+    low_vram: bool
+    gradient_checkpointing: bool
+    cache_text_embeddings: bool
+
+
+class HardwareProfile(BaseModel):
+    gpu_vendor: GpuVendor
+    gpu_name: str | None = None
+    vram_total_mb: int = 0
+    ram_total_mb: int = 0
+    recommended_vram_tier: VramTier
+    has_cuda: bool = False
+    supports_bf16: bool = False
+    supports_fp8: bool = False
+    cuda_version: str | None = None
+    compute_capability: str | None = None
+
+
+class DatasetCapabilities(BaseModel):
+    autotag_models: list[OptionCapability] = Field(default_factory=list)
+    autotag_quantizations: list[OptionCapability] = Field(default_factory=list)
+    autotag_model_quantizations: dict[str, list[OptionCapability]] = Field(default_factory=dict)
+    autotag_profiles: list[AutotagProfilePreset] = Field(default_factory=list)
+    autocrop_models: list[OptionCapability] = Field(default_factory=list)
+    autocrop_profiles: list[AutocropProfilePreset] = Field(default_factory=list)
+    upscale_models: list[OptionCapability] = Field(default_factory=list)
+    upscale_profiles: list[UpscaleProfilePreset] = Field(default_factory=list)
+
+
+class TrainingCapabilities(BaseModel):
+    base_models: list[OptionCapability] = Field(default_factory=list)
+    vram_presets: list[OptionCapability] = Field(default_factory=list)
+    dtypes: list[OptionCapability] = Field(default_factory=list)
+    optimizers: list[OptionCapability] = Field(default_factory=list)
+    profiles: list[TrainingProfilePreset] = Field(default_factory=list)
+
+
+class HardwareCapabilitiesResponse(BaseModel):
+    hardware: HardwareProfile
+    hide_unsupported_options: bool = True
+    dataset: DatasetCapabilities
+    training: TrainingCapabilities
