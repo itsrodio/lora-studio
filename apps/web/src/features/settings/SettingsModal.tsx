@@ -2,6 +2,7 @@ import { cn } from "cn";
 import {
   AlertCircle,
   Boxes,
+  Bug,
   Check,
   CheckCircle2,
   Copy,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DiagnosticReportDialog } from "@/components/DiagnosticReportDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -257,6 +259,8 @@ function SettingsModalContent({
   const [copied, setCopied] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [confirmRestartOpen, setConfirmRestartOpen] = useState(false);
+  const [diagnosticDialogOpen, setDiagnosticDialogOpen] = useState(false);
+  const [exportingDiagnostics, setExportingDiagnostics] = useState(false);
   const [restartingBackend, setRestartingBackend] = useState(false);
   const [offlineFirst, setOfflineFirst] = useState(true);
   const [disableHubKernels, setDisableHubKernels] = useState(true);
@@ -507,6 +511,18 @@ function SettingsModalContent({
   const handleResetLayout = () => {
     resetWorkspaceLayout();
     toast.success("Workspace layout restored to defaults");
+  };
+
+  const handleExportDiagnosticBundle = async () => {
+    setExportingDiagnostics(true);
+    try {
+      const { filename, size } = await api.downloadDiagnosticBundle({ include_job_logs: true });
+      toast.success(`Saved ${filename} (${formatFileSize(size)})`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to export diagnostic bundle");
+    } finally {
+      setExportingDiagnostics(false);
+    }
   };
 
   const handleRestartBackend = async () => {
@@ -1206,6 +1222,45 @@ function SettingsModalContent({
                     <FieldSeparator />
 
                     <Field>
+                      <FieldTitle className="flex items-center gap-1.5 text-xs">
+                        <Bug className="size-3.5 text-muted-foreground" />
+                        Diagnostics &amp; Bug Reporting
+                      </FieldTitle>
+                      <FieldDescription className="text-xs">
+                        Generate an anonymized diagnostic archive (.zip) or open a pre-filled GitHub
+                        Issue with your hardware profile and sanitized logs. Tokens, usernames, and
+                        prompts are stripped automatically.
+                      </FieldDescription>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={backendStatus.state !== "ready"}
+                          onClick={() => setDiagnosticDialogOpen(true)}
+                        >
+                          <Bug className="size-3.5" />
+                          Report Issue / Diagnostics
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={backendStatus.state !== "ready" || exportingDiagnostics}
+                          onClick={() => void handleExportDiagnosticBundle()}
+                        >
+                          {exportingDiagnostics ? (
+                            <Spinner className="size-3.5" />
+                          ) : (
+                            <Download className="size-3.5" />
+                          )}
+                          Export Report (.zip)
+                        </Button>
+                      </div>
+                    </Field>
+
+                    <FieldSeparator />
+
+                    <Field>
                       <FieldTitle className="text-xs">About LoRA Studio</FieldTitle>
                       <FieldDescription className="text-xs">
                         Version v{updater.appVersion} · Local-first Photo LoRA dataset and training
@@ -1347,6 +1402,7 @@ function SettingsModalContent({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <DiagnosticReportDialog open={diagnosticDialogOpen} onOpenChange={setDiagnosticDialogOpen} />
     </>
   );
 }

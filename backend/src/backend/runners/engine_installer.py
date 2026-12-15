@@ -306,6 +306,10 @@ class TrainingEngineManager:
         with self._state.lock:
             return self._state.status.model_copy()
 
+    def get_recent_logs(self, limit: int = 120) -> list[str]:
+        with self._state.lock:
+            return list(self._state.logs[-limit:])
+
     def is_installing(self) -> bool:
         with self._state.lock:
             return self._state.status.status == "installing"

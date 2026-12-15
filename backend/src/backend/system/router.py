@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 
 from backend.config import APP_VERSION, get_data_dir
 from backend.system.capabilities import build_hardware_capabilities
+from backend.system.diagnostics import build_diagnostic_bundle, build_diagnostic_report
 from backend.system.ml_runtime import ml_runtime_manager
 from backend.system.models import (
     add_model_path,
@@ -25,6 +26,8 @@ from backend.system.schemas import (
     ActiveTasksResponse,
     AppSettingsResponse,
     AppSettingsUpdate,
+    DiagnosticReportRequest,
+    DiagnosticReportResponse,
     HardwareCapabilitiesResponse,
     HealthResponse,
     HfTokenRevealResponse,
@@ -73,6 +76,32 @@ def get_system_info() -> SystemInfoResponse:
 )
 def get_hardware_capabilities() -> HardwareCapabilitiesResponse:
     return build_hardware_capabilities()
+
+
+@router.post(
+    "/api/system/diagnostics/report",
+    response_model=DiagnosticReportResponse,
+    operation_id="generateDiagnosticReport",
+)
+async def post_diagnostic_report(
+    body: DiagnosticReportRequest | None = None,
+) -> DiagnosticReportResponse:
+    return await asyncio.to_thread(build_diagnostic_report, body)
+
+
+@router.post("/api/system/diagnostics/bundle", include_in_schema=False)
+async def post_diagnostic_bundle(
+    body: DiagnosticReportRequest | None = None,
+) -> Response:
+    zip_bytes, filename = await asyncio.to_thread(build_diagnostic_bundle, body)
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get(

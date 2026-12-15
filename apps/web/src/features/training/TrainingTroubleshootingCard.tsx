@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Bug,
   Check,
   Copy,
   ExternalLink,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DiagnosticReportDialog } from "@/components/DiagnosticReportDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,6 +55,7 @@ export function TrainingTroubleshootingCard({
   onApplyQuickFix,
 }: TrainingTroubleshootingCardProps) {
   const [copied, setCopied] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const isWarningOnly = diagnosis.code === "interrupted";
 
   const handleCopyDiagnostics = async () => {
@@ -154,15 +157,21 @@ export function TrainingTroubleshootingCard({
               {CODE_BADGES[diagnosis.code] ?? diagnosis.code}
             </Badge>
           </div>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            onClick={() => void handleCopyDiagnostics()}
-          >
-            {copied ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
-            {copied ? "Copied" : "Copy Diagnostics"}
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={() => void handleCopyDiagnostics()}
+            >
+              {copied ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+              {copied ? "Copied" : "Copy Diagnostics"}
+            </Button>
+            <Button type="button" size="xs" variant="outline" onClick={() => setReportOpen(true)}>
+              <Bug className="size-3" />
+              Report Issue
+            </Button>
+          </div>
         </div>
         <CardDescription className="text-xs text-foreground/85">
           {diagnosis.summary}
@@ -219,6 +228,13 @@ export function TrainingTroubleshootingCard({
           </div>
         )}
       </CardContent>
+      <DiagnosticReportDialog
+        open={reportOpen}
+        onOpenChange={setReportOpen}
+        jobId={job.id}
+        initialTitle={`bug: [${diagnosis.code}] ${diagnosis.title} (${job.base_model})`}
+        initialDescription={diagnosis.summary}
+      />
     </Card>
   );
 }

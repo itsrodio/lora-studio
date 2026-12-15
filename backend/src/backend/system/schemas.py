@@ -220,6 +220,28 @@ class ModelDiscoveryResponse(BaseModel):
     storage: ModelStorageResponse
 
 
+class DiagnosticReportRequest(BaseModel):
+    job_id: str | None = None
+    title: str | None = None
+    description: str | None = None
+    include_job_logs: bool = True
+
+
+class DiagnosticReportResponse(BaseModel):
+    generated_at: str
+    app_version: str
+    os_label: str
+    gpu_label: str
+    suggested_title: str
+    summary_markdown: str
+    github_issue_url: str
+    url_logs_truncated: bool = False
+    included_job_id: str | None = None
+    included_job_name: str | None = None
+    bundle_files: list[str] = Field(default_factory=list)
+    redacted_items: list[str] = Field(default_factory=list)
+
+
 GpuVendor = Literal["nvidia", "amd", "apple", "intel", "cpu"]
 CapabilitySupport = Literal["supported", "warning", "unsupported"]
 CapabilityReasonCode = Literal[

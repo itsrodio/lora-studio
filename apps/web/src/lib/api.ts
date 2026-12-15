@@ -17,6 +17,8 @@ export type HardwareProfile = components["schemas"]["HardwareProfile"];
 export type DatasetCapabilities = components["schemas"]["DatasetCapabilities"];
 export type TrainingCapabilities = components["schemas"]["TrainingCapabilities"];
 export type HardwareCapabilitiesResponse = components["schemas"]["HardwareCapabilitiesResponse"];
+export type DiagnosticReportRequest = components["schemas"]["DiagnosticReportRequest"];
+export type DiagnosticReportResponse = components["schemas"]["DiagnosticReportResponse"];
 export type HfTokenRevealResponse = components["schemas"]["HfTokenRevealResponse"];
 export type HfTokenValidationRequest = components["schemas"]["HfTokenValidationRequest"];
 export type HfTokenValidationResponse = components["schemas"]["HfTokenValidationResponse"];
@@ -163,6 +165,44 @@ export const api = {
   getHealth: () => request<HealthResponse>("/api/health"),
   getSystemInfo: () => request<SystemInfoResponse>("/api/system/info"),
   getHardwareCapabilities: () => request<HardwareCapabilitiesResponse>("/api/system/capabilities"),
+  generateDiagnosticReport: (body?: DiagnosticReportRequest) =>
+    request<DiagnosticReportResponse>("/api/system/diagnostics/report", {
+      method: "POST",
+      body: JSON.stringify(body ?? {}),
+    }),
+  downloadDiagnosticBundle: async (
+    body?: DiagnosticReportRequest,
+  ): Promise<{ filename: string; size: number }> => {
+    const response = await fetch(resolveApiUrl("/api/system/diagnostics/bundle"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (!response.ok) {
+      throw new ApiError(response.status, await parseErrorDetail(response));
+    }
+    const disposition = response.headers.get("content-disposition") ?? "";
+    const match = /filename\*?=(?:UTF-8''|")?([^";\n]+)/i.exec(disposition);
+    let filename = "lora-studio-diagnostics.zip";
+    if (match?.[1]) {
+      const rawName = match[1].replace(/"/g, "").trim();
+      try {
+        filename = decodeURIComponent(rawName);
+      } catch {
+        filename = rawName;
+      }
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return { filename, size: blob.size };
+  },
   getActiveTasks: () => request<ActiveTasksResponse>("/api/system/active-tasks"),
   stopActiveTasks: async () => {
     const res = await request<ActiveTasksResponse>("/api/system/stop-active-tasks", {

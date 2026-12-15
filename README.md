@@ -18,9 +18,6 @@
 ![LoRA Studio Preview](./docs/preview.png)
 -->
 
-> [!IMPORTANT]
-> **Early Preview Notice:** **Dataset Studio** and **System Dashboard** are ready for everyday use. **Training Studio** is currently in **Experimental / Preview** — it includes preset-driven YAML generation, live [AI-Toolkit](https://github.com/ostris/ai-toolkit) runner integration, and a built-in **dry-run simulation** mode for validating pipelines without a GPU, and is actively being hardened.
-
 ---
 
 ## Key Features
@@ -29,18 +26,21 @@
 
 - **High-Speed Browsing:** Virtualized gallery, filmstrip navigation, and detailed image/caption inspector.
 - **Automated Pipelines:** Background workers for **auto-tagging**, **smart auto-cropping**, **upscaling**, and **duplicate detection**.
+- **Hardware-Aware Presets:** Speed/Quality profiles and automatic filtering of unsupported models or quantizations based on detected VRAM (with an optional **Advanced Mode** toggle in Settings).
 - **Resolution Planning:** Interactive aspect-ratio **bucket visualizer** to inspect dataset distribution before training.
 - **Flexible I/O:** Import from local folders or archives and export clean, ready-to-train datasets.
 
-### System Dashboard
+### Training Studio
 
-- **Real-Time Telemetry:** Live monitoring for GPU (VRAM usage, compute utilization, temperature), CPU, RAM, and disk storage.
+- **One-Click Engine Setup:** Managed installation and health verification of [ostris/ai-toolkit](https://github.com/ostris/ai-toolkit) inside its own isolated `uv` Python environment (`engines/ai-toolkit/.venv`).
+- **Pre-Flight Checks & Presets:** Hardware-aware VRAM profiles, local model cache detection, gated Hugging Face repo checks, and validated YAML generation (plus a **dry-run** verification mode).
+- **Live Monitoring & Lifecycle:** Persistent `train.log` files, live SSE log streaming, intermediate sample previews, interactive loss charts, graceful stop/resume, and `.safetensors` artifact export.
+- **Actionable Troubleshooting:** Automatic failure classification (CUDA OOM, gated HF repos, rate limits, disk space, missing dependencies) with guided recovery actions.
 
-### Training Studio _(Experimental / Preview)_
+### System Dashboard & Diagnostics
 
-- **Preset-Driven Configs:** Structured training configuration and validated YAML export for [AI-Toolkit](https://github.com/ostris/ai-toolkit) workflows.
-- **Runner & Simulation:** Supports launching local `ostris/ai-toolkit` runs as well as a built-in **dry-run** mode to test dataset export and telemetry without a GPU.
-- **Run Monitoring:** Live log streaming, sample previews, and interactive loss charts.
+- **Real-Time Telemetry:** Live monitoring for GPU (VRAM usage, compute utilization, temperature, power), CPU, RAM, and ML engine readiness.
+- **Diagnostic Bundle & GitHub Issue Prefill:** Export an anonymized `.zip` diagnostic bundle or open a pre-filled GitHub Bug Report with tokens, user paths, IPs, and prompts automatically redacted.
 
 ### Native Desktop Architecture
 
@@ -112,8 +112,11 @@ pnpm dev:app
 
 ## Roadmap
 
-- [ ] Harden end-to-end live training workflows with `ostris/ai-toolkit`
-- [ ] Improve auto-detection heuristics and dataset pipeline throughput
+- [x] End-to-end live training workflows with managed `ostris/ai-toolkit` setup, pre-flight checks, and troubleshooting
+- [x] Hardware capability engine with Speed/Quality profiles and Advanced Mode filtering
+- [x] Sanitized diagnostic bundle export and pre-filled GitHub Issue reporting
+- [ ] AMD (ROCm) GPU telemetry and training support
+- [ ] Expanded base model catalog & Video LoRA workflows
 - [ ] Multi-language interface support (i18n)
 
 ## Contributing

@@ -69,6 +69,54 @@
         }
       }
     },
+    "/api/system/diagnostics/report": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Post Diagnostic Report",
+        "operationId": "generateDiagnosticReport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DiagnosticReportRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticReportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system/settings": {
       "get": {
         "tags": [
@@ -4972,6 +5020,134 @@
           "label"
         ],
         "title": "DiagnosisAction"
+      },
+      "DiagnosticReportRequest": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "include_job_logs": {
+            "type": "boolean",
+            "title": "Include Job Logs",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "DiagnosticReportRequest"
+      },
+      "DiagnosticReportResponse": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "title": "Generated At"
+          },
+          "app_version": {
+            "type": "string",
+            "title": "App Version"
+          },
+          "os_label": {
+            "type": "string",
+            "title": "Os Label"
+          },
+          "gpu_label": {
+            "type": "string",
+            "title": "Gpu Label"
+          },
+          "suggested_title": {
+            "type": "string",
+            "title": "Suggested Title"
+          },
+          "summary_markdown": {
+            "type": "string",
+            "title": "Summary Markdown"
+          },
+          "github_issue_url": {
+            "type": "string",
+            "title": "Github Issue Url"
+          },
+          "url_logs_truncated": {
+            "type": "boolean",
+            "title": "Url Logs Truncated",
+            "default": false
+          },
+          "included_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included Job Id"
+          },
+          "included_job_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included Job Name"
+          },
+          "bundle_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bundle Files"
+          },
+          "redacted_items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Redacted Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "app_version",
+          "os_label",
+          "gpu_label",
+          "suggested_title",
+          "summary_markdown",
+          "github_issue_url"
+        ],
+        "title": "DiagnosticReportResponse"
       },
       "DuplicateGroup": {
         "properties": {
