@@ -1,5 +1,7 @@
 import { Crop } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
+import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,8 +27,15 @@ import {
   WorkerModalFooter,
   WorkerRuntimeInstallAlert,
 } from "@/features/dataset/WorkerModalShared";
+import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useDatasetWorkerJob } from "@/hooks/useDatasetWorkerJob";
-import { type AutoCropStartRequest, api, type DatasetItem } from "@/lib/api";
+import {
+  filterOptionsByCapability,
+  indexCapabilities,
+  pickRecommendedOption,
+  useHardwareCapabilities,
+} from "@/hooks/useHardwareCapabilities";
+import { type AutoCropStartRequest, api, type DatasetItem, type QualitySpeedTier } from "@/lib/api";
 
 interface AutoCropModalProps {
   open: boolean;
@@ -34,6 +43,7 @@ interface AutoCropModalProps {
   selectedIds: string[];
   defaultOnlySelected?: boolean;
   onClose: () => void;
+  onOpenSettings?: (scope?: SettingsScope) => void;
   onItemUpdated: (item: DatasetItem) => void;
   onCompleted: () => void;
 }
@@ -63,16 +73,48 @@ export function AutoCropModal({
   selectedIds,
   defaultOnlySelected = false,
   onClose,
+  onOpenSettings,
   onItemUpdated,
   onCompleted,
 }: AutoCropModalProps) {
-  const [model, setModel] = useState<NonNullable<AutoCropStartRequest["model"]>>("heuristic");
+  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
+  const [manualModel, setManualModel] = useState<NonNullable<AutoCropStartRequest["model"]> | null>(
+    null,
+  );
   const [aspect, setAspect] = useState<NonNullable<AutoCropStartRequest["aspect"]>>("auto_bucket");
   const [subjectPrompt, setSubjectPrompt] = useState("person, face");
   const [padding, setPadding] = useState(0.18);
   const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
-  const userChoseModelRef = useRef(false);
+
+  const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
+
+  const activeProfile = useMemo(
+    () => capabilities?.dataset.autocrop_profiles?.find((p) => p.tier === qualityTier) ?? null,
+    [capabilities, qualityTier],
+  );
+  const modelCapMap = useMemo(
+    () => indexCapabilities(capabilities?.dataset.autocrop_models),
+    [capabilities],
+  );
+  const filteredModels = useMemo(
+    () => filterOptionsByCapability(MODEL_OPTIONS, modelCapMap, hideUnsupported),
+    [hideUnsupported, modelCapMap],
+  );
+  const desiredModel = (manualModel ?? activeProfile?.model ?? "florence2") as NonNullable<
+    AutoCropStartRequest["model"]
+  >;
+  const effectiveModel = (
+    filteredModels.visible.some((o) => o.value === desiredModel)
+      ? desiredModel
+      : (pickRecommendedOption(filteredModels.visible, modelCapMap) ?? desiredModel)
+  ) as NonNullable<AutoCropStartRequest["model"]>;
+  const selectedModelCap = modelCapMap.get(effectiveModel);
+
+  const handleTierChange = (nextTier: QualitySpeedTier) => {
+    setQualityTier(nextTier);
+    setManualModel(null);
+  };
 
   const {
     jobStatus,
@@ -91,11 +133,6 @@ export function AutoCropModal({
     stopJob: api.stopAutoCrop,
     isRuntimeReady: (sys) =>
       Boolean(sys.environment.torch_installed && sys.environment.transformers_installed),
-    onRuntimeDetected: (ready) => {
-      if (ready && !userChoseModelRef.current) {
-        setModel("florence2");
-      }
-    },
     onItemUpdated,
     onCompleted,
   });
@@ -113,7 +150,7 @@ export function AutoCropModal({
     setError(null);
     try {
       const status = await api.startAutoCrop(datasetId, {
-        model,
+        model: effectiveModel,
         aspect,
         subject_prompt: subjectPrompt.trim() || "person, face",
         padding,
@@ -134,7 +171,7 @@ export function AutoCropModal({
   const isRunning = jobStatus?.status === "running";
   const isCompleted = jobStatus?.status === "completed";
   const isInstalling = installStatus?.status === "installing";
-  const needsRuntime = model === "florence2" && vlmReady === false;
+  const needsRuntime = effectiveModel === "florence2" && vlmReady === false;
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -151,34 +188,74 @@ export function AutoCropModal({
         </DialogHeader>
 
         <FieldGroup className="gap-4">
+          {hideUnsupported && filteredModels.visible.length > 1 && (
+            <QualitySpeedControl
+              compact
+              value={qualityTier}
+              onChange={handleTierChange}
+              description={activeProfile?.description}
+              hardware={capabilities?.hardware}
+              disabled={isRunning}
+            />
+          )}
+
+          <HardwareFilterNotice
+            compact
+            hardware={capabilities?.hardware}
+            hideUnsupported={hideUnsupported}
+            hiddenCount={filteredModels.hiddenCount}
+            unsupportedCount={filteredModels.unsupportedCount}
+            onOpenSettings={onOpenSettings}
+          />
+
           <div className="grid gap-3 sm:grid-cols-2">
             <Field className="sm:col-span-2">
               <FieldLabel htmlFor="autocrop-model" className="text-xs text-muted-foreground">
                 Detection Engine
               </FieldLabel>
               <Select
-                value={model}
+                value={effectiveModel}
                 onValueChange={(v) => {
                   if (v) {
-                    userChoseModelRef.current = true;
-                    setModel(v as NonNullable<AutoCropStartRequest["model"]>);
+                    setManualModel(v as NonNullable<AutoCropStartRequest["model"]>);
                   }
                 }}
-                disabled={isRunning}
+                disabled={isRunning || (hideUnsupported && filteredModels.visible.length <= 1)}
               >
                 <SelectTrigger id="autocrop-model" className="w-full">
                   <SelectValue>
-                    {MODEL_OPTIONS.find((o) => o.value === model)?.label ?? model}
+                    {MODEL_OPTIONS.find((o) => o.value === effectiveModel)?.label ?? effectiveModel}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {MODEL_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
+                  {filteredModels.visible.map((opt) => {
+                    const cap = modelCapMap.get(opt.value);
+                    const tag =
+                      cap?.support === "unsupported"
+                        ? " · Unsupported"
+                        : cap?.support === "warning"
+                          ? " · Slow / Low VRAM"
+                          : "";
+                    return (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                        {tag}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
+              {selectedModelCap?.reason && (
+                <p
+                  className={`text-[11px] leading-snug ${
+                    selectedModelCap.support === "unsupported"
+                      ? "text-destructive"
+                      : "text-amber-600 dark:text-amber-400"
+                  }`}
+                >
+                  {selectedModelCap.reason}
+                </p>
+              )}
             </Field>
 
             <Field>
@@ -217,7 +294,7 @@ export function AutoCropModal({
                 value={subjectPrompt}
                 onChange={(e) => setSubjectPrompt(e.target.value)}
                 placeholder="person, face"
-                disabled={isRunning || model !== "florence2"}
+                disabled={isRunning || effectiveModel !== "florence2"}
               />
             </Field>
           </div>
@@ -290,8 +367,8 @@ export function AutoCropModal({
                     variant="link"
                     size="xs"
                     onClick={() => {
-                      userChoseModelRef.current = true;
-                      setModel("heuristic");
+                      setQualityTier("fast");
+                      setManualModel("heuristic");
                     }}
                     className="h-auto p-0 text-xs underline"
                   >

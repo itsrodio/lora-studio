@@ -69,6 +69,7 @@ import { TelegramSpoiler } from "@/components/ui/telegram-spoiler";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ModelsStorageSection } from "@/features/settings/ModelsStorageSection";
+import { notifyHardwareCapabilitiesChanged } from "@/hooks/useHardwareCapabilities";
 import {
   type AppSettingsResponse,
   api,
@@ -259,6 +260,8 @@ function SettingsModalContent({
   const [restartingBackend, setRestartingBackend] = useState(false);
   const [offlineFirst, setOfflineFirst] = useState(true);
   const [disableHubKernels, setDisableHubKernels] = useState(true);
+  const [hideUnsupportedOptions, setHideUnsupportedOptions] = useState(true);
+  const [savingHwFilter, setSavingHwFilter] = useState(false);
   const [loading, setLoading] = useState(backendStatus.state === "ready");
   const [validating, setValidating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -323,6 +326,7 @@ function SettingsModalContent({
         setHealth(healthData);
         setOfflineFirst(Boolean(data.hf_offline_first ?? true));
         setDisableHubKernels(Boolean(data.hf_disable_hub_kernels ?? true));
+        setHideUnsupportedOptions(Boolean(data.hide_unsupported_options ?? true));
       })
       .catch((err) => {
         if (!active) return;
@@ -477,6 +481,29 @@ function SettingsModalContent({
     }
   };
 
+  const handleToggleHideUnsupported = async (checked: boolean) => {
+    setHideUnsupportedOptions(checked);
+    setSavingHwFilter(true);
+    try {
+      const updated = await api.updateAppSettings({
+        clear_hf_token: false,
+        hide_unsupported_options: checked,
+      });
+      setSettings(updated);
+      notifyHardwareCapabilitiesChanged();
+      toast.success(
+        checked
+          ? "Smart hardware filter enabled (unsupported options hidden)"
+          : "Advanced Mode enabled (all hardware options shown)",
+      );
+    } catch (err) {
+      setHideUnsupportedOptions(!checked);
+      toast.error(err instanceof Error ? err.message : "Failed to update hardware filter setting");
+    } finally {
+      setSavingHwFilter(false);
+    }
+  };
+
   const handleResetLayout = () => {
     resetWorkspaceLayout();
     toast.success("Workspace layout restored to defaults");
@@ -615,6 +642,42 @@ function SettingsModalContent({
                           Dark
                         </ToggleGroupItem>
                       </ToggleGroup>
+                    </Field>
+
+                    <FieldSeparator />
+
+                    <Field orientation="horizontal" className="items-center justify-between gap-4">
+                      <FieldContent>
+                        <div className="flex items-center gap-2">
+                          <FieldLabel
+                            htmlFor="settings-hide-unsupported"
+                            className="text-xs font-medium"
+                          >
+                            Hide unsupported hardware options
+                          </FieldLabel>
+                          <Badge
+                            variant={hideUnsupportedOptions ? "secondary" : "outline"}
+                            className={
+                              hideUnsupportedOptions
+                                ? "h-4.5 px-1.5 text-[10px]"
+                                : "h-4.5 border-amber-500/35 bg-amber-500/15 px-1.5 text-[10px] text-amber-700 dark:text-amber-300"
+                            }
+                          >
+                            {hideUnsupportedOptions ? "Smart Filter" : "Advanced Mode"}
+                          </Badge>
+                        </div>
+                        <FieldDescription className="text-xs">
+                          Auto-selects the highest-quality settings for your rig with a Speed /
+                          Quality slider and hides broken or irrational options in Dataset and
+                          Training Studio. Turn off for full manual control (Advanced Mode).
+                        </FieldDescription>
+                      </FieldContent>
+                      <Switch
+                        id="settings-hide-unsupported"
+                        checked={hideUnsupportedOptions}
+                        disabled={backendStatus.state !== "ready" || savingHwFilter}
+                        onCheckedChange={(checked) => void handleToggleHideUnsupported(checked)}
+                      />
                     </Field>
 
                     <FieldSeparator />

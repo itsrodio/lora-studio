@@ -326,7 +326,7 @@ export default function App() {
                       isActiveTab={tab === "datasets"}
                       onNavigateRoute={navigate}
                       onTrainDataset={handleTrainDataset}
-                      onOpenSettings={() => openSettings("huggingface")}
+                      onOpenSettings={(scope) => openSettings(scope ?? "huggingface")}
                     />
                   </Suspense>
                 </div>
