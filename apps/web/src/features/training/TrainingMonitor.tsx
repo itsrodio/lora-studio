@@ -45,6 +45,11 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
+import type { SettingsScope } from "@/features/settings/SettingsModal";
+import {
+  TrainingTroubleshootingCard,
+  type TrainingQuickFix,
+} from "@/features/training/TrainingTroubleshootingCard";
 import { YamlCodeBlock } from "@/features/training/YamlCodeBlock";
 import {
   api,
@@ -63,6 +68,8 @@ interface TrainingMonitorProps {
   job: TrainingJob;
   onJobUpdated: (job: TrainingJob) => void;
   onEditConfig?: (job: TrainingJob) => void;
+  onApplyQuickFix?: (job: TrainingJob, fix: TrainingQuickFix) => void;
+  onOpenSettings?: (scope: SettingsScope) => void;
   onRequestDelete?: (job: TrainingJob) => void;
 }
 
@@ -111,6 +118,8 @@ export function TrainingMonitor({
   job,
   onJobUpdated,
   onEditConfig,
+  onApplyQuickFix,
+  onOpenSettings,
   onRequestDelete,
 }: TrainingMonitorProps) {
   const [liveJob, setLiveJob] = useState<TrainingJob>(job);
@@ -398,10 +407,21 @@ export function TrainingMonitor({
         </CardHeader>
       </Card>
 
-      {liveJob.error_message && (
-        <Alert variant="destructive">
-          <AlertDescription className="text-xs">{liveJob.error_message}</AlertDescription>
-        </Alert>
+      {liveJob.diagnosis ? (
+        <TrainingTroubleshootingCard
+          job={liveJob}
+          diagnosis={liveJob.diagnosis}
+          logs={logs}
+          onRetry={canResume ? () => void handleResume() : undefined}
+          onOpenSettings={onOpenSettings}
+          onApplyQuickFix={onApplyQuickFix}
+        />
+      ) : (
+        liveJob.error_message && (
+          <Alert variant="destructive">
+            <AlertDescription className="text-xs">{liveJob.error_message}</AlertDescription>
+          </Alert>
+        )
       )}
 
       {/* Progress & Telemetry KPIs */}
@@ -575,6 +595,19 @@ export function TrainingMonitor({
             )}
           </CodeBlockTitle>
           <CodeBlockActions>
+            {liveJob.has_log && (
+              <a
+                href={resolveApiUrl(`/api/training/jobs/${liveJob.id}/log`)}
+                download={`${liveJob.name}.log`}
+                className={cn(
+                  buttonVariants({ size: "xs", variant: "ghost" }),
+                  "h-6 px-2 text-[11px]",
+                )}
+              >
+                <Download className="size-3" />
+                Log
+              </a>
+            )}
             {logs.length > 0 && <CodeBlockCopyButton value={logs.join("\n")} />}
           </CodeBlockActions>
         </CodeBlockHeader>

@@ -912,6 +912,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/training/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preflight Training Job */
+        post: operations["preflightTrainingJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/training/preview-yaml": {
         parameters: {
             query?: never;
@@ -1221,6 +1238,33 @@ export interface components {
             /** Item Ids */
             item_ids?: string[] | null;
         };
+        /** BaseModelCacheStatus */
+        BaseModelCacheStatus: {
+            /** Hf Repo */
+            hf_repo: string;
+            /**
+             * Gated
+             * @default false
+             */
+            gated: boolean;
+            /**
+             * Approx Size Gb
+             * @default 0
+             */
+            approx_size_gb: number;
+            /** Local Path */
+            local_path?: string | null;
+            /**
+             * Cached Locally
+             * @default false
+             */
+            cached_locally: boolean;
+            /**
+             * Hf Token Configured
+             * @default false
+             */
+            hf_token_configured: boolean;
+        };
         /** BaseModelOption */
         BaseModelOption: {
             /**
@@ -1236,6 +1280,21 @@ export interface components {
             arch: string;
             /** Min Vram Gb */
             min_vram_gb: number;
+            /**
+             * Min Ram Gb
+             * @default 16
+             */
+            min_ram_gb: number;
+            /**
+             * Approx Size Gb
+             * @default 0
+             */
+            approx_size_gb: number;
+            /**
+             * Gated
+             * @default false
+             */
+            gated: boolean;
             /** Default Steps */
             default_steps: number;
             /** Default Lr */
@@ -1786,6 +1845,18 @@ export interface components {
         DeleteItemsRequest: {
             /** Item Ids */
             item_ids: string[];
+        };
+        /** DiagnosisAction */
+        DiagnosisAction: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "open_hf_settings" | "open_models_settings" | "open_hf_repo" | "apply_lower_vram" | "switch_sdxl" | "repair_engine" | "retry_run";
+            /** Label */
+            label: string;
+            /** Url */
+            url?: string | null;
         };
         /** DuplicateGroup */
         DuplicateGroup: {
@@ -2400,6 +2471,24 @@ export interface components {
              */
             dry_run: boolean;
         };
+        /** TrainingDiagnosis */
+        TrainingDiagnosis: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "cuda_oom" | "system_ram_oom" | "hf_gated_repo" | "hf_rate_limit" | "disk_full" | "missing_cuda" | "missing_dependency" | "engine_not_ready" | "network_error" | "dataset_error" | "interrupted" | "unknown";
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            /** Steps */
+            steps?: string[];
+            /** Actions */
+            actions?: components["schemas"]["DiagnosisAction"][];
+            /** Matched Line */
+            matched_line?: string | null;
+        };
         /** TrainingEngineHealth */
         TrainingEngineHealth: {
             /**
@@ -2571,8 +2660,14 @@ export interface components {
             has_artifact: boolean;
             /** Artifact Filename */
             artifact_filename?: string | null;
+            /**
+             * Has Log
+             * @default false
+             */
+            has_log: boolean;
             /** Error Message */
             error_message?: string | null;
+            diagnosis?: components["schemas"]["TrainingDiagnosis"] | null;
             /** Metrics */
             metrics?: components["schemas"]["TrainingMetricPoint"][];
             /** Samples */
@@ -2596,6 +2691,44 @@ export interface components {
             steps_per_sec?: number | null;
             /** Timestamp */
             timestamp: string;
+        };
+        /** TrainingPreflightCheck */
+        TrainingPreflightCheck: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "warning" | "blocker";
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+            /** Action */
+            action?: ("open_hf_settings" | "open_models_settings" | "open_hf_repo" | "install_engine" | "switch_sdxl" | "enable_low_vram") | null;
+            /** Action Label */
+            action_label?: string | null;
+            /** Action Url */
+            action_url?: string | null;
+        };
+        /** TrainingPreflightResponse */
+        TrainingPreflightResponse: {
+            /** Can Start */
+            can_start: boolean;
+            model_status: components["schemas"]["BaseModelCacheStatus"];
+            /**
+             * Active Dataset Images
+             * @default 0
+             */
+            active_dataset_images: number;
+            /**
+             * Free Disk Gb
+             * @default 0
+             */
+            free_disk_gb: number;
+            /** Checks */
+            checks?: components["schemas"]["TrainingPreflightCheck"][];
         };
         /** TrainingPresetsResponse */
         TrainingPresetsResponse: {
@@ -4525,6 +4658,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainingEngineInstallStatus"];
+                };
+            };
+        };
+    };
+    preflightTrainingJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingPreflightResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

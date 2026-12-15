@@ -56,6 +56,11 @@ export type AutoCropJobStatus = components["schemas"]["AutoCropJobStatus"];
 export type UpscaleStartRequest = components["schemas"]["UpscaleStartRequest"];
 export type UpscaleJobStatus = components["schemas"]["UpscaleJobStatus"];
 export type TrainingConfig = components["schemas"]["TrainingConfig"];
+export type BaseModelCacheStatus = components["schemas"]["BaseModelCacheStatus"];
+export type TrainingPreflightCheck = components["schemas"]["TrainingPreflightCheck"];
+export type TrainingPreflightResponse = components["schemas"]["TrainingPreflightResponse"];
+export type DiagnosisAction = components["schemas"]["DiagnosisAction"];
+export type TrainingDiagnosis = components["schemas"]["TrainingDiagnosis"];
 export type TrainingEngineHealth = components["schemas"]["TrainingEngineHealth"];
 export type TrainingEngineInstallRequest = components["schemas"]["TrainingEngineInstallRequest"];
 export type TrainingEngineInstallStatus = components["schemas"]["TrainingEngineInstallStatus"];
@@ -450,6 +455,11 @@ export const api = {
 
   // Training
   getTrainingPresets: () => request<TrainingPresetsResponse>("/api/training/presets"),
+  preflightTrainingJob: (body: TrainingConfig) =>
+    request<TrainingPreflightResponse>("/api/training/preflight", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   getTrainingEngineStatus: (customPath?: string) => {
     const qs = customPath?.trim() ? `?custom_path=${encodeURIComponent(customPath.trim())}` : "";
     return request<TrainingEngineStatusResponse>(`/api/training/engine/status${qs}`);

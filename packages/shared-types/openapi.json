@@ -2499,6 +2499,47 @@
         }
       }
     },
+    "/api/training/preflight": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Preflight Training Job",
+        "operationId": "preflightTrainingJob",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingPreflightResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/training/preview-yaml": {
       "post": {
         "tags": [
@@ -3296,6 +3337,50 @@
         "type": "object",
         "title": "AutotagStartRequest"
       },
+      "BaseModelCacheStatus": {
+        "properties": {
+          "hf_repo": {
+            "type": "string",
+            "title": "Hf Repo"
+          },
+          "gated": {
+            "type": "boolean",
+            "title": "Gated",
+            "default": false
+          },
+          "approx_size_gb": {
+            "type": "number",
+            "title": "Approx Size Gb",
+            "default": 0
+          },
+          "local_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Path"
+          },
+          "cached_locally": {
+            "type": "boolean",
+            "title": "Cached Locally",
+            "default": false
+          },
+          "hf_token_configured": {
+            "type": "boolean",
+            "title": "Hf Token Configured",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "hf_repo"
+        ],
+        "title": "BaseModelCacheStatus"
+      },
       "BaseModelOption": {
         "properties": {
           "id": {
@@ -3323,6 +3408,21 @@
           "min_vram_gb": {
             "type": "integer",
             "title": "Min Vram Gb"
+          },
+          "min_ram_gb": {
+            "type": "integer",
+            "title": "Min Ram Gb",
+            "default": 16
+          },
+          "approx_size_gb": {
+            "type": "number",
+            "title": "Approx Size Gb",
+            "default": 0
+          },
+          "gated": {
+            "type": "boolean",
+            "title": "Gated",
+            "default": false
           },
           "default_steps": {
             "type": "integer",
@@ -4661,6 +4761,44 @@
           "item_ids"
         ],
         "title": "DeleteItemsRequest"
+      },
+      "DiagnosisAction": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "open_hf_settings",
+              "open_models_settings",
+              "open_hf_repo",
+              "apply_lower_vram",
+              "switch_sdxl",
+              "repair_engine",
+              "retry_run"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label"
+        ],
+        "title": "DiagnosisAction"
       },
       "DuplicateGroup": {
         "properties": {
@@ -6070,6 +6208,68 @@
         ],
         "title": "TrainingConfig"
       },
+      "TrainingDiagnosis": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "cuda_oom",
+              "system_ram_oom",
+              "hf_gated_repo",
+              "hf_rate_limit",
+              "disk_full",
+              "missing_cuda",
+              "missing_dependency",
+              "engine_not_ready",
+              "network_error",
+              "dataset_error",
+              "interrupted",
+              "unknown"
+            ],
+            "title": "Code"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisAction"
+            },
+            "type": "array",
+            "title": "Actions"
+          },
+          "matched_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Line"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "title",
+          "summary"
+        ],
+        "title": "TrainingDiagnosis"
+      },
       "TrainingEngineHealth": {
         "properties": {
           "installed": {
@@ -6410,6 +6610,11 @@
             ],
             "title": "Artifact Filename"
           },
+          "has_log": {
+            "type": "boolean",
+            "title": "Has Log",
+            "default": false
+          },
           "error_message": {
             "anyOf": [
               {
@@ -6420,6 +6625,16 @@
               }
             ],
             "title": "Error Message"
+          },
+          "diagnosis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingDiagnosis"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "metrics": {
             "items": {
@@ -6520,6 +6735,114 @@
           "timestamp"
         ],
         "title": "TrainingMetricPoint"
+      },
+      "TrainingPreflightCheck": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warning",
+              "blocker"
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "open_hf_settings",
+                  "open_models_settings",
+                  "open_hf_repo",
+                  "install_engine",
+                  "switch_sdxl",
+                  "enable_low_vram"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "action_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Label"
+          },
+          "action_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "title",
+          "detail"
+        ],
+        "title": "TrainingPreflightCheck"
+      },
+      "TrainingPreflightResponse": {
+        "properties": {
+          "can_start": {
+            "type": "boolean",
+            "title": "Can Start"
+          },
+          "model_status": {
+            "$ref": "#/components/schemas/BaseModelCacheStatus"
+          },
+          "active_dataset_images": {
+            "type": "integer",
+            "title": "Active Dataset Images",
+            "default": 0
+          },
+          "free_disk_gb": {
+            "type": "number",
+            "title": "Free Disk Gb",
+            "default": 0
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/TrainingPreflightCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "can_start",
+          "model_status"
+        ],
+        "title": "TrainingPreflightResponse"
       },
       "TrainingPresetsResponse": {
         "properties": {

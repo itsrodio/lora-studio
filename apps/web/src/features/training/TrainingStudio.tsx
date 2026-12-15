@@ -55,8 +55,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { TrainingEngineCard } from "@/features/training/TrainingEngineCard";
 import { TrainingMonitor } from "@/features/training/TrainingMonitor";
+import { TrainingPreflightCard } from "@/features/training/TrainingPreflightCard";
+import type { TrainingQuickFix } from "@/features/training/TrainingTroubleshootingCard";
 import { YamlCodeBlock } from "@/features/training/YamlCodeBlock";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import {
@@ -65,6 +68,8 @@ import {
   type TrainingConfig,
   type TrainingEngineHealth,
   type TrainingJob,
+  type TrainingPreflightCheck,
+  type TrainingPreflightResponse,
   type TrainingPresetsResponse,
   type VramPreset,
   type YamlPreviewResponse,
@@ -84,6 +89,8 @@ interface TrainingStudioProps {
   routeJobId: string | null;
   isActiveTab: boolean;
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
+  onOpenSettings?: (scope: SettingsScope) => void;
+  settingsVersion?: number;
 }
 
 const STEP_PRESETS = [500, 800, 1000, 1200, 1500, 2000] as const;
@@ -141,6 +148,8 @@ export function TrainingStudio({
   routeJobId,
   isActiveTab,
   onNavigateRoute,
+  onOpenSettings,
+  settingsVersion = 0,
 }: TrainingStudioProps) {
   const isMdUp = useMediaQuery("(min-width: 768px)", true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -203,6 +212,8 @@ export function TrainingStudio({
   const [deleteJobTarget, setDeleteJobTarget] = useState<TrainingJob | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preflight, setPreflight] = useState<TrainingPreflightResponse | null>(null);
+  const [engineRefreshNonce, setEngineRefreshNonce] = useState(0);
   const selectedJobIdRef = useRef(selectedJobId);
   const activePresetIdRef = useRef(activePresetId);
 
@@ -226,6 +237,7 @@ export function TrainingStudio({
       if (options?.fromInstall && health.ready) {
         setConfig((prev) => (prev.dry_run ? { ...prev, dry_run: false } : prev));
       }
+      setEngineRefreshNonce((n) => n + 1);
     },
     [],
   );
@@ -346,6 +358,83 @@ export function TrainingStudio({
       toast.info(`Loaded configuration from "${sourceJob.name}"`);
     },
     [openConfigureMode],
+  );
+
+  const handleApplyQuickFix = useCallback(
+    (sourceJob: TrainingJob, fix: TrainingQuickFix) => {
+      if (fix === "repair_engine") {
+        openConfigureMode();
+        toast.info("Use the Training Engine card at the top to install or repair ai-toolkit");
+        return;
+      }
+      if (fix === "switch_sdxl") {
+        const sdxlMeta = (presetsData?.models ?? []).find((m) => m.id === "sdxl");
+        setConfig({
+          ...sourceJob.config,
+          base_model: "sdxl",
+          resolution: [512, 768],
+          steps: sdxlMeta?.default_steps ?? sourceJob.config.steps,
+        });
+        setCustomPromptsText((sourceJob.config.sample_prompts ?? []).join("\n"));
+        setError(null);
+        openConfigureMode();
+        toast.success("Switched base model to SDXL 1.0 Base for lower RAM/VRAM usage");
+        return;
+      }
+      // lower_vram
+      const lowPreset = presetsData?.presets.find((p) => p.id === "8gb");
+      setActivePresetId(lowPreset?.id ?? null);
+      setConfig({
+        ...sourceJob.config,
+        ...(lowPreset?.overrides ?? {
+          lora_rank: 8,
+          lora_alpha: 8,
+          batch_size: 1,
+          gradient_accumulation: 1,
+          resolution: [512],
+          quantize: true,
+          low_vram: true,
+          gradient_checkpointing: true,
+        }),
+      });
+      setCustomPromptsText((sourceJob.config.sample_prompts ?? []).join("\n"));
+      setError(null);
+      openConfigureMode();
+      toast.success("Applied 8 GB Ultra-Low VRAM preset to configuration");
+    },
+    [openConfigureMode, presetsData],
+  );
+
+  const handlePreflightAction = useCallback(
+    (action: NonNullable<TrainingPreflightCheck["action"]>) => {
+      if (action === "switch_sdxl") {
+        const sdxlMeta = (presetsData?.models ?? []).find((m) => m.id === "sdxl");
+        setConfig((prev) => ({
+          ...prev,
+          base_model: "sdxl",
+          resolution: [512, 768],
+          steps: sdxlMeta?.default_steps ?? prev.steps,
+        }));
+        toast.success("Switched base model to SDXL 1.0 Base");
+      } else if (action === "enable_low_vram") {
+        const lowPreset = presetsData?.presets.find((p) => p.id === "8gb");
+        if (lowPreset) {
+          applyPreset(lowPreset);
+        } else {
+          setConfig((prev) => ({
+            ...prev,
+            quantize: true,
+            low_vram: true,
+            gradient_checkpointing: true,
+            resolution: [512],
+          }));
+        }
+        toast.success("Applied Low-VRAM safe overrides");
+      } else if (action === "install_engine") {
+        toast.info("Click 'Install ai-toolkit' in the Training Engine banner above");
+      }
+    },
+    [applyPreset, presetsData],
   );
 
   const openMonitorJob = useCallback(
@@ -605,7 +694,12 @@ export function TrainingStudio({
                 <span className="hidden sm:inline">Preview YAML</span>
                 <span className="sm:hidden">YAML</span>
               </Button>
-              <Button type="submit" form="training-config-form" size="sm" disabled={starting}>
+              <Button
+                type="submit"
+                form="training-config-form"
+                size="sm"
+                disabled={starting || (preflight !== null && !preflight.can_start)}
+              >
                 {starting ? <Spinner className="size-3.5" /> : <Play className="size-3.5" />}
                 {starting ? "Launching..." : "Start Training"}
               </Button>
@@ -623,6 +717,8 @@ export function TrainingStudio({
               job={selectedJob}
               onJobUpdated={handleJobUpdated}
               onEditConfig={handleEditJobConfig}
+              onApplyQuickFix={handleApplyQuickFix}
+              onOpenSettings={onOpenSettings}
               onRequestDelete={setDeleteJobTarget}
             />
           ) : (
@@ -775,14 +871,16 @@ export function TrainingStudio({
                         <SelectTrigger id="train-base-model" className="w-full">
                           <SelectValue>
                             {selectedBaseModel
-                              ? `${selectedBaseModel.name} (min ${selectedBaseModel.min_vram_gb} GB VRAM)`
+                              ? `${selectedBaseModel.name} (min ${selectedBaseModel.min_vram_gb} GB${selectedBaseModel.approx_size_gb ? ` · ~${selectedBaseModel.approx_size_gb} GB` : ""}${selectedBaseModel.gated ? " · Gated" : ""})`
                               : config.base_model}
                           </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           {(presetsData?.models ?? []).map((m) => (
                             <SelectItem key={m.id} value={m.id}>
-                              {m.name} (min {m.min_vram_gb} GB VRAM)
+                              {m.name} (min {m.min_vram_gb} GB
+                              {m.approx_size_gb ? ` · ~${m.approx_size_gb} GB` : ""}
+                              {m.gated ? " · Gated" : ""})
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -804,6 +902,15 @@ export function TrainingStudio({
                   </div>
                 </CardContent>
               </Card>
+
+              {/* Pre-flight readiness & model weight cache status */}
+              <TrainingPreflightCard
+                config={config}
+                refreshSignal={engineRefreshNonce + settingsVersion}
+                onPreflightChange={setPreflight}
+                onOpenSettings={onOpenSettings}
+                onAction={handlePreflightAction}
+              />
 
               {/* Hyperparameters & Memory Optimization */}
               <Card>
