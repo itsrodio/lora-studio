@@ -13,7 +13,7 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DiagnosticReportDialog } from "@/components/DiagnosticReportDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -48,6 +48,87 @@ import {
   type TrainingEngineInstallStatus,
 } from "@/lib/api";
 import { formatGb } from "@/lib/format";
+
+const AUTO_HIDE_DELAY_MS = 2500;
+const EXIT_FALLBACK_MS = 600;
+
+function isEngineStatusAutoHideable(status: TrainingEngineInstallStatus): boolean {
+  return status.status === "ready" || status.stage === "cancelled" || status.error === "Cancelled";
+}
+
+interface AutoHideBannerProps {
+  autoHide: boolean;
+  onHidden: () => void;
+  children: ReactNode;
+}
+
+function AutoHideBanner({ autoHide, onHidden, children }: AutoHideBannerProps) {
+  const [exiting, setExiting] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const onHiddenRef = useRef(onHidden);
+
+  useEffect(() => {
+    onHiddenRef.current = onHidden;
+  });
+
+  useEffect(() => {
+    if (!autoHide) return;
+
+    const timer = window.setTimeout(() => {
+      setExiting(true);
+    }, AUTO_HIDE_DELAY_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+      setExiting(false);
+    };
+  }, [autoHide]);
+
+  const isExiting = autoHide && exiting;
+
+  useEffect(() => {
+    if (!isExiting) return;
+
+    let cancelled = false;
+    const raf = window.requestAnimationFrame(() => {
+      const el = containerRef.current;
+      const animations = el?.getAnimations?.() ?? [];
+      const done =
+        animations.length > 0
+          ? Promise.race([
+              Promise.allSettled(animations.map((a) => a.finished)),
+              new Promise<void>((resolve) => {
+                window.setTimeout(resolve, EXIT_FALLBACK_MS);
+              }),
+            ])
+          : Promise.resolve();
+
+      void done.then(() => {
+        if (!cancelled) {
+          onHiddenRef.current();
+        }
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+    };
+  }, [isExiting]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="install-progress-banner"
+      data-exiting={isExiting ? "true" : undefined}
+      aria-hidden={isExiting || undefined}
+    >
+      <div className="install-progress-banner-inner">
+        <div className="pb-4">{children}</div>
+      </div>
+    </div>
+  );
+}
 
 interface SystemDashboardProps {
   systemInfo: SystemInfoResponse | null;
@@ -465,76 +546,92 @@ export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDas
                 )}
               </CardHeader>
 
-              <CardContent className="space-y-4">
+              <CardContent>
                 {installStatus && installStatus.status !== "idle" && (
-                  <Alert variant={installStatus.status === "failed" ? "destructive" : "default"}>
-                    <AlertDescription className="w-full space-y-2 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium text-foreground">
-                          {installStatus.message}
-                        </span>
-                        <span className="tabular-nums text-muted-foreground">
-                          {installStatus.progress}%
-                        </span>
-                      </div>
-                      <Progress
-                        value={installStatus.progress}
-                        className={`[&_[data-slot=progress-track]]:h-1.5 ${
-                          installStatus.status === "failed"
-                            ? "[&_[data-slot=progress-indicator]]:bg-destructive"
-                            : installStatus.status === "ready"
-                              ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
-                              : "[&_[data-slot=progress-indicator]]:bg-sky-500"
-                        }`}
-                      />
-                      {installStatus.error && (
-                        <p className="text-destructive">{installStatus.error}</p>
-                      )}
-                    </AlertDescription>
-                  </Alert>
+                  <AutoHideBanner
+                    autoHide={installStatus.status === "ready"}
+                    onHidden={() =>
+                      setInstallStatus((prev) => (prev?.status === "ready" ? null : prev))
+                    }
+                  >
+                    <Alert variant={installStatus.status === "failed" ? "destructive" : "default"}>
+                      <AlertDescription className="w-full space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-medium text-foreground">
+                            {installStatus.message}
+                          </span>
+                          <span className="tabular-nums text-muted-foreground">
+                            {installStatus.progress}%
+                          </span>
+                        </div>
+                        <Progress
+                          value={installStatus.progress}
+                          className={`[&_[data-slot=progress-track]]:h-1.5 ${
+                            installStatus.status === "failed"
+                              ? "[&_[data-slot=progress-indicator]]:bg-destructive"
+                              : installStatus.status === "ready"
+                                ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
+                                : "[&_[data-slot=progress-indicator]]:bg-sky-500"
+                          }`}
+                        />
+                        {installStatus.error && (
+                          <p className="text-destructive">{installStatus.error}</p>
+                        )}
+                      </AlertDescription>
+                    </Alert>
+                  </AutoHideBanner>
                 )}
 
                 {engineInstallStatus && engineInstallStatus.status !== "idle" && (
-                  <Alert
-                    variant={engineInstallStatus.status === "failed" ? "destructive" : "default"}
+                  <AutoHideBanner
+                    autoHide={isEngineStatusAutoHideable(engineInstallStatus)}
+                    onHidden={() =>
+                      setEngineInstallStatus((prev) =>
+                        prev && isEngineStatusAutoHideable(prev) ? null : prev,
+                      )
+                    }
                   >
-                    <AlertDescription className="w-full space-y-2 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium text-foreground">
-                          [ai-toolkit] {engineInstallStatus.message}
-                        </span>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="tabular-nums text-muted-foreground">
-                            {engineInstallStatus.progress ?? 0}%
+                    <Alert
+                      variant={engineInstallStatus.status === "failed" ? "destructive" : "default"}
+                    >
+                      <AlertDescription className="w-full space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-medium text-foreground">
+                            [ai-toolkit] {engineInstallStatus.message}
                           </span>
-                          {isInstallingEngine && (
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="destructive"
-                              onClick={() => void handleStopTrainingEngineInstall()}
-                            >
-                              <Square className="size-3" />
-                              Cancel
-                            </Button>
-                          )}
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="tabular-nums text-muted-foreground">
+                              {engineInstallStatus.progress ?? 0}%
+                            </span>
+                            {isInstallingEngine && (
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="destructive"
+                                onClick={() => void handleStopTrainingEngineInstall()}
+                              >
+                                <Square className="size-3" />
+                                Cancel
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                      <Progress
-                        value={engineInstallStatus.progress ?? 0}
-                        className={`[&_[data-slot=progress-track]]:h-1.5 ${
-                          engineInstallStatus.status === "failed"
-                            ? "[&_[data-slot=progress-indicator]]:bg-destructive"
-                            : engineInstallStatus.status === "ready"
-                              ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
-                              : "[&_[data-slot=progress-indicator]]:bg-orange-500"
-                        }`}
-                      />
-                      {engineInstallStatus.error && (
-                        <p className="text-destructive">{engineInstallStatus.error}</p>
-                      )}
-                    </AlertDescription>
-                  </Alert>
+                        <Progress
+                          value={engineInstallStatus.progress ?? 0}
+                          className={`[&_[data-slot=progress-track]]:h-1.5 ${
+                            engineInstallStatus.status === "failed"
+                              ? "[&_[data-slot=progress-indicator]]:bg-destructive"
+                              : engineInstallStatus.status === "ready"
+                                ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
+                                : "[&_[data-slot=progress-indicator]]:bg-orange-500"
+                          }`}
+                        />
+                        {engineInstallStatus.error && (
+                          <p className="text-destructive">{engineInstallStatus.error}</p>
+                        )}
+                      </AlertDescription>
+                    </Alert>
+                  </AutoHideBanner>
                 )}
 
                 <ItemGroup className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
