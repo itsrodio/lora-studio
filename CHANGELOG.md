@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.1.0](https://github.com/itsrodio/lora-studio/compare/v1.0.0...v1.1.0) (2026-12-15)
+
+
+### 🚀 Features
+
+* **system:** add hardware capability engine, speed/quality profiles, and advanced mode ([#24](https://github.com/itsrodio/lora-studio/issues/24)) ([421051d](https://github.com/itsrodio/lora-studio/commit/421051d100c27ab7cea4979bcba0849cd8b94193))
+* **system:** add sanitized diagnostic bundle and GitHub issue prefill ([#25](https://github.com/itsrodio/lora-studio/issues/25)) ([0893f4f](https://github.com/itsrodio/lora-studio/commit/0893f4fb96bfabc458d854d2bdfb4f4dd8906f35))
+* **training:** add managed ai-toolkit installer, health checks, and run lifecycle ([#22](https://github.com/itsrodio/lora-studio/issues/22)) ([de363f7](https://github.com/itsrodio/lora-studio/commit/de363f7f33310eb4055e07013257323a2a6fa3ad))
+* **training:** add preflight checks, persistent logs, and troubleshooting diagnostics ([#23](https://github.com/itsrodio/lora-studio/issues/23)) ([661dc77](https://github.com/itsrodio/lora-studio/commit/661dc77b74363313bc8161334b136e3e03b31aa9))
+
+
+### 🐛 Bug Fixes
+
+* **security:** resolve CodeQL path injection, regex, and CI permission alerts ([#21](https://github.com/itsrodio/lora-studio/issues/21)) ([aee1a3f](https://github.com/itsrodio/lora-studio/commit/aee1a3f45d91fcc5f3f06b59a30dd12b92d39ce4))
+* **security:** sanitize training job paths in resume_job ([#27](https://github.com/itsrodio/lora-studio/issues/27)) ([6c7c7cf](https://github.com/itsrodio/lora-studio/commit/6c7c7cf0da624059510296ef67fd8882f6beab4f))
+
+
+### 🎨 UI
+
+* **dataset:** move collection close action to top toolbar and add breadcrumb ([#26](https://github.com/itsrodio/lora-studio/issues/26)) ([6282e02](https://github.com/itsrodio/lora-studio/commit/6282e0211da8644822c4b6b4fab427a8375e5ec5))
+
+
+### ⚙️ CI
+
+* **release:** set tauriScript to pnpm exec tauri for desktop builds ([#14](https://github.com/itsrodio/lora-studio/issues/14)) ([9573427](https://github.com/itsrodio/lora-studio/commit/9573427782f6cd117f973cdfaef8732ebe039fe8))
+
 ## 1.0.0 (2026-12-13)
 
 
