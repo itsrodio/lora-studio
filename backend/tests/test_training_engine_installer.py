@@ -618,7 +618,10 @@ def test_resolve_local_model_path_skips_incomplete_and_active_hf_cache(
     assert resolved == str(ext_dir.resolve())
 
 
-def test_sdxl_yaml_omits_cache_text_embeddings_for_ai_toolkit_compat() -> None:
+def test_sdxl_yaml_omits_cache_text_embeddings_for_ai_toolkit_compat(
+    client: TestClient,
+) -> None:
+    _ = client
     import yaml
 
     from backend.runners.ai_toolkit import build_ai_toolkit_yaml
