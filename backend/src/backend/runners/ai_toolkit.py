@@ -899,7 +899,7 @@ class TrainingManager:
 
         await asyncio.to_thread(_insert_job)
 
-        log_path = work_dir / "train.log"
+        log_path = safe_subpath(work_dir, "train.log")
         with contextlib.suppress(OSError):
             log_path.write_text("", encoding="utf-8")
 
@@ -934,9 +934,10 @@ class TrainingManager:
                 "Completed training runs cannot be resumed in-place. Use Edit & Re-run instead."
             )
 
-        work_dir = Path(job.work_dir) if job.work_dir else (get_jobs_dir() / job_id)
-        dataset_dir = work_dir / "dataset"
-        output_dir = work_dir / "output"
+        jobs_root = get_jobs_dir()
+        work_dir = safe_subpath(jobs_root, Path(job.work_dir).name if job.work_dir else job.id)
+        dataset_dir = safe_subpath(work_dir, "dataset")
+        output_dir = safe_subpath(work_dir, "output")
         output_dir.mkdir(parents=True, exist_ok=True)
 
         has_exported_images = dataset_dir.is_dir() and any(
@@ -991,7 +992,7 @@ class TrainingManager:
 
         await asyncio.to_thread(_reset_job_for_resume)
 
-        log_path = work_dir / "train.log"
+        log_path = safe_subpath(work_dir, "train.log")
         if has_checkpoint:
             with contextlib.suppress(OSError), log_path.open("a", encoding="utf-8") as fh:
                 fh.write(f"\n[LoRA Studio] --- Resuming run at {_now_iso()} ---\n")
