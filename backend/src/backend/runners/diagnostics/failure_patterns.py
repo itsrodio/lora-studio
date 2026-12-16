@@ -20,6 +20,10 @@ _OOM_TOKENS = (
     "torch.outofmemoryerror",
     "cudnn_status_alloc_failed",
     "hip out of memory",
+    "rocm out of memory",
+    "out of memory on hip",
+    "miopenstatusallocfailed",
+    "hipstatusallocfailed",
 )
 _RAM_TOKENS = (
     "0xc0000005",
@@ -47,6 +51,16 @@ _CUDA_TOKENS = (
     "no cuda gpus are available",
     "cudaerrornodevice",
     "nvidia driver on your system is too old",
+)
+_ROCM_TOKENS = (
+    "torch not compiled with hip",
+    "hiperrornodevice",
+    "no hip gpus are available",
+    "hip error: invalid device function",
+    "rocblas_status_",
+    "miopenstatusunknownerror",
+    "hsa_status_error",
+    "rocm driver",
 )
 _ENGINE_TOKENS = (
     "ostris/ai-toolkit was not found",
@@ -154,7 +168,7 @@ def match_auth_or_resource_failure(
             actions.append(DiagnosisAction(kind="switch_sdxl", label="Edit & Switch to SDXL"))
         return TrainingDiagnosis(
             code="cuda_oom",
-            title="GPU ran out of VRAM (CUDA Out of Memory)",
+            title="GPU ran out of VRAM (Out of Memory)",
             summary="The selected model, resolution, or LoRA rank exceeded available GPU memory.",
             steps=[
                 "Enable Quantize base model, Low-VRAM offloading, and Gradient checkpointing.",

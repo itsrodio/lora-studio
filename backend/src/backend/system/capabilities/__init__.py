@@ -21,6 +21,7 @@ from backend.system.capabilities.training_profiles import _build_training_profil
 from backend.system.profiler import collect_system_info
 from backend.system.schemas import (
     DatasetCapabilities,
+    GpuVendor,
     HardwareCapabilitiesResponse,
     HardwareProfile,
     SystemInfoResponse,
@@ -44,7 +45,10 @@ def build_hardware_capabilities(
 
     primary_gpu = info.gpus[0] if info.gpus else None
     gpu_label = primary_gpu.name if primary_gpu else "GPU"
-    has_nvidia = primary_gpu is not None
+    gpu_vendor: GpuVendor = primary_gpu.vendor if primary_gpu else "cpu"
+    has_gpu = primary_gpu is not None and gpu_vendor in ("nvidia", "amd")
+    is_linux = info.environment.os_name.lower() == "linux"
+    supports_bnb = (gpu_vendor == "nvidia") or (gpu_vendor == "amd" and is_linux)
     vram_total_mb = primary_gpu.vram_total_mb if primary_gpu else 0
     vram_gb = vram_total_mb / 1024.0
     ram_total_mb = info.memory.total_mb
@@ -54,61 +58,70 @@ def build_hardware_capabilities(
     tier = info.recommended_vram_tier
 
     profile = HardwareProfile(
-        gpu_vendor="nvidia" if has_nvidia else "cpu",
+        gpu_vendor=gpu_vendor,
         gpu_name=primary_gpu.name if primary_gpu else None,
         vram_total_mb=vram_total_mb,
         ram_total_mb=ram_total_mb,
         recommended_vram_tier=tier,
-        has_cuda=has_nvidia,
+        has_cuda=gpu_vendor == "nvidia",
+        has_rocm=gpu_vendor == "amd",
         supports_bf16=supports_bf16,
         supports_fp8=supports_fp8,
         cuda_version=primary_gpu.cuda_version if primary_gpu else None,
+        rocm_version=primary_gpu.rocm_version if primary_gpu else None,
         compute_capability=primary_gpu.compute_capability if primary_gpu else None,
+        gpu_architecture=primary_gpu.architecture if primary_gpu else None,
     )
 
     return HardwareCapabilitiesResponse(
         hardware=profile,
         hide_unsupported_options=hide_unsupported,
         dataset=DatasetCapabilities(
-            autotag_models=_build_autotag_models(has_nvidia=has_nvidia, vram_gb=vram_gb),
+            autotag_models=_build_autotag_models(
+                has_gpu=has_gpu, vram_gb=vram_gb, supports_bnb=supports_bnb
+            ),
             autotag_quantizations=_build_autotag_quantizations(
-                has_nvidia=has_nvidia,
+                has_gpu=has_gpu,
                 vram_gb=vram_gb,
                 supports_bf16=supports_bf16,
+                supports_bnb=supports_bnb,
                 gpu_label=gpu_label,
             ),
             autotag_model_quantizations=_build_autotag_model_quantizations(
-                has_nvidia=has_nvidia,
+                has_gpu=has_gpu,
                 vram_gb=vram_gb,
                 supports_bf16=supports_bf16,
+                supports_bnb=supports_bnb,
                 gpu_label=gpu_label,
             ),
             autotag_profiles=_build_autotag_profiles(
-                has_nvidia=has_nvidia,
+                has_gpu=has_gpu,
                 vram_gb=vram_gb,
                 supports_bf16=supports_bf16,
+                supports_bnb=supports_bnb,
             ),
-            autocrop_models=_build_autocrop_models(has_nvidia=has_nvidia, vram_gb=vram_gb),
-            autocrop_profiles=_build_autocrop_profiles(has_nvidia=has_nvidia, vram_gb=vram_gb),
-            upscale_models=_build_upscale_models(has_nvidia=has_nvidia, vram_gb=vram_gb),
-            upscale_profiles=_build_upscale_profiles(has_nvidia=has_nvidia, vram_gb=vram_gb),
+            autocrop_models=_build_autocrop_models(has_gpu=has_gpu, vram_gb=vram_gb),
+            autocrop_profiles=_build_autocrop_profiles(has_gpu=has_gpu, vram_gb=vram_gb),
+            upscale_models=_build_upscale_models(has_gpu=has_gpu, vram_gb=vram_gb),
+            upscale_profiles=_build_upscale_profiles(has_gpu=has_gpu, vram_gb=vram_gb),
         ),
         training=TrainingCapabilities(
             base_models=_build_training_base_models(
-                has_nvidia=has_nvidia, vram_gb=vram_gb, ram_gb=ram_gb
+                has_gpu=has_gpu, vram_gb=vram_gb, ram_gb=ram_gb
             ),
-            vram_presets=_build_training_vram_presets(
-                has_nvidia=has_nvidia, vram_gb=vram_gb, tier=tier
-            ),
+            vram_presets=_build_training_vram_presets(has_gpu=has_gpu, vram_gb=vram_gb, tier=tier),
             dtypes=_build_training_dtypes(
-                has_nvidia=has_nvidia, supports_bf16=supports_bf16, gpu_label=gpu_label
+                has_gpu=has_gpu, supports_bf16=supports_bf16, gpu_label=gpu_label
             ),
-            optimizers=_build_training_optimizers(has_nvidia=has_nvidia, vram_gb=vram_gb),
+            optimizers=_build_training_optimizers(
+                has_gpu=has_gpu, vram_gb=vram_gb, supports_bnb=supports_bnb
+            ),
             profiles=_build_training_profiles(
-                has_nvidia=has_nvidia,
+                has_gpu=has_gpu,
                 vram_gb=vram_gb,
                 ram_gb=ram_gb,
                 supports_bf16=supports_bf16,
+                supports_bnb=supports_bnb,
             ),
         ),
     )

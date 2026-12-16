@@ -7,6 +7,7 @@ from backend.runners.diagnostics.failure_patterns import (
     _DEP_TOKENS,
     _ENGINE_TOKENS,
     _NET_TOKENS,
+    _ROCM_TOKENS,
     _find_matching_line,
     match_auth_or_resource_failure,
 )
@@ -45,6 +46,25 @@ def diagnose_training_failure(
     )
     if matched_diag is not None:
         return matched_diag
+
+    if any(tok in haystack for tok in _ROCM_TOKENS):
+        return TrainingDiagnosis(
+            code="missing_cuda",
+            title="ROCm / AMD GPU driver unavailable",
+            summary="PyTorch could not initialize AMD ROCm/HIP on your GPU.",
+            steps=[
+                (
+                    "Verify AMD ROCm / Adrenalin drivers are installed and your user belongs "
+                    "to the `render` and `video` groups on Linux."
+                ),
+                (
+                    "In Training Studio, click Repair / Re-install ai-toolkit so the ROCm "
+                    "PyTorch wheel is installed."
+                ),
+            ],
+            actions=[DiagnosisAction(kind="repair_engine", label="Open Engine Setup")],
+            matched_line=_find_matching_line(combined_lines, _ROCM_TOKENS),
+        )
 
     if any(tok in haystack for tok in _CUDA_TOKENS):
         return TrainingDiagnosis(

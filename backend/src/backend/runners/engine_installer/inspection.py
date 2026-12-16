@@ -15,11 +15,18 @@ from backend.config import (
 )
 from backend.path_safety import resolve_local_user_path
 from backend.runners.schemas import TrainingEngineHealth
+from backend.system.ml_runtime import detect_torch_accelerator
+from backend.system.schemas import GpuVendor
 
 _DEFAULT_AI_TOOLKIT_REPO = "https://github.com/ostris/ai-toolkit.git"
 _PYTORCH_CU128_INDEX = "https://download.pytorch.org/whl/cu128"
 _PYTORCH_CU126_INDEX = "https://download.pytorch.org/whl/cu126"
 _PYTORCH_CU124_INDEX = "https://download.pytorch.org/whl/cu124"
+_PYTORCH_ROCM64_INDEX = "https://download.pytorch.org/whl/rocm6.4"
+_PYTORCH_ROCM63_INDEX = "https://download.pytorch.org/whl/rocm6.3"
+_PYTORCH_ROCM62_INDEX = "https://download.pytorch.org/whl/rocm6.2"
+_AMD_WIN_ROCM_GFX110X_INDEX = "https://rocm.nightlies.amd.com/v2/gfx110X-all/"
+_AMD_WIN_ROCM_GFX120X_INDEX = "https://rocm.nightlies.amd.com/v2/gfx120X-all/"
 
 _PKG_NORMALIZE_RE = re.compile(r"[-_.]+")
 _VERSION_PAIR_RE = re.compile(r"^(\d+)(?:\.(\d+))?")
@@ -67,6 +74,54 @@ def select_pytorch_cuda_index(
     if cuda is not None and cuda >= (12, 6):
         return (_PYTORCH_CU126_INDEX, "CUDA 12.6")
     return (_PYTORCH_CU124_INDEX, "CUDA 12.4")
+
+
+def select_pytorch_rocm_index(
+    rocm_version: str | None = None,
+    gpu_architecture: str | None = None,
+    platform_name: str | None = None,
+) -> tuple[str | None, str, bool]:
+    """Choose PyTorch ROCm wheel index returning ``(index_url, label, allow_prerelease)``."""
+    plat = (platform_name or sys.platform).lower()
+    arch = (gpu_architecture or "").strip().lower()
+
+    if plat.startswith("win"):
+        if arch.startswith("gfx12"):
+            return (_AMD_WIN_ROCM_GFX120X_INDEX, "ROCm Windows (RDNA 4)", True)
+        if arch.startswith("gfx11"):
+            return (_AMD_WIN_ROCM_GFX110X_INDEX, "ROCm Windows (RDNA 3)", True)
+        return (None, "CPU (Windows ROCm requires RDNA 3/4)", False)
+
+    rocm = _parse_version_pair(rocm_version)
+    if arch.startswith("gfx12") or (rocm is not None and rocm >= (6, 4)):
+        return (_PYTORCH_ROCM64_INDEX, "ROCm 6.4", False)
+    if rocm is not None and rocm >= (6, 3):
+        return (_PYTORCH_ROCM63_INDEX, "ROCm 6.3", False)
+    if rocm is not None and rocm >= (6, 2):
+        return (_PYTORCH_ROCM62_INDEX, "ROCm 6.2", False)
+    return (_PYTORCH_ROCM63_INDEX, "ROCm 6.3", False)
+
+
+def select_pytorch_index(
+    gpu_vendor: GpuVendor,
+    *,
+    cuda_version: str | None = None,
+    compute_capability: str | None = None,
+    rocm_version: str | None = None,
+    gpu_architecture: str | None = None,
+    platform_name: str | None = None,
+) -> tuple[str | None, str, bool]:
+    """Select the PyTorch wheel index for the detected GPU vendor or custom override."""
+    custom_index = os.environ.get("LORA_STUDIO_PYTORCH_INDEX_URL", "").strip()
+    if custom_index:
+        return (custom_index, "Custom PyTorch Index", "nightly" in custom_index.lower())
+
+    if gpu_vendor == "nvidia":
+        url, label = select_pytorch_cuda_index(cuda_version, compute_capability)
+        return (url, label, False)
+    if gpu_vendor == "amd":
+        return select_pytorch_rocm_index(rocm_version, gpu_architecture, platform_name)
+    return (None, "CPU", False)
 
 
 def find_git() -> str | None:
@@ -233,7 +288,7 @@ def inspect_ai_toolkit_engine(custom_path: str | None = None) -> TrainingEngineH
 
     torch_version = packages.get("torch")
     torch_installed = torch_version is not None
-    torch_cuda = bool(torch_version and "+cu" in torch_version)
+    torch_cuda, torch_rocm = detect_torch_accelerator(torch_version)
     diffusers_installed = "diffusers" in packages
     transformers_installed = "transformers" in packages
     peft_installed = "peft" in packages
@@ -256,6 +311,7 @@ def inspect_ai_toolkit_engine(custom_path: str | None = None) -> TrainingEngineH
         torch_installed=torch_installed,
         torch_version=torch_version,
         torch_cuda_available=torch_cuda,
+        torch_rocm_available=torch_rocm,
         diffusers_installed=diffusers_installed,
         transformers_installed=transformers_installed,
         peft_installed=peft_installed,

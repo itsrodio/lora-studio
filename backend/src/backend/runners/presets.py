@@ -4,6 +4,7 @@ from backend.runners.engine_installer import inspect_ai_toolkit_engine
 from backend.runners.schemas import (
     BaseModelId,
     BaseModelOption,
+    OptimizerType,
     PrecisionType,
     TrainingPresetsResponse,
     VramPreset,
@@ -76,10 +77,17 @@ BASE_MODELS: dict[BaseModelId, BaseModelOption] = {
 def build_training_presets() -> TrainingPresetsResponse:
     sys_info = collect_system_info()
     primary_gpu = sys_info.gpus[0] if sys_info.gpus else None
+    gpu_vendor = primary_gpu.vendor if primary_gpu else "cpu"
     supports_bf16 = bool(primary_gpu and primary_gpu.supports_bf16)
     supports_fp8 = bool(primary_gpu and primary_gpu.supports_fp8)
+    supports_bnb = (
+        primary_gpu is None
+        or primary_gpu.vendor == "nvidia"
+        or (primary_gpu.vendor == "amd" and sys_info.environment.os_name.lower() == "linux")
+    )
     tier = sys_info.recommended_vram_tier
     dtype: PrecisionType = "bf16" if supports_bf16 else "fp16"
+    optimizer: OptimizerType = "adamw8bit" if supports_bnb else "adamw"
 
     presets = [
         VramPreset(
@@ -97,7 +105,7 @@ def build_training_presets() -> TrainingPresetsResponse:
                 batch_size=1,
                 gradient_accumulation=1,
                 resolution=[512],
-                optimizer="adamw8bit",
+                optimizer=optimizer,
                 dtype=dtype,
                 quantize=True,
                 low_vram=True,
@@ -119,7 +127,7 @@ def build_training_presets() -> TrainingPresetsResponse:
                 batch_size=1,
                 gradient_accumulation=1,
                 resolution=[512, 768, 1024],
-                optimizer="adamw8bit",
+                optimizer=optimizer,
                 dtype=dtype,
                 quantize=True,
                 low_vram=True,
@@ -141,7 +149,7 @@ def build_training_presets() -> TrainingPresetsResponse:
                 batch_size=1,
                 gradient_accumulation=1,
                 resolution=[512, 768, 1024],
-                optimizer="adamw8bit",
+                optimizer=optimizer,
                 dtype=dtype,
                 quantize=True,
                 low_vram=False,
@@ -161,7 +169,7 @@ def build_training_presets() -> TrainingPresetsResponse:
                 batch_size=2,
                 gradient_accumulation=1,
                 resolution=[768, 1024],
-                optimizer="adamw8bit",
+                optimizer=optimizer,
                 dtype=dtype,
                 quantize=False,
                 low_vram=False,
@@ -174,6 +182,7 @@ def build_training_presets() -> TrainingPresetsResponse:
     engine_health = inspect_ai_toolkit_engine()
 
     return TrainingPresetsResponse(
+        gpu_vendor=gpu_vendor,
         detected_gpu=primary_gpu.name if primary_gpu else None,
         detected_vram_mb=primary_gpu.vram_total_mb if primary_gpu else 0,
         recommended_tier=tier,

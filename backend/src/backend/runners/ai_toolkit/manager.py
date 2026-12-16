@@ -50,6 +50,7 @@ class _ActiveJob:
     phase_message: str | None = None
     phase_progress: int | None = None
     log_path: Path | None = None
+    is_rocm: bool = False
     logs: list[str] = field(default_factory=list)
     subscribers: set[asyncio.Queue[dict[str, Any]]] = field(default_factory=set)
     lock: threading.Lock = field(default_factory=threading.Lock)

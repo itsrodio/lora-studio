@@ -14,9 +14,10 @@ from backend.config import (
 from backend.runners.engine_installer.inspection import (
     _DEFAULT_AI_TOOLKIT_REPO,
     inspect_ai_toolkit_engine,
-    select_pytorch_cuda_index,
+    select_pytorch_index,
 )
 from backend.system.ml_runtime import format_exception, resolve_python_312_arg
+from backend.system.schemas import GpuVendor
 
 if TYPE_CHECKING:
     from backend.runners.engine_installer.manager import TrainingEngineManager
@@ -29,9 +30,11 @@ class _EngineInstallCancelledError(RuntimeError):
 def run_engine_install_steps(
     manager: TrainingEngineManager,
     loop: asyncio.AbstractEventLoop,
-    has_nvidia_gpu: bool,
+    gpu_vendor: GpuVendor,
     cuda_version: str | None,
     compute_capability: str | None,
+    rocm_version: str | None,
+    gpu_architecture: str | None,
     update: bool,
 ) -> None:
     """Execute clone/update, isolated venv creation, PyTorch & deps install, and verification."""
@@ -139,8 +142,14 @@ def run_engine_install_steps(
             if py_path is None:
                 raise RuntimeError(f"Failed to locate Python executable inside {venv_dir}")
 
-        # 3. Install PyTorch (CUDA wheel matching driver/GPU on NVIDIA systems, else CPU)
-        cuda_index, cuda_label = select_pytorch_cuda_index(cuda_version, compute_capability)
+        # 3. Install PyTorch (CUDA/ROCm wheel matching detected GPU, else CPU)
+        torch_index, torch_label, allow_prerelease = select_pytorch_index(
+            gpu_vendor,
+            cuda_version=cuda_version,
+            compute_capability=compute_capability,
+            rocm_version=rocm_version,
+            gpu_architecture=gpu_architecture,
+        )
         torch_cmd = [
             uv_bin,
             "pip",
@@ -151,18 +160,16 @@ def run_engine_install_steps(
             "torchvision",
             "torchaudio",
         ]
-        if has_nvidia_gpu:
-            torch_cmd.extend(["--index-url", cuda_index])
+        if torch_index:
+            torch_cmd.extend(["--index-url", torch_index])
+            if allow_prerelease:
+                torch_cmd.append("--prerelease=allow")
 
         manager._run_cmd(
             loop,
             torch_cmd,
             stage="installing_torch",
-            step_msg=(
-                f"Installing PyTorch ({cuda_label})..."
-                if has_nvidia_gpu
-                else "Installing PyTorch (CPU)..."
-            ),
+            step_msg=f"Installing PyTorch ({torch_label})...",
             start_pct=30,
             end_pct=60,
         )
@@ -173,15 +180,17 @@ def run_engine_install_steps(
             raise RuntimeError(f"requirements.txt was not found inside {target_dir}")
 
         deps_cmd = [uv_bin, "pip", "install", "--python", str(py_path)]
-        if has_nvidia_gpu:
+        if torch_index:
             deps_cmd.extend(
                 [
                     "--extra-index-url",
-                    cuda_index,
+                    torch_index,
                     "--index-strategy",
                     "unsafe-best-match",
                 ]
             )
+            if allow_prerelease:
+                deps_cmd.append("--prerelease=allow")
         deps_cmd.extend(["-r", str(req_file)])
 
         manager._run_cmd(

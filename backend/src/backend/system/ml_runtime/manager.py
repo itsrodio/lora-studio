@@ -17,7 +17,7 @@ from backend.process_utils import (
     terminate_process_tree,
 )
 from backend.system.ml_runtime.installer import _InstallCancelledError, run_vlm_install_steps
-from backend.system.schemas import RuntimeInstallStatus
+from backend.system.schemas import GpuVendor, RuntimeInstallStatus
 
 
 @dataclass
@@ -88,7 +88,19 @@ class MlRuntimeManager:
         self._emit(loop, {"type": "status", "status": snap})
         return snap
 
-    async def start_vlm_install(self, has_nvidia_gpu: bool = True) -> RuntimeInstallStatus:
+    async def start_vlm_install(
+        self,
+        has_nvidia_gpu: bool = True,
+        *,
+        gpu_vendor: GpuVendor | None = None,
+        cuda_version: str | None = None,
+        compute_capability: str | None = None,
+        rocm_version: str | None = None,
+        gpu_architecture: str | None = None,
+    ) -> RuntimeInstallStatus:
+        effective_vendor: GpuVendor = (
+            gpu_vendor if gpu_vendor is not None else ("nvidia" if has_nvidia_gpu else "cpu")
+        )
         loop = asyncio.get_running_loop()
         with self._state.lock:
             if self._state.status.status == "installing" or (
@@ -107,7 +119,14 @@ class MlRuntimeManager:
             )
             thread = threading.Thread(
                 target=self._run_install_thread,
-                args=(loop, has_nvidia_gpu),
+                args=(
+                    loop,
+                    effective_vendor,
+                    cuda_version,
+                    compute_capability,
+                    rocm_version,
+                    gpu_architecture,
+                ),
                 daemon=True,
                 name="ml-runtime-installer",
             )
@@ -196,8 +215,24 @@ class MlRuntimeManager:
                 if self._state.process is proc:
                     self._state.process = None
 
-    def _run_install_thread(self, loop: asyncio.AbstractEventLoop, has_nvidia_gpu: bool) -> None:
-        run_vlm_install_steps(self, loop, has_nvidia_gpu)
+    def _run_install_thread(
+        self,
+        loop: asyncio.AbstractEventLoop,
+        gpu_vendor: GpuVendor,
+        cuda_version: str | None,
+        compute_capability: str | None,
+        rocm_version: str | None,
+        gpu_architecture: str | None,
+    ) -> None:
+        run_vlm_install_steps(
+            self,
+            loop,
+            gpu_vendor,
+            cuda_version=cuda_version,
+            compute_capability=compute_capability,
+            rocm_version=rocm_version,
+            gpu_architecture=gpu_architecture,
+        )
 
     def is_installing(self) -> bool:
         with self._state.lock:

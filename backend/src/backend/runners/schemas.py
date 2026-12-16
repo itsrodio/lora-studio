@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from backend.system.schemas import GpuVendor
+
 BaseModelId = Literal["flux-dev", "flux-schnell", "sdxl", "sd35-large"]
 OptimizerType = Literal["adamw8bit", "prodigy", "adamw"]
 PrecisionType = Literal["bf16", "fp16"]
@@ -103,6 +105,7 @@ class TrainingEngineHealth(BaseModel):
     torch_installed: bool = False
     torch_version: str | None = None
     torch_cuda_available: bool = False
+    torch_rocm_available: bool = False
     diffusers_installed: bool = False
     transformers_installed: bool = False
     peft_installed: bool = False
@@ -129,6 +132,7 @@ class TrainingEngineStatusResponse(BaseModel):
 
 
 class TrainingPresetsResponse(BaseModel):
+    gpu_vendor: GpuVendor = "cpu"
     detected_gpu: str | None
     detected_vram_mb: int
     recommended_tier: str

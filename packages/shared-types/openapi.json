@@ -5319,6 +5319,11 @@
             "title": "Torch Cuda Available",
             "default": false
           },
+          "torch_rocm_available": {
+            "type": "boolean",
+            "title": "Torch Rocm Available",
+            "default": false
+          },
           "transformers_installed": {
             "type": "boolean",
             "title": "Transformers Installed",
@@ -5411,6 +5416,18 @@
             "type": "integer",
             "title": "Index"
           },
+          "vendor": {
+            "type": "string",
+            "enum": [
+              "nvidia",
+              "amd",
+              "apple",
+              "intel",
+              "cpu"
+            ],
+            "title": "Vendor",
+            "default": "nvidia"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -5470,6 +5487,28 @@
               }
             ],
             "title": "Compute Capability"
+          },
+          "rocm_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rocm Version"
+          },
+          "architecture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Architecture"
           },
           "supports_bf16": {
             "type": "boolean",
@@ -5602,6 +5641,11 @@
             "title": "Has Cuda",
             "default": false
           },
+          "has_rocm": {
+            "type": "boolean",
+            "title": "Has Rocm",
+            "default": false
+          },
           "supports_bf16": {
             "type": "boolean",
             "title": "Supports Bf16",
@@ -5623,6 +5667,17 @@
             ],
             "title": "Cuda Version"
           },
+          "rocm_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rocm Version"
+          },
           "compute_capability": {
             "anyOf": [
               {
@@ -5633,6 +5688,17 @@
               }
             ],
             "title": "Compute Capability"
+          },
+          "gpu_architecture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Architecture"
           }
         },
         "type": "object",
@@ -6916,6 +6982,11 @@
             "title": "Torch Cuda Available",
             "default": false
           },
+          "torch_rocm_available": {
+            "type": "boolean",
+            "title": "Torch Rocm Available",
+            "default": false
+          },
           "diffusers_installed": {
             "type": "boolean",
             "title": "Diffusers Installed",
@@ -7406,6 +7477,18 @@
       },
       "TrainingPresetsResponse": {
         "properties": {
+          "gpu_vendor": {
+            "type": "string",
+            "enum": [
+              "nvidia",
+              "amd",
+              "apple",
+              "intel",
+              "cpu"
+            ],
+            "title": "Gpu Vendor",
+            "default": "cpu"
+          },
           "detected_gpu": {
             "anyOf": [
               {

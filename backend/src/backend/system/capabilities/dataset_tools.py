@@ -7,37 +7,37 @@ from backend.system.schemas import (
 )
 
 
-def _build_autocrop_models(*, has_nvidia: bool, vram_gb: float) -> list[OptionCapability]:
+def _build_autocrop_models(*, has_gpu: bool, vram_gb: float) -> list[OptionCapability]:
     return [
         OptionCapability(
             id="florence2",
-            support="supported" if (has_nvidia and vram_gb >= 3.5) else "unsupported",
+            support="supported" if (has_gpu and vram_gb >= 3.5) else "unsupported",
             reason_code=(
                 "ok"
-                if (has_nvidia and vram_gb >= 3.5)
-                else ("cpu_slow" if not has_nvidia else "insufficient_vram")
+                if (has_gpu and vram_gb >= 3.5)
+                else ("cpu_slow" if not has_gpu else "insufficient_vram")
             ),
             reason=(
                 None
-                if (has_nvidia and vram_gb >= 3.5)
+                if (has_gpu and vram_gb >= 3.5)
                 else (
                     "Florence-2 on CPU is very slow; enable Advanced Mode to force CPU inference."
-                    if not has_nvidia
+                    if not has_gpu
                     else f"Requires ≥4 GB VRAM (detected {vram_gb:.1f} GB)."
                 )
             ),
-            recommended=has_nvidia and vram_gb >= 3.5,
+            recommended=has_gpu and vram_gb >= 3.5,
         ),
         OptionCapability(
             id="heuristic",
             support="supported",
-            recommended=not (has_nvidia and vram_gb >= 3.5),
+            recommended=not (has_gpu and vram_gb >= 3.5),
         ),
     ]
 
 
-def _build_autocrop_profiles(*, has_nvidia: bool, vram_gb: float) -> list[AutocropProfilePreset]:
-    if not has_nvidia or vram_gb < 3.5:
+def _build_autocrop_profiles(*, has_gpu: bool, vram_gb: float) -> list[AutocropProfilePreset]:
+    if not has_gpu or vram_gb < 3.5:
         return [
             AutocropProfilePreset(
                 tier="fast",
@@ -54,7 +54,7 @@ def _build_autocrop_profiles(*, has_nvidia: bool, vram_gb: float) -> list[Autocr
             AutocropProfilePreset(
                 tier="quality",
                 label="Max Quality",
-                description="Offline saliency framing (CUDA GPU required for Florence-2).",
+                description="Offline saliency framing (CUDA/ROCm GPU required for Florence-2).",
                 model="heuristic",
             ),
         ]
@@ -81,80 +81,80 @@ def _build_autocrop_profiles(*, has_nvidia: bool, vram_gb: float) -> list[Autocr
     ]
 
 
-def _build_upscale_models(*, has_nvidia: bool, vram_gb: float) -> list[OptionCapability]:
+def _build_upscale_models(*, has_gpu: bool, vram_gb: float) -> list[OptionCapability]:
     return [
         OptionCapability(
             id="realesrgan_x2",
-            support="supported" if (has_nvidia and vram_gb >= 3.5) else "unsupported",
+            support="supported" if (has_gpu and vram_gb >= 3.5) else "unsupported",
             reason_code=(
                 "ok"
-                if (has_nvidia and vram_gb >= 3.5)
-                else ("cpu_slow" if not has_nvidia else "insufficient_vram")
+                if (has_gpu and vram_gb >= 3.5)
+                else ("cpu_slow" if not has_gpu else "insufficient_vram")
             ),
             reason=(
                 None
-                if (has_nvidia and vram_gb >= 3.5)
+                if (has_gpu and vram_gb >= 3.5)
                 else (
                     "AI upscaling on CPU is very slow; use Lanczos or enable Advanced Mode."
-                    if not has_nvidia
+                    if not has_gpu
                     else f"Requires ≥4 GB VRAM (detected {vram_gb:.1f} GB)."
                 )
             ),
-            recommended=has_nvidia and 3.5 <= vram_gb < 5.5,
+            recommended=has_gpu and 3.5 <= vram_gb < 5.5,
         ),
         OptionCapability(
             id="realesrgan_x4",
-            support="supported" if (has_nvidia and vram_gb >= 5.5) else "unsupported",
+            support="supported" if (has_gpu and vram_gb >= 5.5) else "unsupported",
             reason_code=(
                 "ok"
-                if (has_nvidia and vram_gb >= 5.5)
-                else ("no_gpu" if not has_nvidia else "insufficient_vram")
+                if (has_gpu and vram_gb >= 5.5)
+                else ("no_gpu" if not has_gpu else "insufficient_vram")
             ),
             reason=(
                 None
-                if (has_nvidia and vram_gb >= 5.5)
+                if (has_gpu and vram_gb >= 5.5)
                 else (
-                    "4× AI upscaling requires an NVIDIA CUDA GPU with ≥6 GB VRAM."
-                    if not has_nvidia
+                    "4× AI upscaling requires an NVIDIA CUDA or AMD ROCm GPU with ≥6 GB VRAM."
+                    if not has_gpu
                     else f"4× AI upscaling requires ≥6 GB VRAM (detected {vram_gb:.1f} GB)."
                 )
             ),
         ),
         OptionCapability(
             id="ultrasharp_x4",
-            support="supported" if (has_nvidia and vram_gb >= 5.5) else "unsupported",
+            support="supported" if (has_gpu and vram_gb >= 5.5) else "unsupported",
             reason_code=(
                 "ok"
-                if (has_nvidia and vram_gb >= 5.5)
-                else ("no_gpu" if not has_nvidia else "insufficient_vram")
+                if (has_gpu and vram_gb >= 5.5)
+                else ("no_gpu" if not has_gpu else "insufficient_vram")
             ),
             reason=(
                 None
-                if (has_nvidia and vram_gb >= 5.5)
+                if (has_gpu and vram_gb >= 5.5)
                 else (
-                    "4× UltraSharp requires an NVIDIA CUDA GPU with ≥6 GB VRAM."
-                    if not has_nvidia
+                    "4× UltraSharp requires an NVIDIA CUDA or AMD ROCm GPU with ≥6 GB VRAM."
+                    if not has_gpu
                     else f"4× UltraSharp requires ≥6 GB VRAM (detected {vram_gb:.1f} GB)."
                 )
             ),
-            recommended=has_nvidia and vram_gb >= 5.5,
+            recommended=has_gpu and vram_gb >= 5.5,
         ),
         OptionCapability(
             id="lanczos",
-            support="unsupported" if (has_nvidia and vram_gb >= 3.5) else "supported",
-            reason_code="irrational" if (has_nvidia and vram_gb >= 3.5) else "ok",
+            support="unsupported" if (has_gpu and vram_gb >= 3.5) else "supported",
+            reason_code="irrational" if (has_gpu and vram_gb >= 3.5) else "ok",
             reason=(
-                "Non-AI Lanczos is hidden on CUDA GPUs (enable Advanced Mode to use it)."
-                if (has_nvidia and vram_gb >= 3.5)
+                "Non-AI Lanczos is hidden on CUDA/ROCm GPUs (enable Advanced Mode to use it)."
+                if (has_gpu and vram_gb >= 3.5)
                 else None
             ),
-            recommended=not (has_nvidia and vram_gb >= 3.5),
+            recommended=not (has_gpu and vram_gb >= 3.5),
         ),
     ]
 
 
-def _build_upscale_profiles(*, has_nvidia: bool, vram_gb: float) -> list[UpscaleProfilePreset]:
-    if not has_nvidia or vram_gb < 3.5:
+def _build_upscale_profiles(*, has_gpu: bool, vram_gb: float) -> list[UpscaleProfilePreset]:
+    if not has_gpu or vram_gb < 3.5:
         return [
             UpscaleProfilePreset(
                 tier="fast",
@@ -173,7 +173,7 @@ def _build_upscale_profiles(*, has_nvidia: bool, vram_gb: float) -> list[Upscale
             UpscaleProfilePreset(
                 tier="quality",
                 label="Max Quality",
-                description="Lanczos 4× sharpen (CUDA GPU needed for AI upscalers).",
+                description="Lanczos 4× sharpen (CUDA/ROCm GPU needed for AI upscalers).",
                 model="lanczos",
                 scale=4,
             ),

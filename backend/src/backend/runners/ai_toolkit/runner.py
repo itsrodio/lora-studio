@@ -32,6 +32,7 @@ from backend.runners.ai_toolkit.storage import (
 )
 from backend.runners.engine_installer import inspect_ai_toolkit_engine
 from backend.runners.schemas import TrainingConfig
+from backend.system.gpu_amd import apply_rocm_runtime_env
 from backend.system.ml_runtime import format_exception
 from backend.system.settings import build_hf_env
 
@@ -49,12 +50,15 @@ def run_ai_toolkit_subprocess(
     run_py: Path,
     config_file: Path,
     work_dir: Path,
+    *,
+    is_rocm: bool = False,
 ) -> int:
     with active.lock:
         if active.cancelled:
             return 0
+        use_rocm = is_rocm or active.is_rocm
 
-    env = apply_no_color_env(build_hf_env())
+    env = apply_rocm_runtime_env(apply_no_color_env(build_hf_env()), is_amd_rocm=use_rocm)
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     if venv_dir is not None:
@@ -302,6 +306,8 @@ async def execute_job(
             return
 
         runner_py = str(resolved_py)
+        with active.lock:
+            active.is_rocm = engine_health.torch_rocm_available
         venv_kind = "dedicated ai-toolkit .venv" if uses_dedicated_venv else "shared ml-venv"
         manager._emit_log(
             job_id,

@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING
 
 from backend.config import get_ml_python, get_ml_venv_dir
 from backend.system.ml_runtime.venv import (
-    _PYTORCH_CU124_INDEX,
     _find_uv,
     _resolve_python_312_arg,
     format_exception,
 )
+from backend.system.schemas import GpuVendor
 
 if TYPE_CHECKING:
     from backend.system.ml_runtime.manager import MlRuntimeManager
@@ -23,9 +23,15 @@ class _InstallCancelledError(RuntimeError):
 def run_vlm_install_steps(
     manager: MlRuntimeManager,
     loop: asyncio.AbstractEventLoop,
-    has_nvidia_gpu: bool,
+    gpu_vendor: GpuVendor,
+    *,
+    cuda_version: str | None = None,
+    compute_capability: str | None = None,
+    rocm_version: str | None = None,
+    gpu_architecture: str | None = None,
 ) -> None:
     """Provision ml-venv with Python 3.12, PyTorch, and the VLM/upscaler stack."""
+    from backend.runners.engine_installer import select_pytorch_index
     from backend.system.profiler import invalidate_environment_cache
 
     try:
@@ -48,7 +54,14 @@ def run_vlm_install_steps(
             if py_path is None:
                 raise RuntimeError(f"Failed to locate python inside {venv_dir}")
 
-        # 1. Install PyTorch (CUDA 12.4 wheel on NVIDIA systems, else default CPU)
+        # 1. Install PyTorch (CUDA/ROCm wheel on GPU systems, else default CPU)
+        torch_index, torch_label, allow_prerelease = select_pytorch_index(
+            gpu_vendor,
+            cuda_version=cuda_version,
+            compute_capability=compute_capability,
+            rocm_version=rocm_version,
+            gpu_architecture=gpu_architecture,
+        )
         torch_cmd = [
             uv_bin,
             "pip",
@@ -58,18 +71,20 @@ def run_vlm_install_steps(
             "torch",
             "torchvision",
         ]
-        if has_nvidia_gpu:
-            torch_cmd.extend(["--index-url", _PYTORCH_CU124_INDEX])
+        if torch_index:
+            torch_cmd.extend(["--index-url", torch_index])
+            if allow_prerelease:
+                torch_cmd.append("--prerelease=allow")
 
         manager._run_cmd(
             loop,
             torch_cmd,
-            "Installing PyTorch" + (" (CUDA 12.4)..." if has_nvidia_gpu else " (CPU)..."),
+            f"Installing PyTorch ({torch_label})...",
             25,
             65,
         )
 
-        # 2. Install VLM stack (keep CUDA index so uv does not replace torch with CPU wheel)
+        # 2. Install VLM stack (keep GPU index so uv does not replace torch with CPU wheel)
         vlm_pkgs = [
             "transformers>=4.49.0",
             "accelerate>=1.2.0",
@@ -82,27 +97,34 @@ def run_vlm_install_steps(
             "safetensors",
             "spandrel",
         ]
-        if has_nvidia_gpu:
+        install_bnb = gpu_vendor == "nvidia" or (
+            gpu_vendor == "amd" and sys.platform.startswith("linux")
+        )
+        if install_bnb:
             vlm_pkgs.append("bitsandbytes>=0.45.0")
-            if sys.platform == "win32":
-                vlm_pkgs.append("triton-windows")
+        if gpu_vendor == "nvidia" and sys.platform == "win32":
+            vlm_pkgs.append("triton-windows")
 
         vlm_cmd = [uv_bin, "pip", "install", "--python", str(py_path)]
-        if has_nvidia_gpu:
+        if torch_index:
             vlm_cmd.extend(
                 [
                     "--extra-index-url",
-                    _PYTORCH_CU124_INDEX,
+                    torch_index,
                     "--index-strategy",
                     "unsafe-best-match",
                 ]
             )
+            if allow_prerelease:
+                vlm_cmd.append("--prerelease=allow")
         vlm_cmd.extend(vlm_pkgs)
 
         manager._run_cmd(
             loop,
             vlm_cmd,
-            "Installing Transformers, Accelerate, bitsandbytes (4-bit), and VLM helpers...",
+            "Installing Transformers, Accelerate"
+            + (", bitsandbytes (4-bit)" if install_bnb else "")
+            + ", and VLM helpers...",
             65,
             98,
         )

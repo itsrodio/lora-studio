@@ -5,15 +5,16 @@ from backend.system.schemas import TrainingProfilePreset
 
 def _build_training_profiles(
     *,
-    has_nvidia: bool,
+    has_gpu: bool,
     vram_gb: float,
     ram_gb: float,
     supports_bf16: bool,
+    supports_bnb: bool = True,
 ) -> list[TrainingProfilePreset]:
-    dtype = "bf16" if (has_nvidia and supports_bf16) else "fp16"
-    optimizer = "adamw8bit" if has_nvidia else "adamw"
+    dtype = "bf16" if (has_gpu and supports_bf16) else "fp16"
+    optimizer = "adamw8bit" if (has_gpu and supports_bnb) else "adamw"
 
-    can_flux = has_nvidia and vram_gb >= 10.5 and ram_gb >= 20.0
+    can_flux = has_gpu and vram_gb >= 10.5 and ram_gb >= 20.0
 
     # 24+ GB VRAM + >=20 GB RAM (Studio FLUX rig)
     if can_flux and vram_gb >= 22.0:
@@ -202,7 +203,7 @@ def _build_training_profiles(
         ]
 
     # 8 GB VRAM, <=16 GB RAM, or CPU Dry-Run -> optimal SDXL profiles
-    high_vram_sdxl = has_nvidia and vram_gb >= 10.5
+    high_vram_sdxl = has_gpu and vram_gb >= 10.5
     sdxl_preset_id = "12gb" if high_vram_sdxl else "8gb"
     return [
         TrainingProfilePreset(
