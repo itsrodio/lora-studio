@@ -1,0 +1,191 @@
+import { type ActiveTaskInfo, api } from "@/lib/api";
+import type { StudioRoute } from "@/lib/router";
+
+export function taskKey(task: ActiveTaskInfo): string {
+  return `${task.kind}:${task.id}`;
+}
+
+export function taskDestinationLabel(kind: ActiveTaskInfo["kind"]): string {
+  switch (kind) {
+    case "autotag":
+    case "autocrop":
+    case "upscale":
+      return "Go to Dataset";
+    case "training":
+    case "engine_install":
+      return "Go to Training";
+    case "runtime_install":
+      return "Go to System";
+  }
+}
+
+export function taskStopTooltip(kind: ActiveTaskInfo["kind"]): string {
+  if (kind === "autotag" || kind === "autocrop" || kind === "upscale") {
+    return "Stop & release VRAM";
+  }
+  if (kind === "training") {
+    return "Stop training job";
+  }
+  return "Cancel installation";
+}
+
+export function progressBarClass(kind: ActiveTaskInfo["kind"], indeterminate: boolean): string {
+  const pulse = indeterminate ? " animate-pulse" : "";
+  switch (kind) {
+    case "training":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-orange-500${pulse}`;
+    case "autotag":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-sky-500${pulse}`;
+    case "autocrop":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-emerald-500${pulse}`;
+    case "upscale":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-violet-500${pulse}`;
+    case "runtime_install":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-amber-500${pulse}`;
+    case "engine_install":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-orange-500${pulse}`;
+  }
+}
+
+export function taskToStudioRoute(task: ActiveTaskInfo): StudioRoute {
+  if (task.kind === "autotag" || task.kind === "autocrop" || task.kind === "upscale") {
+    return {
+      tab: "datasets",
+      datasetId: task.id,
+      itemId: null,
+      view: "gallery",
+    };
+  }
+  if (task.kind === "training") {
+    return {
+      tab: "training",
+      jobId: task.id,
+    };
+  }
+  if (task.kind === "engine_install") {
+    return {
+      tab: "training",
+      jobId: null,
+    };
+  }
+  return { tab: "system" };
+}
+
+export function formatTaskCounter(task: ActiveTaskInfo): string | null {
+  if (
+    task.current !== null &&
+    task.current !== undefined &&
+    task.total !== null &&
+    task.total !== undefined &&
+    task.total > 0
+  ) {
+    return `${task.current}/${task.total}`;
+  }
+  if (task.progress !== null && task.progress !== undefined) {
+    return `${task.progress}%`;
+  }
+  return null;
+}
+
+export function formatInspectCounter(task: ActiveTaskInfo, isFinished: boolean): string {
+  if (isFinished) return "100%";
+  if (
+    task.current !== null &&
+    task.current !== undefined &&
+    task.total !== null &&
+    task.total !== undefined &&
+    task.total > 0
+  ) {
+    const pctSuffix =
+      task.progress !== null && task.progress !== undefined ? ` (${task.progress}%)` : "";
+    return `${task.current} / ${task.total}${pctSuffix}`;
+  }
+  if (task.progress !== null && task.progress !== undefined) {
+    return `${task.progress}%`;
+  }
+  return "Working...";
+}
+
+export async function resolveEndedTaskOutcome(
+  task: ActiveTaskInfo,
+): Promise<{ status: "completed" | "failed" | "stopped"; errorDetail: string | null }> {
+  let status: "completed" | "failed" | "stopped" = "completed";
+  let errorDetail: string | null = null;
+
+  try {
+    if (task.kind === "training") {
+      const job = await api.getTrainingJob(task.id);
+      if (job.status === "failed") {
+        status = "failed";
+        errorDetail = job.error_message ?? null;
+      } else if (job.status === "stopped") {
+        status = "stopped";
+      }
+    } else if (task.kind === "engine_install") {
+      const res = await api.getTrainingEngineStatus();
+      if (res.install.status === "failed") {
+        status = res.install.error === "Cancelled" ? "stopped" : "failed";
+        errorDetail = res.install.error ?? res.install.message ?? null;
+      }
+    } else if (task.kind === "runtime_install") {
+      const st = await api.getMlRuntimeStatus();
+      if (st.status === "failed") {
+        status = st.error === "Cancelled" ? "stopped" : "failed";
+        errorDetail = st.error ?? st.message ?? null;
+      }
+    } else if (task.kind === "autotag") {
+      const st = await api.getAutotagStatus(task.id);
+      if (st.status === "failed") {
+        status = "failed";
+        errorDetail = st.message ?? null;
+      } else if (st.status === "cancelled") {
+        status = "stopped";
+      }
+    } else if (task.kind === "autocrop") {
+      const st = await api.getAutoCropStatus(task.id);
+      if (st.status === "failed") {
+        status = "failed";
+        errorDetail = st.message ?? null;
+      } else if (st.status === "cancelled") {
+        status = "stopped";
+      }
+    } else if (task.kind === "upscale") {
+      const st = await api.getUpscaleStatus(task.id);
+      if (st.status === "failed") {
+        status = "failed";
+        errorDetail = st.message ?? null;
+      } else if (st.status === "cancelled") {
+        status = "stopped";
+      }
+    }
+  } catch {
+    // Fall back to generic notification if status lookup fails
+  }
+
+  return { status, errorDetail };
+}
+
+export async function stopTaskByKind(task: ActiveTaskInfo): Promise<string> {
+  if (task.kind === "autotag") {
+    await api.stopAutotag(task.id);
+    return `Auto-tagging stopped for "${task.label}" & VRAM released`;
+  }
+  if (task.kind === "autocrop") {
+    await api.stopAutoCrop(task.id);
+    return `Smart Auto-Crop stopped for "${task.label}"`;
+  }
+  if (task.kind === "upscale") {
+    await api.stopUpscale(task.id);
+    return `Upscaling stopped for "${task.label}" & VRAM released`;
+  }
+  if (task.kind === "training") {
+    await api.stopTrainingJob(task.id);
+    return `Training stopped: "${task.label}"`;
+  }
+  if (task.kind === "engine_install") {
+    await api.stopTrainingEngineInstall();
+    return "Training engine installation cancelled";
+  }
+  await api.stopVlmRuntimeInstall();
+  return "ML runtime installation cancelled";
+}
