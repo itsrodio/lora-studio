@@ -1,0 +1,159 @@
+import type { TrainingQuickFix } from "@/features/training/TrainingTroubleshootingCard";
+import type {
+  TrainingConfig,
+  TrainingJob,
+  TrainingPresetsResponse,
+  TrainingProfilePreset,
+} from "@/lib/api";
+
+export const STEP_PRESETS = [500, 800, 1000, 1200, 1500, 2000] as const;
+
+export const DEFAULT_SAMPLE_PROMPTS = [
+  "studio portrait photo, natural lighting, sharp focus",
+  "candid outdoor photograph, golden hour, 85mm lens",
+] as const;
+
+export const OPTIMIZER_OPTIONS: ReadonlyArray<{
+  value: NonNullable<TrainingConfig["optimizer"]>;
+  label: string;
+}> = [
+  { value: "adamw8bit", label: "adamw8bit (Recommended)" },
+  { value: "prodigy", label: "prodigy (Adaptive LR)" },
+  { value: "adamw", label: "adamw" },
+];
+
+export const DTYPE_OPTIONS: ReadonlyArray<{
+  value: NonNullable<TrainingConfig["dtype"]>;
+  label: string;
+}> = [
+  { value: "bf16", label: "bfloat16" },
+  { value: "fp16", label: "float16" },
+];
+
+export function createInitialTrainingConfig(initialDatasetId?: string | null): TrainingConfig {
+  return {
+    dataset_id: initialDatasetId ?? "",
+    name: "my-photo-lora-v1",
+    base_model: "flux-dev",
+    trigger_word: "",
+    lora_rank: 16,
+    lora_alpha: 16,
+    steps: 1000,
+    learning_rate: 0.0001,
+    batch_size: 1,
+    gradient_accumulation: 1,
+    resolution: [512, 768, 1024],
+    optimizer: "adamw8bit",
+    dtype: "bf16",
+    quantize: true,
+    low_vram: true,
+    gradient_checkpointing: true,
+    cache_text_embeddings: true,
+    sample_every: 250,
+    save_every: 250,
+    sample_prompts: [...DEFAULT_SAMPLE_PROMPTS],
+    seed: 42,
+    dry_run: false,
+  };
+}
+
+export function buildDefaultPromptsText(triggerWord: string): string {
+  const tw = triggerWord.trim();
+  return DEFAULT_SAMPLE_PROMPTS.map((p) => (tw ? `${tw}, ${p}` : p)).join("\n");
+}
+
+export function recommendStepsForDataset(
+  imageCount: number | undefined,
+  modelDefault: number,
+): number {
+  if (!imageCount || imageCount <= 0) return modelDefault;
+  // Rule of thumb for photo LoRA: ~40 steps per image, rounded to nearest 100, clamped [400, 3000]
+  const raw = Math.round((imageCount * 40) / 100) * 100;
+  return Math.max(400, Math.min(3000, raw));
+}
+
+export function statusDotClass(status: TrainingJob["status"]): string {
+  switch (status) {
+    case "running":
+    case "exporting":
+      return "bg-sky-400";
+    case "completed":
+      return "bg-emerald-400";
+    case "failed":
+      return "bg-rose-400";
+    default:
+      return "bg-zinc-400";
+  }
+}
+
+export function applyProfileToConfig(
+  prev: TrainingConfig,
+  profile: TrainingProfilePreset,
+): TrainingConfig {
+  return {
+    ...prev,
+    base_model: profile.base_model as TrainingConfig["base_model"],
+    lora_rank: profile.lora_rank,
+    lora_alpha: profile.lora_alpha,
+    steps: profile.steps,
+    batch_size: profile.batch_size,
+    gradient_accumulation: profile.gradient_accumulation,
+    resolution: profile.resolution,
+    optimizer: profile.optimizer as TrainingConfig["optimizer"],
+    dtype: profile.dtype as TrainingConfig["dtype"],
+    quantize: profile.quantize,
+    low_vram: profile.low_vram,
+    gradient_checkpointing: profile.gradient_checkpointing,
+    cache_text_embeddings: profile.cache_text_embeddings,
+  };
+}
+
+export function buildFinalTrainingConfig(
+  effectiveConfig: TrainingConfig,
+  promptsText: string,
+): TrainingConfig {
+  return {
+    ...effectiveConfig,
+    sample_prompts: promptsText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  };
+}
+
+export function buildQuickFixResult(
+  sourceJob: TrainingJob,
+  fix: Exclude<TrainingQuickFix, "repair_engine">,
+  presetsData: TrainingPresetsResponse | null,
+): { config: TrainingConfig; presetId?: string | null; message: string } {
+  if (fix === "switch_sdxl") {
+    const sdxlMeta = (presetsData?.models ?? []).find((m) => m.id === "sdxl");
+    return {
+      config: {
+        ...sourceJob.config,
+        base_model: "sdxl",
+        resolution: [512, 768],
+        steps: sdxlMeta?.default_steps ?? sourceJob.config.steps,
+      },
+      message: "Switched base model to SDXL 1.0 Base for lower RAM/VRAM usage",
+    };
+  }
+  const lowPreset = presetsData?.presets.find((p) => p.id === "8gb");
+  return {
+    presetId: lowPreset?.id ?? null,
+    config: {
+      ...sourceJob.config,
+      ...(lowPreset?.overrides ?? {
+        lora_rank: 8,
+        lora_alpha: 8,
+        batch_size: 1,
+        gradient_accumulation: 1,
+        resolution: [512],
+        quantize: true,
+        low_vram: true,
+        gradient_checkpointing: true,
+      }),
+    },
+    message: "Applied 8 GB Ultra-Low VRAM preset to configuration",
+  };
+}

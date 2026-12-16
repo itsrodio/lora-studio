@@ -1,0 +1,319 @@
+import type { Dispatch, SetStateAction } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldSeparator,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import type { OptionCapability, TrainingConfig } from "@/lib/api";
+import { DTYPE_OPTIONS, OPTIMIZER_OPTIONS, STEP_PRESETS } from "./trainingConfigHelpers";
+
+interface CapabilitySelectFieldProps<T extends string> {
+  id: string;
+  label: string;
+  value: T;
+  displayLabel: string;
+  options: Array<{ value: T; label: string }>;
+  capMap: Map<string, OptionCapability>;
+  selectedCap?: OptionCapability;
+  warningTag: string;
+  disabled: boolean;
+  onChange: (value: T) => void;
+}
+
+function CapabilitySelectField<T extends string>({
+  id,
+  label,
+  value,
+  displayLabel,
+  options,
+  capMap,
+  selectedCap,
+  warningTag,
+  disabled,
+  onChange,
+}: CapabilitySelectFieldProps<T>) {
+  return (
+    <Field>
+      <FieldLabel htmlFor={id} className="text-xs">
+        {label}
+      </FieldLabel>
+      <Select value={value} onValueChange={(v) => v && onChange(v as T)} disabled={disabled}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue>{displayLabel}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((opt) => {
+            const cap = capMap.get(opt.value);
+            const tag =
+              cap?.support === "unsupported"
+                ? " · Unsupported"
+                : cap?.support === "warning"
+                  ? warningTag
+                  : "";
+            return (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.label}
+                {tag}
+              </SelectItem>
+            );
+          })}
+        </SelectContent>
+      </Select>
+      {selectedCap?.reason && (
+        <p
+          className={`text-[11px] leading-snug ${
+            selectedCap.support === "unsupported"
+              ? "text-destructive"
+              : "text-amber-600 dark:text-amber-400"
+          }`}
+        >
+          {selectedCap.reason}
+        </p>
+      )}
+    </Field>
+  );
+}
+
+interface TrainingHyperparamsCardProps {
+  config: TrainingConfig;
+  setConfig: Dispatch<SetStateAction<TrainingConfig>>;
+  recommendedSteps: number;
+  hideUnsupported: boolean;
+  effectiveOptimizer: NonNullable<TrainingConfig["optimizer"]>;
+  effectiveDtype: NonNullable<TrainingConfig["dtype"]>;
+  visibleOptimizers: Array<{ value: NonNullable<TrainingConfig["optimizer"]>; label: string }>;
+  visibleDtypes: Array<{ value: NonNullable<TrainingConfig["dtype"]>; label: string }>;
+  optimizerCapMap: Map<string, OptionCapability>;
+  dtypeCapMap: Map<string, OptionCapability>;
+  selectedOptimizerCap?: OptionCapability;
+  selectedDtypeCap?: OptionCapability;
+}
+
+export function TrainingHyperparamsCard({
+  config,
+  setConfig,
+  recommendedSteps,
+  hideUnsupported,
+  effectiveOptimizer,
+  effectiveDtype,
+  visibleOptimizers,
+  visibleDtypes,
+  optimizerCapMap,
+  dtypeCapMap,
+  selectedOptimizerCap,
+  selectedDtypeCap,
+}: TrainingHyperparamsCardProps) {
+  const memoryToggles: ReadonlyArray<{
+    id: string;
+    label: string;
+    description: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+  }> = [
+    {
+      id: "opt-quantize",
+      label: "Quantize base model",
+      description: "4-bit / 8-bit quantization for lower VRAM footprint.",
+      checked: Boolean(config.quantize),
+      onChange: (checked) => setConfig((c) => ({ ...c, quantize: checked })),
+    },
+    {
+      id: "opt-low-vram",
+      label: "Low-VRAM offloading",
+      description: "Offload inactive layers to system RAM during training.",
+      checked: Boolean(config.low_vram),
+      onChange: (checked) => setConfig((c) => ({ ...c, low_vram: checked })),
+    },
+    {
+      id: "opt-grad-ckpt",
+      label: "Gradient checkpointing",
+      description: "Trades small compute overhead for substantial VRAM savings.",
+      checked: Boolean(config.gradient_checkpointing),
+      onChange: (checked) => setConfig((c) => ({ ...c, gradient_checkpointing: checked })),
+    },
+    {
+      id: "opt-dry-run",
+      label: "Dry-Run Verification",
+      description: "Test crop export, YAML generation, and telemetry without GPU training.",
+      checked: Boolean(config.dry_run),
+      onChange: (checked) => setConfig((c) => ({ ...c, dry_run: checked })),
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-sm">Hyperparameters &amp; Memory</CardTitle>
+        <CardDescription className="text-xs">
+          Configure LoRA network capacity, learning schedule, and VRAM optimizations.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <FieldGroup className="gap-5">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field>
+              <FieldLabel htmlFor="train-rank" className="text-xs">
+                LoRA Rank (linear)
+              </FieldLabel>
+              <Input
+                id="train-rank"
+                type="number"
+                min={4}
+                max={128}
+                step={4}
+                value={config.lora_rank ?? 16}
+                onChange={(e) => setConfig((c) => ({ ...c, lora_rank: Number(e.target.value) }))}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="train-alpha" className="text-xs">
+                LoRA Alpha
+              </FieldLabel>
+              <Input
+                id="train-alpha"
+                type="number"
+                min={4}
+                max={128}
+                step={4}
+                value={config.lora_alpha ?? 16}
+                onChange={(e) => setConfig((c) => ({ ...c, lora_alpha: Number(e.target.value) }))}
+              />
+            </Field>
+
+            <Field>
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel htmlFor="train-steps" className="text-xs">
+                  Total Steps
+                </FieldLabel>
+                <button
+                  type="button"
+                  onClick={() => setConfig((c) => ({ ...c, steps: recommendedSteps }))}
+                  className="cursor-pointer text-[11px] font-medium text-primary hover:underline"
+                >
+                  Auto ({recommendedSteps})
+                </button>
+              </div>
+              <Input
+                id="train-steps"
+                type="number"
+                min={10}
+                max={50000}
+                step={1}
+                value={config.steps ?? 1000}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setConfig((c) => ({
+                    ...c,
+                    steps: Number.isFinite(val) ? Math.trunc(val) : c.steps,
+                  }));
+                }}
+              />
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {STEP_PRESETS.map((preset) => {
+                  const active = config.steps === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setConfig((c) => ({ ...c, steps: preset }))}
+                      className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-medium tabular-nums transition ${
+                        active
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-muted/40 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+              </div>
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="train-lr" className="text-xs">
+                Learning Rate
+              </FieldLabel>
+              <Input
+                id="train-lr"
+                type="number"
+                min={0.0000001}
+                max={1}
+                step="any"
+                value={config.learning_rate ?? 0.0001}
+                onChange={(e) =>
+                  setConfig((c) => ({ ...c, learning_rate: Number(e.target.value) }))
+                }
+              />
+            </Field>
+
+            <CapabilitySelectField
+              id="train-optimizer"
+              label="Optimizer"
+              value={effectiveOptimizer}
+              displayLabel={
+                OPTIMIZER_OPTIONS.find((o) => o.value === effectiveOptimizer)?.label ??
+                effectiveOptimizer
+              }
+              options={visibleOptimizers}
+              capMap={optimizerCapMap}
+              selectedCap={selectedOptimizerCap}
+              warningTag=" · Higher VRAM"
+              disabled={hideUnsupported && visibleOptimizers.length <= 1}
+              onChange={(optimizer) => setConfig((c) => ({ ...c, optimizer }))}
+            />
+
+            <CapabilitySelectField
+              id="train-dtype"
+              label="Precision"
+              value={effectiveDtype}
+              displayLabel={
+                DTYPE_OPTIONS.find((o) => o.value === effectiveDtype)?.label ?? effectiveDtype
+              }
+              options={visibleDtypes}
+              capMap={dtypeCapMap}
+              selectedCap={selectedDtypeCap}
+              warningTag=""
+              disabled={hideUnsupported && visibleDtypes.length <= 1}
+              onChange={(dtype) => setConfig((c) => ({ ...c, dtype }))}
+            />
+          </div>
+
+          <FieldSeparator />
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            {memoryToggles.map((toggle) => (
+              <Field key={toggle.id} orientation="horizontal" className="justify-between gap-3">
+                <FieldContent>
+                  <FieldLabel htmlFor={toggle.id} className="text-xs font-medium">
+                    {toggle.label}
+                  </FieldLabel>
+                  <FieldDescription className="text-xs">{toggle.description}</FieldDescription>
+                </FieldContent>
+                <Switch
+                  id={toggle.id}
+                  size="sm"
+                  checked={toggle.checked}
+                  onCheckedChange={toggle.onChange}
+                />
+              </Field>
+            ))}
+          </div>
+        </FieldGroup>
+      </CardContent>
+    </Card>
+  );
+}
