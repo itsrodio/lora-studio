@@ -14,9 +14,9 @@
 
 </div>
 
-<!-- Add a screenshot of Dataset Studio when ready:
-![LoRA Studio Preview](./docs/preview.png)
--->
+<p align="center">
+  <img src="./docs/dataset-studio.gif" alt="Dataset Studio: browsing the gallery, inspecting images, and reviewing dataset health checks" width="900" />
+</p>
 
 ---
 
