@@ -147,6 +147,7 @@ def _assemble_diagnostics(
             "torch_installed": sys_info.environment.torch_installed,
             "torch_version": sys_info.environment.torch_version,
             "torch_cuda_available": sys_info.environment.torch_cuda_available,
+            "torch_rocm_available": sys_info.environment.torch_rocm_available,
             "transformers_installed": sys_info.environment.transformers_installed,
             "bitsandbytes_installed": sys_info.environment.bitsandbytes_installed,
             "spandrel_installed": sys_info.environment.spandrel_installed,
@@ -187,7 +188,8 @@ def _assemble_diagnostics(
         f"CPU: {sys_info.cpu.physical_cores}C/{sys_info.cpu.logical_cores}T · "
         f"Tier: {sys_info.recommended_vram_tier}",
         f"ML Runtime: torch={sys_info.environment.torch_version or 'missing'} "
-        f"(cuda={sys_info.environment.torch_cuda_available}), "
+        f"(cuda={sys_info.environment.torch_cuda_available}, "
+        f"rocm={sys_info.environment.torch_rocm_available}), "
         f"transformers={sys_info.environment.transformers_installed}, "
         f"bnb={sys_info.environment.bitsandbytes_installed}",
         f"ai-toolkit: installed={engine_health.installed}, ready={engine_health.ready}, "

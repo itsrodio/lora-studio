@@ -11,7 +11,8 @@ from datetime import UTC, datetime
 
 import psutil
 
-from backend.system.ml_runtime import inspect_ml_venv
+from backend.system.gpu_amd import collect_amd_gpus
+from backend.system.ml_runtime import detect_torch_accelerator, inspect_ml_venv
 from backend.system.schemas import (
     CpuInfo,
     EnvironmentInfo,
@@ -52,6 +53,7 @@ def _collect_environment() -> EnvironmentInfo:
     torch_installed = bool(ml_info["torch_installed"])
     torch_version: str | None = ml_info["torch_version"]
     torch_cuda = bool(ml_info["torch_cuda_available"])
+    torch_rocm = bool(ml_info.get("torch_rocm_available", False))
     transformers_installed = bool(ml_info["transformers_installed"])
     bitsandbytes_installed = bool(ml_info["bitsandbytes_installed"])
     spandrel_installed = bool(ml_info["spandrel_installed"])
@@ -60,10 +62,11 @@ def _collect_environment() -> EnvironmentInfo:
         torch_installed = True
         try:
             torch_version = importlib.metadata.version("torch")
-            torch_cuda = "+cu" in torch_version
+            torch_cuda, torch_rocm = detect_torch_accelerator(torch_version)
         except importlib.metadata.PackageNotFoundError:
             torch_version = "installed"
             torch_cuda = False
+            torch_rocm = False
 
     if not transformers_installed:
         transformers_installed = importlib.util.find_spec("transformers") is not None
@@ -83,6 +86,7 @@ def _collect_environment() -> EnvironmentInfo:
         torch_installed=torch_installed,
         torch_version=torch_version,
         torch_cuda_available=torch_cuda,
+        torch_rocm_available=torch_rocm,
         transformers_installed=transformers_installed,
         bitsandbytes_installed=bitsandbytes_installed,
         spandrel_installed=spandrel_installed,
@@ -96,7 +100,7 @@ def _collect_environment() -> EnvironmentInfo:
     return env_info
 
 
-def _collect_gpus() -> tuple[list[GpuInfo], str | None]:
+def _collect_nvidia_gpus() -> tuple[list[GpuInfo], str | None]:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", FutureWarning)
@@ -172,6 +176,7 @@ def _collect_gpus() -> tuple[list[GpuInfo], str | None]:
                 gpus.append(
                     GpuInfo(
                         index=idx,
+                        vendor="nvidia",
                         name=name,
                         vram_total_mb=vram_total_mb,
                         vram_used_mb=vram_used_mb,
@@ -194,6 +199,18 @@ def _collect_gpus() -> tuple[list[GpuInfo], str | None]:
                     pynvml.nvmlShutdown()
 
     return gpus, None
+
+
+def _collect_gpus() -> tuple[list[GpuInfo], str | None]:
+    nvidia_gpus, _ = _collect_nvidia_gpus()
+    if nvidia_gpus:
+        return nvidia_gpus, None
+
+    amd_gpus, _ = collect_amd_gpus()
+    if amd_gpus:
+        return amd_gpus, None
+
+    return [], "No NVIDIA (NVML) or AMD (ROCm) GPU detected"
 
 
 def compute_vram_tier(gpus: list[GpuInfo]) -> VramTier:

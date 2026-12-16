@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 VramTier = Literal["cpu", "8gb", "12gb", "16gb", "24gb_plus"]
+GpuVendor = Literal["nvidia", "amd", "apple", "intel", "cpu"]
 
 
 class HealthResponse(BaseModel):
@@ -16,6 +17,7 @@ class HealthResponse(BaseModel):
 
 class GpuInfo(BaseModel):
     index: int
+    vendor: GpuVendor = "nvidia"
     name: str
     vram_total_mb: int
     vram_used_mb: int
@@ -24,6 +26,8 @@ class GpuInfo(BaseModel):
     temperature_c: int | None = None
     power_watts: float | None = None
     compute_capability: str | None = None
+    rocm_version: str | None = None
+    architecture: str | None = None
     supports_bf16: bool = False
     supports_fp8: bool = False
     driver_version: str | None = None
@@ -50,6 +54,7 @@ class EnvironmentInfo(BaseModel):
     torch_installed: bool = False
     torch_version: str | None = None
     torch_cuda_available: bool = False
+    torch_rocm_available: bool = False
     transformers_installed: bool = False
     bitsandbytes_installed: bool = False
     spandrel_installed: bool = False
@@ -242,7 +247,6 @@ class DiagnosticReportResponse(BaseModel):
     redacted_items: list[str] = Field(default_factory=list)
 
 
-GpuVendor = Literal["nvidia", "amd", "apple", "intel", "cpu"]
 CapabilitySupport = Literal["supported", "warning", "unsupported"]
 CapabilityReasonCode = Literal[
     "ok",
@@ -316,10 +320,13 @@ class HardwareProfile(BaseModel):
     ram_total_mb: int = 0
     recommended_vram_tier: VramTier
     has_cuda: bool = False
+    has_rocm: bool = False
     supports_bf16: bool = False
     supports_fp8: bool = False
     cuda_version: str | None = None
+    rocm_version: str | None = None
     compute_capability: str | None = None
+    gpu_architecture: str | None = None
 
 
 class DatasetCapabilities(BaseModel):

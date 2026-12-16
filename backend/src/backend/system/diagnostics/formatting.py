@@ -67,16 +67,23 @@ def detect_issue_os_label() -> str:
 
 def format_issue_gpu_label(sys_info: SystemInfoResponse) -> str:
     if not sys_info.gpus:
-        return "No NVIDIA GPU detected (CPU mode)"
+        return "No NVIDIA/AMD GPU detected (CPU mode)"
     gpu = sys_info.gpus[0]
     vram_gb = gpu.vram_total_mb / 1024.0
     parts = [f"{gpu.name} ({vram_gb:.1f} GB VRAM)"]
-    if gpu.cuda_version:
-        parts.append(f"CUDA {gpu.cuda_version}")
-    if gpu.driver_version:
-        parts.append(f"Driver {gpu.driver_version}")
-    if gpu.compute_capability:
-        parts.append(f"CC {gpu.compute_capability}")
+    if gpu.vendor == "amd":
+        parts.append(f"ROCm {gpu.rocm_version}" if gpu.rocm_version else "AMD ROCm")
+        if gpu.driver_version:
+            parts.append(f"Driver {gpu.driver_version}")
+        if gpu.architecture:
+            parts.append(f"Arch {gpu.architecture}")
+    else:
+        if gpu.cuda_version:
+            parts.append(f"CUDA {gpu.cuda_version}")
+        if gpu.driver_version:
+            parts.append(f"Driver {gpu.driver_version}")
+        if gpu.compute_capability:
+            parts.append(f"CC {gpu.compute_capability}")
     if len(sys_info.gpus) > 1:
         parts.append(f"+{len(sys_info.gpus) - 1} more GPU(s)")
     return ", ".join(parts)

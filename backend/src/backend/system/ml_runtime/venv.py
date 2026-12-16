@@ -16,6 +16,12 @@ def format_exception(exc: Exception) -> str:
     return f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__
 
 
+def detect_torch_accelerator(torch_version: str | None) -> tuple[bool, bool]:
+    """Return ``(has_cuda, has_rocm)`` from a PyTorch wheel version string."""
+    lower = (torch_version or "").lower()
+    return ("+cu" in lower, "+rocm" in lower)
+
+
 def inspect_ml_venv() -> dict[str, Any]:
     """Quickly inspect packages installed in the isolated ml-venv without importing torch."""
     py = get_ml_python()
@@ -26,6 +32,7 @@ def inspect_ml_venv() -> dict[str, Any]:
             "torch_installed": False,
             "torch_version": None,
             "torch_cuda_available": False,
+            "torch_rocm_available": False,
             "transformers_installed": False,
             "bitsandbytes_installed": False,
             "spandrel_installed": False,
@@ -44,6 +51,7 @@ def inspect_ml_venv() -> dict[str, Any]:
     torch_installed = _has_pkg("torch")
     torch_version: str | None = None
     torch_cuda = False
+    torch_rocm = False
     if torch_installed:
         for dist_info in site_packages.glob("torch-*.dist-info"):
             meta = dist_info / "METADATA"
@@ -51,7 +59,7 @@ def inspect_ml_venv() -> dict[str, Any]:
                 for line in meta.read_text(encoding="utf-8", errors="ignore").splitlines():
                     if line.startswith("Version:"):
                         torch_version = line.split(":", 1)[1].strip()
-                        torch_cuda = "+cu" in torch_version
+                        torch_cuda, torch_rocm = detect_torch_accelerator(torch_version)
                         break
             if torch_version:
                 break
@@ -62,6 +70,7 @@ def inspect_ml_venv() -> dict[str, Any]:
         "torch_installed": torch_installed,
         "torch_version": torch_version,
         "torch_cuda_available": torch_cuda,
+        "torch_rocm_available": torch_rocm,
         "transformers_installed": _has_pkg("transformers"),
         "bitsandbytes_installed": _has_pkg("bitsandbytes"),
         "spandrel_installed": _has_pkg("spandrel"),

@@ -4,6 +4,7 @@ from backend.system.ml_runtime.manager import MlRuntimeManager, ml_runtime_manag
 from backend.system.ml_runtime.venv import (
     _find_uv,
     _resolve_python_312_arg,
+    detect_torch_accelerator,
     find_uv,
     format_exception,
     inspect_ml_venv,
@@ -14,6 +15,7 @@ __all__ = [
     "MlRuntimeManager",
     "_find_uv",
     "_resolve_python_312_arg",
+    "detect_torch_accelerator",
     "find_uv",
     "format_exception",
     "inspect_ml_venv",
