@@ -335,7 +335,11 @@ export function TrainingEngineCard({
           {health.torch_version && (
             <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
               PyTorch {health.torch_version}
-              {health.torch_cuda_available ? " (CUDA)" : " (CPU)"}
+              {health.torch_cuda_available
+                ? " (CUDA)"
+                : health.torch_rocm_available
+                  ? " (ROCm)"
+                  : " (CPU)"}
             </Badge>
           )}
         </div>

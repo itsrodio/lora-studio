@@ -32,12 +32,14 @@ export function HardwareOverviewGrid({ systemInfo }: HardwareOverviewGridProps) 
           <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             Primary Accelerator
           </div>
-          <CardTitle className="text-lg">{gpu ? gpu.name : "No NVIDIA GPU Detected"}</CardTitle>
+          <CardTitle className="text-lg">{gpu ? gpu.name : "No Supported GPU Detected"}</CardTitle>
           <CardDescription
             className={gpu ? "text-xs" : "text-xs text-amber-600 dark:text-amber-400"}
           >
             {gpu
-              ? `Driver ${gpu.driver_version ?? "—"} · CUDA ${gpu.cuda_version ?? "—"} · Compute Capability ${gpu.compute_capability ?? "—"}`
+              ? gpu.vendor === "amd"
+                ? `Driver ${gpu.driver_version ?? "—"} · ROCm ${gpu.rocm_version ?? "—"} · Arch ${gpu.architecture ?? "—"}`
+                : `Driver ${gpu.driver_version ?? "—"} · CUDA ${gpu.cuda_version ?? "—"} · Compute Capability ${gpu.compute_capability ?? "—"}`
               : (systemInfo?.gpu_error ?? "Waiting for hardware telemetry...")}
           </CardDescription>
           {gpu && (

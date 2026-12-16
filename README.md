@@ -115,7 +115,7 @@ pnpm dev:app
 - [x] End-to-end live training workflows with managed `ostris/ai-toolkit` setup, pre-flight checks, and troubleshooting
 - [x] Hardware capability engine with Speed/Quality profiles and Advanced Mode filtering
 - [x] Sanitized diagnostic bundle export and pre-filled GitHub Issue reporting
-- [ ] AMD (ROCm) GPU telemetry and training support
+- [x] AMD (ROCm) GPU telemetry and training support
 - [ ] Expanded base model catalog & Video LoRA workflows
 - [ ] Multi-language interface support (i18n)
 

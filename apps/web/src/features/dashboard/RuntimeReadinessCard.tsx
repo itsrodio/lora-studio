@@ -34,12 +34,17 @@ interface RuntimeEntry {
 }
 
 function buildRuntimeEntries(env: SystemInfoResponse["environment"]): RuntimeEntry[] {
+  const torchBackend = env.torch_cuda_available
+    ? "CUDA"
+    : env.torch_rocm_available
+      ? "ROCm"
+      : "CPU";
   return [
     {
       label: "PyTorch",
       ready: env.torch_installed,
       detail: env.torch_installed
-        ? `${env.torch_version ?? "installed"} (${env.torch_cuda_available ? "CUDA" : "CPU"})`
+        ? `${env.torch_version ?? "installed"} (${torchBackend})`
         : "Optional for local VLM / trainer",
     },
     {
