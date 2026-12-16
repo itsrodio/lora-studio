@@ -170,14 +170,18 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
             )
         )
     else:
+        accel = (
+            "CUDA"
+            if engine_health.torch_cuda_available
+            else ("ROCm" if engine_health.torch_rocm_available else "CPU")
+        )
         checks.append(
             TrainingPreflightCheck(
                 id="engine",
                 status="ok",
                 title="ostris/ai-toolkit ready",
                 detail=(
-                    f"PyTorch {engine_health.torch_version} "
-                    f"({'CUDA' if engine_health.torch_cuda_available else 'CPU'})"
+                    f"PyTorch {engine_health.torch_version} ({accel})"
                     if engine_health.torch_version
                     else "Isolated environment verified."
                 ),

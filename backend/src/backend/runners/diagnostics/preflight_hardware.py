@@ -22,7 +22,7 @@ def append_gpu_checks(
     engine_health: TrainingEngineHealth,
     sys_info: SystemInfoResponse,
 ) -> tuple[bool, float, float]:
-    """Evaluate NVIDIA CUDA GPU availability, wheel compatibility, and bf16 support."""
+    """Evaluate NVIDIA CUDA / AMD ROCm GPU availability, wheel compatibility, and bf16 support."""
     primary_gpu = sys_info.gpus[0] if sys_info.gpus else None
     vram_gb = (primary_gpu.vram_total_mb / 1024.0) if primary_gpu else 0.0
     ram_gb = sys_info.memory.total_mb / 1024.0
@@ -32,13 +32,68 @@ def append_gpu_checks(
             TrainingPreflightCheck(
                 id="gpu",
                 status="blocker",
-                title="No NVIDIA CUDA GPU detected",
+                title="No NVIDIA CUDA or AMD ROCm GPU detected",
                 detail=(
-                    "Real LoRA training requires a CUDA-capable GPU. Check NVIDIA drivers "
+                    "Real LoRA training requires a CUDA or ROCm GPU. Check NVIDIA/AMD drivers "
                     "or enable Dry-Run Verification to test the pipeline."
                 ),
             )
         )
+    elif primary_gpu.vendor == "amd":
+        arch = (primary_gpu.architecture or "").lower()
+        is_windows = sys_info.environment.os_name.lower() == "windows"
+        if engine_health.torch_installed and not engine_health.torch_rocm_available:
+            checks.append(
+                TrainingPreflightCheck(
+                    id="gpu",
+                    status="warning",
+                    title="PyTorch wheel is not built for AMD ROCm",
+                    detail=(
+                        f"Detected {primary_gpu.name}, but ai-toolkit venv has "
+                        f"torch {engine_health.torch_version}. "
+                        "Repair dependencies to install PyTorch ROCm."
+                    ),
+                    action="install_engine",
+                    action_label="Repair Dependencies",
+                )
+            )
+        elif is_windows and not arch.startswith(("gfx11", "gfx12")):
+            checks.append(
+                TrainingPreflightCheck(
+                    id="gpu",
+                    status="warning",
+                    title="Limited Windows ROCm support for this AMD GPU",
+                    detail=(
+                        f"Detected {primary_gpu.name} "
+                        f"({primary_gpu.architecture or 'unknown arch'}). "
+                        "Native Windows ROCm PyTorch wheels target RDNA 3/4 (RX 7000/9000); "
+                        "Linux or WSL2 ROCm is recommended for older architectures."
+                    ),
+                )
+            )
+        elif config.dtype == "bf16" and not primary_gpu.supports_bf16:
+            checks.append(
+                TrainingPreflightCheck(
+                    id="gpu",
+                    status="warning",
+                    title="bf16 not natively supported on this GPU",
+                    detail=(
+                        f"{primary_gpu.name} does not support native bfloat16. "
+                        "Switch Precision to float16 for stability."
+                    ),
+                )
+            )
+        else:
+            rocm_label = f"ROCm {primary_gpu.rocm_version}" if primary_gpu.rocm_version else "ROCm"
+            arch_suffix = f" ({primary_gpu.architecture})" if primary_gpu.architecture else ""
+            checks.append(
+                TrainingPreflightCheck(
+                    id="gpu",
+                    status="ok",
+                    title=f"{primary_gpu.name} ({vram_gb:.1f} GB VRAM)",
+                    detail=f"{rocm_label}{arch_suffix} · System RAM {ram_gb:.1f} GB",
+                )
+            )
     elif engine_health.torch_installed and not engine_health.torch_cuda_available:
         checks.append(
             TrainingPreflightCheck(

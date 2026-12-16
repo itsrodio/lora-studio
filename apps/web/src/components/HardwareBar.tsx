@@ -28,7 +28,7 @@ export function HardwareBar({ systemInfo, connected }: HardwareBarProps) {
               }`}
             />
             <span className="truncate font-medium text-foreground">
-              {gpu ? gpu.name : systemInfo ? "CPU Mode (No NVIDIA GPU)" : "Profiling hardware..."}
+              {gpu ? gpu.name : systemInfo ? "CPU Mode (No GPU)" : "Profiling hardware..."}
             </span>
           </TooltipTrigger>
           <TooltipContent>
@@ -88,6 +88,15 @@ export function HardwareBar({ systemInfo, connected }: HardwareBarProps) {
               {gpu.cuda_version && (
                 <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
                   CUDA {gpu.cuda_version}
+                </Badge>
+              )}
+              {gpu.vendor === "amd" && (
+                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                  {gpu.rocm_version
+                    ? `ROCm ${gpu.rocm_version}`
+                    : gpu.architecture
+                      ? `ROCm ${gpu.architecture}`
+                      : "AMD ROCm"}
                 </Badge>
               )}
               {gpu.supports_bf16 && (

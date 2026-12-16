@@ -22,6 +22,7 @@ from backend.runners.engine_installer.steps import (
     run_engine_install_steps,
 )
 from backend.runners.schemas import TrainingEngineInstallStatus
+from backend.system.schemas import GpuVendor
 
 
 @dataclass
@@ -103,10 +104,16 @@ class TrainingEngineManager:
         self,
         *,
         has_nvidia_gpu: bool = True,
+        gpu_vendor: GpuVendor | None = None,
         cuda_version: str | None = None,
         compute_capability: str | None = None,
+        rocm_version: str | None = None,
+        gpu_architecture: str | None = None,
         update: bool = False,
     ) -> TrainingEngineInstallStatus:
+        effective_vendor: GpuVendor = (
+            gpu_vendor if gpu_vendor is not None else ("nvidia" if has_nvidia_gpu else "cpu")
+        )
         loop = asyncio.get_running_loop()
         with self._state.lock:
             if self._state.status.status == "installing" or (
@@ -127,7 +134,15 @@ class TrainingEngineManager:
             )
             thread = threading.Thread(
                 target=self._run_install_thread,
-                args=(loop, has_nvidia_gpu, cuda_version, compute_capability, update),
+                args=(
+                    loop,
+                    effective_vendor,
+                    cuda_version,
+                    compute_capability,
+                    rocm_version,
+                    gpu_architecture,
+                    update,
+                ),
                 daemon=True,
                 name="training-engine-installer",
             )
@@ -224,13 +239,22 @@ class TrainingEngineManager:
     def _run_install_thread(
         self,
         loop: asyncio.AbstractEventLoop,
-        has_nvidia_gpu: bool,
+        gpu_vendor: GpuVendor,
         cuda_version: str | None,
         compute_capability: str | None,
+        rocm_version: str | None,
+        gpu_architecture: str | None,
         update: bool,
     ) -> None:
         run_engine_install_steps(
-            self, loop, has_nvidia_gpu, cuda_version, compute_capability, update
+            self,
+            loop,
+            gpu_vendor,
+            cuda_version,
+            compute_capability,
+            rocm_version,
+            gpu_architecture,
+            update,
         )
 
     async def stop_install(

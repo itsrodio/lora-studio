@@ -5,78 +5,92 @@ from backend.system.schemas import OptionCapability
 
 def _build_autotag_quantizations(
     *,
-    has_nvidia: bool,
+    has_gpu: bool,
     vram_gb: float,
     supports_bf16: bool,
+    supports_bnb: bool,
     gpu_label: str,
 ) -> list[OptionCapability]:
+    bnb_ok = has_gpu and supports_bnb
+    bnb_reason = (
+        "4-bit NF4 (bitsandbytes) is supported on NVIDIA CUDA and Linux AMD ROCm."
+        if has_gpu
+        else "4-bit NF4 (bitsandbytes) requires an NVIDIA CUDA or Linux AMD ROCm GPU."
+    )
     return [
         OptionCapability(
             id="4bit",
-            support="supported" if has_nvidia else "unsupported",
-            reason_code="ok" if has_nvidia else "no_cuda_quantization",
-            reason=None if has_nvidia else "4-bit NF4 (bitsandbytes) requires an NVIDIA CUDA GPU.",
-            recommended=has_nvidia and vram_gb < 20.0,
+            support="supported" if bnb_ok else "unsupported",
+            reason_code="ok" if bnb_ok else "no_cuda_quantization",
+            reason=None if bnb_ok else bnb_reason,
+            recommended=bnb_ok and vram_gb < 20.0,
         ),
         OptionCapability(
             id="bf16",
-            support="supported" if (has_nvidia and supports_bf16) else "unsupported",
+            support="supported" if (has_gpu and supports_bf16) else "unsupported",
             reason_code="ok"
-            if (has_nvidia and supports_bf16)
-            else ("no_gpu" if not has_nvidia else "no_bf16"),
+            if (has_gpu and supports_bf16)
+            else ("no_gpu" if not has_gpu else "no_bf16"),
             reason=(
                 None
-                if (has_nvidia and supports_bf16)
+                if (has_gpu and supports_bf16)
                 else (
-                    "bfloat16 inference requires an Ampere (RTX 30-series) or newer GPU."
-                    if not has_nvidia
+                    "bfloat16 inference requires an Ampere+ (NVIDIA) or RDNA3+ (AMD) GPU."
+                    if not has_gpu
                     else f"{gpu_label} does not support native bfloat16."
                 )
             ),
-            recommended=has_nvidia and supports_bf16 and vram_gb >= 20.0,
+            recommended=has_gpu and supports_bf16 and (not bnb_ok or vram_gb >= 20.0),
         ),
         OptionCapability(
             id="fp16",
-            support="supported" if (has_nvidia and not supports_bf16) else "unsupported",
+            support="supported" if (has_gpu and not supports_bf16) else "unsupported",
             reason_code=(
                 "ok"
-                if (has_nvidia and not supports_bf16)
-                else ("no_gpu" if not has_nvidia else "irrational")
+                if (has_gpu and not supports_bf16)
+                else ("no_gpu" if not has_gpu else "irrational")
             ),
             reason=(
                 None
-                if (has_nvidia and not supports_bf16)
+                if (has_gpu and not supports_bf16)
                 else (
-                    "float16 GPU inference requires a CUDA GPU."
-                    if not has_nvidia
+                    "float16 GPU inference requires a CUDA/ROCm GPU."
+                    if not has_gpu
                     else "Native bfloat16 is strictly more stable than float16 on this GPU."
                 )
             ),
-            recommended=has_nvidia and not supports_bf16 and vram_gb >= 20.0,
+            recommended=has_gpu and not supports_bf16 and (not bnb_ok or vram_gb >= 20.0),
         ),
         OptionCapability(
             id="none",
-            support="supported" if not has_nvidia else "unsupported",
-            reason_code="ok" if not has_nvidia else "irrational",
+            support="supported" if not has_gpu else "unsupported",
+            reason_code="ok" if not has_gpu else "irrational",
             reason=(
                 None
-                if not has_nvidia
-                else "Full FP32/CPU precision is irrational when a CUDA GPU is available."
+                if not has_gpu
+                else "Full FP32/CPU precision is irrational when a CUDA/ROCm GPU is available."
             ),
-            recommended=not has_nvidia,
+            recommended=not has_gpu,
         ),
     ]
 
 
 def _build_autotag_model_quantizations(
     *,
-    has_nvidia: bool,
+    has_gpu: bool,
     vram_gb: float,
     supports_bf16: bool,
+    supports_bnb: bool,
     gpu_label: str,
 ) -> dict[str, list[OptionCapability]]:
     """Build strict per-model quantization capabilities so broken/irrational combos are hidden."""
     native_half = "bf16" if supports_bf16 else "fp16"
+    bnb_ok = has_gpu and supports_bnb
+    bnb_reason = (
+        "4-bit NF4 (bitsandbytes) is currently supported on NVIDIA CUDA and Linux AMD ROCm."
+        if has_gpu
+        else "4-bit NF4 (bitsandbytes) requires an NVIDIA CUDA or Linux AMD ROCm GPU."
+    )
 
     def _quant_list(
         *,
@@ -90,13 +104,13 @@ def _build_autotag_model_quantizations(
         out: list[OptionCapability] = []
 
         # 4-bit NF4
-        if not has_nvidia:
+        if not bnb_ok:
             out.append(
                 OptionCapability(
                     id="4bit",
                     support="unsupported",
                     reason_code="no_cuda_quantization",
-                    reason="4-bit NF4 (bitsandbytes) requires an NVIDIA CUDA GPU.",
+                    reason=bnb_reason,
                 )
             )
         elif allow_4bit:
@@ -113,13 +127,13 @@ def _build_autotag_model_quantizations(
             )
 
         # bfloat16
-        if not has_nvidia:
+        if not has_gpu:
             out.append(
                 OptionCapability(
                     id="bf16",
                     support="unsupported",
                     reason_code="no_gpu",
-                    reason="bfloat16 requires an Ampere (RTX 30-series) or newer GPU.",
+                    reason="bfloat16 requires an Ampere+ (NVIDIA) or RDNA3+ (AMD) GPU.",
                 )
             )
         elif not supports_bf16:
@@ -149,13 +163,13 @@ def _build_autotag_model_quantizations(
             )
 
         # float16
-        if not has_nvidia:
+        if not has_gpu:
             out.append(
                 OptionCapability(
                     id="fp16",
                     support="unsupported",
                     reason_code="no_gpu",
-                    reason="float16 GPU inference requires a CUDA GPU.",
+                    reason="float16 GPU inference requires a CUDA/ROCm GPU.",
                 )
             )
         elif supports_bf16:
@@ -194,8 +208,9 @@ def _build_autotag_model_quantizations(
                     support="unsupported",
                     reason_code="irrational",
                     reason=(
-                        "Full FP32/CPU precision wastes VRAM and speed when CUDA is available."
-                        if has_nvidia
+                        "Full FP32/CPU precision wastes VRAM and speed "
+                        "when GPU acceleration is available."
+                        if has_gpu
                         else "Not applicable for this model."
                     ),
                 )
@@ -205,31 +220,31 @@ def _build_autotag_model_quantizations(
 
     return {
         "qwen25vl3b": _quant_list(
-            allow_4bit=has_nvidia and vram_gb >= 5.5,
-            allow_native_half=has_nvidia and vram_gb >= 10.5,
+            allow_4bit=bnb_ok and vram_gb >= 5.5,
+            allow_native_half=has_gpu and vram_gb >= 10.5,
             allow_none=False,
-            rec=native_half if (has_nvidia and vram_gb >= 10.5) else "4bit",
+            rec=native_half if (has_gpu and vram_gb >= 10.5) else "4bit",
             half_reason_vram_gb=11.0,
         ),
         "qwen25vl": _quant_list(
-            allow_4bit=has_nvidia and vram_gb >= 7.5,
-            allow_native_half=has_nvidia and vram_gb >= 20.0,
+            allow_4bit=bnb_ok and vram_gb >= 7.5,
+            allow_native_half=has_gpu and vram_gb >= 20.0,
             allow_none=False,
-            rec=native_half if (has_nvidia and vram_gb >= 20.0) else "4bit",
+            rec=native_half if (has_gpu and vram_gb >= 20.0) else "4bit",
             half_reason_vram_gb=20.0,
         ),
         "joycaption": _quant_list(
-            allow_4bit=has_nvidia and vram_gb >= 7.5,
-            allow_native_half=has_nvidia and vram_gb >= 22.0,
+            allow_4bit=bnb_ok and vram_gb >= 7.5,
+            allow_native_half=has_gpu and vram_gb >= 22.0,
             allow_none=False,
-            rec=native_half if (has_nvidia and vram_gb >= 22.0) else "4bit",
+            rec=native_half if (has_gpu and vram_gb >= 22.0) else "4bit",
             half_reason_vram_gb=22.0,
         ),
         "florence2": _quant_list(
             allow_4bit=False,
-            allow_native_half=has_nvidia,
-            allow_none=not has_nvidia,
-            rec=native_half if has_nvidia else "none",
+            allow_native_half=has_gpu,
+            allow_none=not has_gpu,
+            rec=native_half if has_gpu else "none",
             four_bit_irrational_reason=(
                 "Florence-2 is already lightweight (~1.5 GB); 4-bit hurts quality with no benefit."
             ),

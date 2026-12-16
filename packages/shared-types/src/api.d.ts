@@ -2072,6 +2072,11 @@ export interface components {
              */
             torch_cuda_available: boolean;
             /**
+             * Torch Rocm Available
+             * @default false
+             */
+            torch_rocm_available: boolean;
+            /**
              * Transformers Installed
              * @default false
              */
@@ -2117,6 +2122,12 @@ export interface components {
         GpuInfo: {
             /** Index */
             index: number;
+            /**
+             * Vendor
+             * @default nvidia
+             * @enum {string}
+             */
+            vendor: "nvidia" | "amd" | "apple" | "intel" | "cpu";
             /** Name */
             name: string;
             /** Vram Total Mb */
@@ -2133,6 +2144,10 @@ export interface components {
             power_watts?: number | null;
             /** Compute Capability */
             compute_capability?: string | null;
+            /** Rocm Version */
+            rocm_version?: string | null;
+            /** Architecture */
+            architecture?: string | null;
             /**
              * Supports Bf16
              * @default false
@@ -2194,6 +2209,11 @@ export interface components {
              */
             has_cuda: boolean;
             /**
+             * Has Rocm
+             * @default false
+             */
+            has_rocm: boolean;
+            /**
              * Supports Bf16
              * @default false
              */
@@ -2205,8 +2225,12 @@ export interface components {
             supports_fp8: boolean;
             /** Cuda Version */
             cuda_version?: string | null;
+            /** Rocm Version */
+            rocm_version?: string | null;
             /** Compute Capability */
             compute_capability?: string | null;
+            /** Gpu Architecture */
+            gpu_architecture?: string | null;
         };
         /** HealthResponse */
         HealthResponse: {
@@ -2767,6 +2791,11 @@ export interface components {
              */
             torch_cuda_available: boolean;
             /**
+             * Torch Rocm Available
+             * @default false
+             */
+            torch_rocm_available: boolean;
+            /**
              * Diffusers Installed
              * @default false
              */
@@ -2959,6 +2988,12 @@ export interface components {
         };
         /** TrainingPresetsResponse */
         TrainingPresetsResponse: {
+            /**
+             * Gpu Vendor
+             * @default cpu
+             * @enum {string}
+             */
+            gpu_vendor: "nvidia" | "amd" | "apple" | "intel" | "cpu";
             /** Detected Gpu */
             detected_gpu: string | null;
             /** Detected Vram Mb */

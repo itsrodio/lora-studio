@@ -32,12 +32,12 @@ interface TrainingTroubleshootingCardProps {
 }
 
 const CODE_BADGES: Record<TrainingDiagnosis["code"], string> = {
-  cuda_oom: "CUDA OOM",
+  cuda_oom: "VRAM OOM",
   system_ram_oom: "RAM / PAGEFILE",
   hf_gated_repo: "HF ACCESS",
   hf_rate_limit: "HTTP 429",
   disk_full: "DISK FULL",
-  missing_cuda: "CUDA DRIVER",
+  missing_cuda: "GPU DRIVER",
   missing_dependency: "DEPENDENCY",
   engine_not_ready: "ENGINE SETUP",
   network_error: "NETWORK",

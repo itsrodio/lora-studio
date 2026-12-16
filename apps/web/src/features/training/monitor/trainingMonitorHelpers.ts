@@ -47,6 +47,8 @@ export function isErrorLogLine(line: string): boolean {
     line.includes("GatedRepoError:") ||
     line.includes("OutOfMemoryError:") ||
     line.includes("CUDA out of memory") ||
+    line.includes("HIP out of memory") ||
+    line.includes("ROCm out of memory") ||
     line.includes("RuntimeError:") ||
     line.includes("OSError:") ||
     line.includes("TypeError:") ||

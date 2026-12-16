@@ -6,6 +6,8 @@ from backend.runners.engine_installer.inspection import (
     resolve_ai_toolkit_dir,
     resolve_ai_toolkit_python,
     select_pytorch_cuda_index,
+    select_pytorch_index,
+    select_pytorch_rocm_index,
 )
 from backend.runners.engine_installer.manager import (
     TrainingEngineManager,
@@ -21,5 +23,7 @@ __all__ = [
     "resolve_ai_toolkit_dir",
     "resolve_ai_toolkit_python",
     "select_pytorch_cuda_index",
+    "select_pytorch_index",
+    "select_pytorch_rocm_index",
     "training_engine_manager",
 ]

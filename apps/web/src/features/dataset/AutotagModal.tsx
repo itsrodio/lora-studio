@@ -212,17 +212,17 @@ export function AutotagModal({
 
           {needsRuntime && (
             <WorkerRuntimeInstallAlert
-              title="PyTorch CUDA + Transformers runtime not installed yet"
+              title="PyTorch GPU + Transformers runtime not installed yet"
               description={
                 <p>
-                  Install an isolated Python 3.12 ML environment (PyTorch CUDA, Transformers,
-                  bitsandbytes 4-bit) via <code>uv</code> to run GPU VLM captioning.
+                  Install an isolated Python 3.12 ML environment (PyTorch CUDA/ROCm, Transformers,
+                  VLM helpers) via <code>uv</code> to run GPU VLM captioning.
                 </p>
               }
               installStatus={installStatus}
               isInstalling={isInstalling}
-              installButtonLabel="Install VLM Runtime (PyTorch CUDA + 4-bit)"
-              installingButtonLabel="Installing PyTorch CUDA + VLM..."
+              installButtonLabel="Install VLM Runtime (PyTorch + VLM)"
+              installingButtonLabel="Installing PyTorch + VLM..."
               onInstall={() => void handleInstallRuntime("Failed to start VLM runtime install")}
             />
           )}

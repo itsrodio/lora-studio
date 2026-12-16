@@ -21,6 +21,8 @@ from backend.dataset.schemas import DatasetItem, WorkerJobStatus
 from backend.dataset.worker_progress import format_tqdm_status
 from backend.dataset.worker_runner import run_worker_subprocess
 from backend.process_utils import terminate_process_tree
+from backend.system.gpu_amd import apply_rocm_runtime_env
+from backend.system.ml_runtime import inspect_ml_venv
 from backend.system.settings import build_hf_env
 
 
@@ -86,6 +88,8 @@ class BaseDatasetWorkerManager[StatusT: WorkerJobStatus]:
                 env.pop("PYTHONPATH", None)
                 env.pop("PYTHONHOME", None)
                 env.pop("VIRTUAL_ENV", None)
+                is_rocm = bool(inspect_ml_venv().get("torch_rocm_available"))
+                apply_rocm_runtime_env(env, is_amd_rocm=is_rocm)
                 return str(ml_py), env
         return sys.executable, env
 

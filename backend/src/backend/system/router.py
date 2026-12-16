@@ -232,7 +232,16 @@ def get_ml_runtime_status() -> RuntimeInstallStatus:
 )
 async def install_vlm_runtime() -> RuntimeInstallStatus:
     sys_info = await asyncio.to_thread(collect_system_info)
-    return await ml_runtime_manager.start_vlm_install(has_nvidia_gpu=len(sys_info.gpus) > 0)
+    primary_gpu = sys_info.gpus[0] if sys_info.gpus else None
+    gpu_vendor = primary_gpu.vendor if primary_gpu else "cpu"
+    return await ml_runtime_manager.start_vlm_install(
+        has_nvidia_gpu=gpu_vendor == "nvidia",
+        gpu_vendor=gpu_vendor,
+        cuda_version=primary_gpu.cuda_version if primary_gpu else None,
+        compute_capability=primary_gpu.compute_capability if primary_gpu else None,
+        rocm_version=primary_gpu.rocm_version if primary_gpu else None,
+        gpu_architecture=primary_gpu.architecture if primary_gpu else None,
+    )
 
 
 @router.post(
