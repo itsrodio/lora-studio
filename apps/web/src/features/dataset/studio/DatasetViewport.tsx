@@ -1,0 +1,135 @@
+import { lazy, Suspense } from "react";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Spinner } from "@/components/ui/spinner";
+import { type PhotoOpenMode, VirtualGallery } from "@/features/dataset/VirtualGallery";
+import type {
+  BucketDistributionResponse,
+  DatasetAnalyticsResponse,
+  DatasetItem,
+  ImageTransformRequest,
+} from "@/lib/api";
+import type { DatasetViewMode } from "@/lib/router";
+
+const BucketVisualizer = lazy(() =>
+  import("@/features/dataset/BucketVisualizer").then((m) => ({ default: m.BucketVisualizer })),
+);
+
+interface DatasetViewportProps {
+  viewMode: DatasetViewMode;
+  items: DatasetItem[];
+  itemsById: Map<string, DatasetItem>;
+  selectedIds: Set<string>;
+  activeItemId: string | null;
+  imageRevisions: Record<string, number>;
+  buckets: BucketDistributionResponse | null;
+  analytics: DatasetAnalyticsResponse | null;
+  importing: boolean;
+  onSelect: (itemId: string, opts: { multi: boolean; range: boolean }) => void;
+  onOpenPhoto: (item: DatasetItem, mode?: PhotoOpenMode) => void;
+  onToggleExclude: (item: DatasetItem) => void;
+  onTransformImage: (id: string, req: ImageTransformRequest) => void;
+  onAutotagItems: (ids: string[]) => void;
+  onAutoCropItems: (ids: string[]) => void;
+  onUpscaleItems: (ids: string[]) => void;
+  onExportDataset: () => void;
+  onDeleteItems: (ids: string[]) => void;
+  onSelectAll: () => void;
+  onClearSelection: () => void;
+  onRefresh: () => void;
+  onSwitchToBuckets: () => void;
+  onPickFiles: () => void;
+  onPickFolder: () => void;
+  onOpenDuplicates: () => void;
+  onOpenUpscaleLowRes: () => void;
+  onOpenAutoCrop: () => void;
+  onCleanVlmFiller: () => void;
+  onRescanQuality: () => void;
+  onFilterGallery: (filter: string) => void;
+}
+
+export function DatasetViewport({
+  viewMode,
+  items,
+  itemsById,
+  selectedIds,
+  activeItemId,
+  imageRevisions,
+  buckets,
+  analytics,
+  importing,
+  onSelect,
+  onOpenPhoto,
+  onToggleExclude,
+  onTransformImage,
+  onAutotagItems,
+  onAutoCropItems,
+  onUpscaleItems,
+  onExportDataset,
+  onDeleteItems,
+  onSelectAll,
+  onClearSelection,
+  onRefresh,
+  onSwitchToBuckets,
+  onPickFiles,
+  onPickFolder,
+  onOpenDuplicates,
+  onOpenUpscaleLowRes,
+  onOpenAutoCrop,
+  onCleanVlmFiller,
+  onRescanQuality,
+  onFilterGallery,
+}: DatasetViewportProps) {
+  return (
+    <div className="min-h-0 flex-1 overflow-hidden">
+      {viewMode === "gallery" ? (
+        <VirtualGallery
+          items={items}
+          selectedIds={selectedIds}
+          activeItemId={activeItemId}
+          imageRevisions={imageRevisions}
+          onSelect={onSelect}
+          onOpenPhoto={onOpenPhoto}
+          onToggleExclude={onToggleExclude}
+          onTransformImage={onTransformImage}
+          onAutotagItems={onAutotagItems}
+          onAutoCropItems={onAutoCropItems}
+          onUpscaleItems={onUpscaleItems}
+          onExportDataset={onExportDataset}
+          onDeleteItems={onDeleteItems}
+          onSelectAll={onSelectAll}
+          onClearSelection={onClearSelection}
+          onRefresh={onRefresh}
+          onSwitchToBuckets={onSwitchToBuckets}
+          onPickFiles={onPickFiles}
+          onPickFolder={onPickFolder}
+          importing={importing}
+        />
+      ) : (
+        <ScrollArea className="h-full">
+          <div className="p-3 sm:p-4">
+            <Suspense
+              fallback={
+                <div className="flex h-48 items-center justify-center">
+                  <Spinner className="size-6 text-primary" />
+                </div>
+              }
+            >
+              <BucketVisualizer
+                distribution={buckets}
+                analytics={analytics}
+                itemsById={itemsById}
+                onOpenPhotoCrop={(item) => onOpenPhoto(item, "crop")}
+                onOpenDuplicates={onOpenDuplicates}
+                onOpenUpscaleLowRes={onOpenUpscaleLowRes}
+                onOpenAutoCrop={onOpenAutoCrop}
+                onCleanVlmFiller={onCleanVlmFiller}
+                onRescanQuality={onRescanQuality}
+                onFilterGallery={onFilterGallery}
+              />
+            </Suspense>
+          </div>
+        </ScrollArea>
+      )}
+    </div>
+  );
+}
