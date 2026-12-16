@@ -7,7 +7,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from backend.dataset.analysis import DEFAULT_BLUR_THRESHOLD
-from backend.dataset.buckets import assign_bucket, effective_dimensions, low_res_threshold
+from backend.dataset.buckets import (
+    assign_bucket,
+    bucket_low_res_threshold,
+    effective_dimensions,
+    low_res_threshold,
+)
 from backend.dataset.schemas import CropBox, DatasetItem
 
 _MAX_USER_REGEX_LENGTH = 512
@@ -66,7 +71,7 @@ def _row_to_item(row: dict, target_resolution: int) -> DatasetItem:
     eff_w_f, eff_h_f = effective_dimensions(row["width"], row["height"], crop)
     eff_w = max(1, int(round(eff_w_f)))
     eff_h = max(1, int(round(eff_h_f)))
-    min_res = low_res_threshold(target_resolution)
+    min_res = bucket_low_res_threshold(bucket, low_res_threshold(target_resolution))
     is_low_res = min(eff_w, eff_h) < min_res
 
     thumb_path = Path(row["thumb_path"]) if row["thumb_path"] else None

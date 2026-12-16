@@ -36,6 +36,16 @@ def low_res_threshold(target_resolution: int) -> int:
     return max(384, min(768, int(round(target_resolution * 0.75))))
 
 
+def bucket_low_res_threshold(bucket: ResolutionBucket, threshold: int) -> int:
+    """Cap a short-side threshold at the bucket's own short side.
+
+    Wide/tall buckets (e.g. 21:9 at 1536x640) have a native short side below the
+    dataset-wide threshold; an image that already fills its bucket must not be
+    reported as low resolution or queued for upscaling.
+    """
+    return min(threshold, bucket.width, bucket.height)
+
+
 def get_buckets_for_resolution(target_resolution: int) -> list[ResolutionBucket]:
     scale = target_resolution / 1024.0
     seen: set[tuple[int, int]] = set()
