@@ -34,7 +34,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -92,6 +92,16 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  appendTagToCaption,
+  countWords,
+  parseTags,
+  removeTagFromCaption,
+  toggleTriggerInCaption,
+} from "@/features/dataset/photo-detail/photoCaptionUtils";
+import { usePhotoCrop } from "@/features/dataset/photo-detail/usePhotoCrop";
+import { usePhotoDetailShortcuts } from "@/features/dataset/photo-detail/usePhotoDetailShortcuts";
+import { usePhotoViewport } from "@/features/dataset/photo-detail/usePhotoViewport";
 import { PhotoFilmstrip } from "@/features/dataset/PhotoFilmstrip";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import {
@@ -102,15 +112,7 @@ import {
   resolveApiUrl,
   type TagFrequency,
 } from "@/lib/api";
-import {
-  ASPECT_FAMILIES,
-  type AspectFamily,
-  buildCenteredCrop,
-  type CropOrientation,
-  formatAspectLabel,
-  getAspectRatio,
-  parseAspectLabel,
-} from "@/lib/crop";
+import { ASPECT_FAMILIES, type CropOrientation, formatAspectLabel } from "@/lib/crop";
 import { formatFileSize } from "@/lib/format";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 
@@ -133,31 +135,6 @@ interface PhotoDetailViewProps {
   onOpenAutotagSingle: (itemId: string) => void;
   onOpenAutoCropSingle?: (itemId: string) => void;
   onOpenUpscaleSingle?: (itemId: string) => void;
-}
-
-type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
-
-function parseTags(caption: string): string[] {
-  if (!caption.trim()) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of caption.split(",")) {
-    const trimmed = raw.trim();
-    const key = trimmed.toLowerCase();
-    if (trimmed && !seen.has(key)) {
-      seen.add(key);
-      out.push(trimmed);
-    }
-  }
-  return out;
-}
-
-function clamp(val: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, val));
-}
-
-function round4(val: number): number {
-  return Number(val.toFixed(4));
 }
 
 export function PhotoDetailView({
@@ -195,107 +172,64 @@ export function PhotoDetailView({
   const [showCropOverlay, setShowCropOverlay] = useState(true);
   const [showFilmstrip, setShowFilmstrip] = useState(true);
 
-  // Responsive stage measurement so the image & crop frame always fit cleanly
-  const stageViewportRef = useRef<HTMLDivElement>(null);
-  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const itemSyncKey = `${item.id}:${item.width}x${item.height}:${JSON.stringify(item.crop ?? null)}`;
 
-  useEffect(() => {
-    const el = stageViewportRef.current;
-    if (!el) return;
-    const update = () => {
-      const rect = el.getBoundingClientRect();
-      setStageSize({ width: rect.width, height: rect.height });
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [toolMode, showFilmstrip]);
+  const {
+    stageViewportRef,
+    fittedDimensions,
+    zoom,
+    pan,
+    adjustZoom,
+    zoomInStep,
+    resetZoom,
+    onStageWheel,
+    onStagePointerDown,
+    onStagePointerMove,
+    onStagePointerUp,
+    onStageDoubleClick,
+  } = usePhotoViewport({
+    itemSyncKey,
+    imageWidth: item.width,
+    imageHeight: item.height,
+    toolMode,
+    showFilmstrip,
+  });
 
-  const fittedDimensions = useMemo(() => {
-    const pad = 32;
-    const availW = Math.max(120, stageSize.width - pad);
-    const availH = Math.max(120, stageSize.height - pad);
-    if (stageSize.width === 0 || stageSize.height === 0) return null;
-    const scale = Math.min(availW / Math.max(item.width, 1), availH / Math.max(item.height, 1));
-    return {
-      width: Math.max(48, Math.floor(item.width * scale)),
-      height: Math.max(48, Math.floor(item.height * scale)),
-    };
-  }, [stageSize.width, stageSize.height, item.width, item.height]);
-
-  // Zoom & Pan state (view mode)
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const zoomRef = useRef(zoom);
-  useEffect(() => {
-    zoomRef.current = zoom;
-  }, [zoom]);
-
-  const adjustZoom = useCallback((delta: number) => {
-    const next = Math.max(0.25, Math.min(4, Number((zoomRef.current + delta).toFixed(2))));
-    zoomRef.current = next;
-    setZoom(next);
-    if (next <= 1) {
-      setPan({ x: 0, y: 0 });
-    }
-  }, []);
-
-  const panDragRef = useRef<{
-    startX: number;
-    startY: number;
-    origX: number;
-    origY: number;
-  } | null>(null);
-
-  // Crop state
-  const naturalOrientation: CropOrientation = item.height >= item.width ? "portrait" : "landscape";
-  const [cropOrientation, setCropOrientation] = useState<CropOrientation>(
-    () => parseAspectLabel(item.crop?.aspect_label, naturalOrientation).orientation,
-  );
-  const [crop, setCrop] = useState<CropBox>(() =>
-    item.crop ? item.crop : buildCenteredCrop(item.width, item.height, 1, 0.9, "1:1"),
-  );
-  const [cropScale, setCropScale] = useState(() =>
-    item.crop ? Math.max(item.crop.width, item.crop.height) : 0.9,
-  );
-  const cropStageRef = useRef<HTMLDivElement>(null);
-  const cropDragRef = useRef<
-    | {
-        mode: "move";
-        startX: number;
-        startY: number;
-        orig: CropBox;
-      }
-    | {
-        mode: "resize";
-        handle: ResizeHandle;
-        startX: number;
-        startY: number;
-        orig: CropBox;
-      }
-    | null
-  >(null);
+  const {
+    cropOrientation,
+    crop,
+    cropScale,
+    savingCrop,
+    cropStageRef,
+    parsedCropAspect,
+    applyAspectFamily,
+    handleOrientationChange,
+    handleCropScaleChange,
+    handleCenterCrop,
+    handleFullCrop,
+    startCropMove,
+    startCropResize,
+    onCropPointerMove,
+    onCropPointerUp,
+    handleSaveCropFrame,
+    handleClearCropFrame,
+  } = usePhotoCrop({
+    itemSyncKey,
+    itemId: item.id,
+    imageWidth: item.width,
+    imageHeight: item.height,
+    initialCrop: item.crop,
+    onSaveCrop,
+    onSavedCloseToView: () => setToolMode("view"),
+  });
 
   // Caption & tags state
   const [captionDraft, setCaptionDraft] = useState(item.caption);
   const [newTagInput, setNewTagInput] = useState("");
   const [savingCaption, setSavingCaption] = useState(false);
-  const [savingCrop, setSavingCrop] = useState(false);
   const [transforming, setTransforming] = useState(false);
 
   // Track prop changes without calling setState in useEffect
-  const itemSyncKey = `${item.id}:${item.width}x${item.height}:${JSON.stringify(item.crop ?? null)}`;
-  const [prevItemSyncKey, setPrevItemSyncKey] = useState(itemSyncKey);
-  if (itemSyncKey !== prevItemSyncKey) {
-    setPrevItemSyncKey(itemSyncKey);
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-    setCrop(item.crop ?? buildCenteredCrop(item.width, item.height, 1, 0.9, "1:1"));
-    setCropScale(item.crop ? Math.max(item.crop.width, item.crop.height) : 0.9);
-    setCropOrientation(parseAspectLabel(item.crop?.aspect_label, naturalOrientation).orientation);
-  }
-
   const captionSyncKey = `${item.id}:${item.caption}`;
   const [prevCaptionSyncKey, setPrevCaptionSyncKey] = useState(captionSyncKey);
   if (captionSyncKey !== prevCaptionSyncKey) {
@@ -358,146 +292,27 @@ export function PhotoDetailView({
     [item.id, onTransformImage, transforming],
   );
 
-  // Crop aspect ratio & orientation helpers
-  const parsedCropAspect = useMemo(
-    () => parseAspectLabel(crop.aspect_label, cropOrientation),
-    [crop.aspect_label, cropOrientation],
-  );
-
-  const applyAspectFamily = useCallback(
-    (family: AspectFamily, orientation = cropOrientation, nextScale = cropScale) => {
-      const ratio = getAspectRatio(family, orientation);
-      const label = formatAspectLabel(family, orientation);
-      if (ratio === null) {
-        setCrop((prev) => ({ ...prev, aspect_label: "Free" }));
-        return;
-      }
-      setCrop(buildCenteredCrop(item.width, item.height, ratio, nextScale, label));
-    },
-    [cropOrientation, cropScale, item.height, item.width],
-  );
-
-  const handleOrientationChange = useCallback(
-    (nextOrientation: CropOrientation) => {
-      if (nextOrientation === cropOrientation) return;
-      setCropOrientation(nextOrientation);
-
-      if (parsedCropAspect.family.id === "free") {
-        const curPxW = crop.width * item.width;
-        const curPxH = crop.height * item.height;
-        const isCurrentlyPortrait = curPxH > curPxW;
-        const wantsPortrait = nextOrientation === "portrait";
-        if (curPxW !== curPxH && isCurrentlyPortrait !== wantsPortrait) {
-          const flippedRatio = curPxH / Math.max(curPxW, 1);
-          setCrop(buildCenteredCrop(item.width, item.height, flippedRatio, cropScale, "Free"));
-        }
-        return;
-      }
-
-      if (parsedCropAspect.family.major !== parsedCropAspect.family.minor) {
-        applyAspectFamily(parsedCropAspect.family, nextOrientation, cropScale);
-      }
-    },
-    [
-      applyAspectFamily,
-      crop.height,
-      crop.width,
-      cropOrientation,
-      cropScale,
-      item.height,
-      item.width,
-      parsedCropAspect.family,
-    ],
-  );
-
-  // Keyboard shortcuts
-  useEffect(() => {
-    if (!isActiveTab) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (confirmDeleteOpen || confirmApplyCropOpen) return;
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        void handleSaveCaption();
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-        e.preventDefault();
-        void handleSaveAndNext();
-        return;
-      }
-
-      const target = e.target as HTMLElement | null;
-      const isEditable =
-        target &&
-        (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable);
-      if (isEditable || e.ctrlKey || e.metaKey || e.altKey) return;
-
-      const key = e.key.toLowerCase();
-      if (e.key === "ArrowLeft" && prevItem) {
-        e.preventDefault();
-        onSelectPhoto(prevItem.id);
-      } else if (e.key === "ArrowRight" && nextItem) {
-        e.preventDefault();
-        onSelectPhoto(nextItem.id);
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        if (toolMode === "crop") {
-          setToolMode("view");
-        } else {
-          onBack();
-        }
-      } else if (e.key === "Delete") {
-        e.preventDefault();
-        setConfirmDeleteOpen(true);
-      } else if (key === "c") {
-        e.preventDefault();
-        setToolMode((m) => (m === "view" ? "crop" : "view"));
-      } else if (toolMode === "crop" && key === "x") {
-        e.preventDefault();
-        handleOrientationChange(cropOrientation === "portrait" ? "landscape" : "portrait");
-      } else if (key === "e") {
-        e.preventDefault();
-        void onToggleExclude(item);
-      } else if (e.key === "[") {
-        e.preventDefault();
-        void runTransform({ operation: "rotate_ccw" });
-      } else if (e.key === "]") {
-        e.preventDefault();
-        void runTransform({ operation: "rotate_cw" });
-      } else if (toolMode === "view" && (key === "f" || e.key === "0")) {
-        e.preventDefault();
-        setZoom(1);
-        setPan({ x: 0, y: 0 });
-      } else if (toolMode === "view" && (e.key === "+" || e.key === "=")) {
-        e.preventDefault();
-        adjustZoom(0.25);
-      } else if (toolMode === "view" && e.key === "-") {
-        e.preventDefault();
-        adjustZoom(-0.25);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    adjustZoom,
-    confirmApplyCropOpen,
-    confirmDeleteOpen,
-    cropOrientation,
-    handleOrientationChange,
-    handleSaveAndNext,
-    handleSaveCaption,
+  usePhotoDetailShortcuts({
     isActiveTab,
-    item,
-    nextItem,
-    onBack,
-    onSelectPhoto,
-    onToggleExclude,
-    prevItem,
-    runTransform,
+    isModalOpen: confirmDeleteOpen || confirmApplyCropOpen,
     toolMode,
-  ]);
+    cropOrientation,
+    item,
+    prevItemId: prevItem?.id ?? null,
+    nextItemId: nextItem?.id ?? null,
+    onSaveCaption: handleSaveCaption,
+    onSaveAndNext: handleSaveAndNext,
+    onSelectPhoto,
+    onBack,
+    onToggleToolMode: () => setToolMode((m) => (m === "view" ? "crop" : "view")),
+    onExitCropMode: () => setToolMode("view"),
+    onOpenDeleteConfirm: () => setConfirmDeleteOpen(true),
+    onChangeOrientation: handleOrientationChange,
+    onToggleExclude,
+    onRunTransform: runTransform,
+    onResetZoom: resetZoom,
+    onAdjustZoom: adjustZoom,
+  });
 
   const imageUrl = useMemo(() => {
     const base = resolveApiUrl(item.image_url);
@@ -512,25 +327,14 @@ export function PhotoDetailView({
     [datasetTags, draftTagSet],
   );
 
-  const wordCount = useMemo(() => {
-    const trimmed = captionDraft.trim();
-    return trimmed ? trimmed.split(/\s+/).length : 0;
-  }, [captionDraft]);
+  const wordCount = useMemo(() => countWords(captionDraft), [captionDraft]);
 
   const appendTag = (tag: string) => {
-    const clean = tag.trim();
-    if (!clean || draftTagSet.has(clean.toLowerCase())) return;
-    setCaptionDraft((prev) => {
-      const trimmed = prev.trim();
-      if (!trimmed) return clean;
-      return trimmed.endsWith(",") ? `${trimmed} ${clean}` : `${trimmed}, ${clean}`;
-    });
+    setCaptionDraft((prev) => appendTagToCaption(prev, tag, draftTagSet));
   };
 
   const removeTag = (tagToRemove: string) => {
-    const lower = tagToRemove.toLowerCase();
-    const next = draftTags.filter((t) => t.toLowerCase() !== lower);
-    setCaptionDraft(next.join(", "));
+    setCaptionDraft(removeTagFromCaption(draftTags, tagToRemove));
   };
 
   const hasTrigger = Boolean(
@@ -538,229 +342,9 @@ export function PhotoDetailView({
   );
 
   const toggleTriggerWord = () => {
-    const trigger = dataset.trigger_word.trim();
-    if (!trigger) return;
-    if (hasTrigger) {
-      const lower = trigger.toLowerCase();
-      if (draftTags.some((t) => t.toLowerCase() === lower)) {
-        removeTag(trigger);
-      } else {
-        const escaped = trigger.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const pre = /[a-zA-Z0-9]/.test(trigger[0] ?? "") ? "(?<![a-zA-Z0-9])" : "";
-        const suf = /[a-zA-Z0-9]/.test(trigger[trigger.length - 1] ?? "") ? "(?![a-zA-Z0-9])" : "";
-        const cleaned = captionDraft
-          .replace(new RegExp(`${pre}${escaped}${suf}`, "gi"), "")
-          .replace(/\s*,\s*(?:,\s*)+/g, ", ")
-          .replace(/\s+([,.;!?])/g, "$1")
-          .replace(/\s{2,}/g, " ")
-          .replace(/^[\s,;:-]+|[\s,;:-]+$/g, "");
-        setCaptionDraft(cleaned);
-      }
-    } else {
-      setCaptionDraft((prev) => {
-        const trimmed = prev.trim();
-        return trimmed ? `${trigger}, ${trimmed}` : trigger;
-      });
-    }
-  };
-
-  // Crop interactions
-  const handleCropScaleChange = (nextScale: number) => {
-    setCropScale(nextScale);
-    const ratio = getAspectRatio(parsedCropAspect.family, cropOrientation);
-    if (ratio !== null) {
-      applyAspectFamily(parsedCropAspect.family, cropOrientation, nextScale);
-    } else {
-      const curRatio = (crop.width * item.width) / Math.max(crop.height * item.height, 1);
-      setCrop(
-        buildCenteredCrop(
-          item.width,
-          item.height,
-          curRatio,
-          nextScale,
-          crop.aspect_label ?? "Free",
-        ),
-      );
-    }
-  };
-
-  const handleCenterCrop = () => {
-    setCrop((prev) => ({
-      ...prev,
-      x: round4(clamp((1 - prev.width) / 2, 0, 1 - prev.width)),
-      y: round4(clamp((1 - prev.height) / 2, 0, 1 - prev.height)),
-    }));
-  };
-
-  const handleFullCrop = () => {
-    setCropScale(1);
-    const ratio = getAspectRatio(parsedCropAspect.family, cropOrientation);
-    if (ratio !== null) {
-      const label = formatAspectLabel(parsedCropAspect.family, cropOrientation);
-      setCrop(buildCenteredCrop(item.width, item.height, ratio, 1, label));
-    } else {
-      setCrop({ x: 0, y: 0, width: 1, height: 1, aspect_label: "Free" });
-    }
-  };
-
-  const startCropMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    cropDragRef.current = {
-      mode: "move",
-      startX: e.clientX,
-      startY: e.clientY,
-      orig: { ...crop },
-    };
-  };
-
-  const startCropResize = (handle: ResizeHandle, e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    cropDragRef.current = {
-      mode: "resize",
-      handle,
-      startX: e.clientX,
-      startY: e.clientY,
-      orig: { ...crop },
-    };
-  };
-
-  const onCropPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = cropDragRef.current;
-    const stage = cropStageRef.current;
-    if (!drag || !stage) return;
-
-    const rect = stage.getBoundingClientRect();
-    const dx = (e.clientX - drag.startX) / Math.max(rect.width, 1);
-    const dy = (e.clientY - drag.startY) / Math.max(rect.height, 1);
-
-    if (drag.mode === "move") {
-      const nx = clamp(drag.orig.x + dx, 0, 1 - drag.orig.width);
-      const ny = clamp(drag.orig.y + dy, 0, 1 - drag.orig.height);
-      setCrop((prev) => ({
-        ...prev,
-        x: round4(nx),
-        y: round4(ny),
-      }));
-      return;
-    }
-
-    const minSize = 0.08;
-    const lockedRatio = parseAspectLabel(drag.orig.aspect_label, cropOrientation).ratio;
-    const imgRatio = item.width / Math.max(item.height, 1);
-
-    const origLeft = drag.orig.x;
-    const origTop = drag.orig.y;
-    const origRight = drag.orig.x + drag.orig.width;
-    const origBottom = drag.orig.y + drag.orig.height;
-
-    if (lockedRatio === null) {
-      let left = origLeft;
-      let top = origTop;
-      let right = origRight;
-      let bottom = origBottom;
-
-      if (drag.handle.includes("w")) left = clamp(left + dx, 0, right - minSize);
-      if (drag.handle.includes("e")) right = clamp(right + dx, left + minSize, 1);
-      if (drag.handle.includes("n")) top = clamp(top + dy, 0, bottom - minSize);
-      if (drag.handle.includes("s")) bottom = clamp(bottom + dy, top + minSize, 1);
-
-      const w = Math.max(minSize, right - left);
-      const h = Math.max(minSize, bottom - top);
-      setCrop({
-        x: round4(left),
-        y: round4(top),
-        width: round4(w),
-        height: round4(h),
-        aspect_label: "Free",
-      });
-      setCropScale(Number(Math.max(w, h).toFixed(2)));
-      return;
-    }
-
-    // Locked aspect ratio: w / h = normRatio
-    const normRatio = lockedRatio / imgRatio;
-    const minW = Math.max(minSize, minSize * normRatio);
-    const minH = minW / normRatio;
-
-    const isCorner = drag.handle.length === 2;
-    let x = origLeft;
-    let y = origTop;
-    let w = drag.orig.width;
-    let h = drag.orig.height;
-
-    if (isCorner) {
-      const anchorX = drag.handle.includes("w") ? origRight : origLeft;
-      const anchorY = drag.handle.includes("n") ? origBottom : origTop;
-      const maxW = drag.handle.includes("w") ? anchorX : 1 - anchorX;
-      const maxH = drag.handle.includes("n") ? anchorY : 1 - anchorY;
-      const boundW = Math.min(maxW, maxH * normRatio);
-
-      const rawW = drag.handle.includes("w") ? anchorX - (origLeft + dx) : origRight + dx - anchorX;
-      const rawH = drag.handle.includes("n") ? anchorY - (origTop + dy) : origBottom + dy - anchorY;
-
-      const relW = Math.abs(rawW - drag.orig.width) / Math.max(drag.orig.width, 0.01);
-      const relH = Math.abs(rawH - drag.orig.height) / Math.max(drag.orig.height, 0.01);
-
-      const targetW = relW >= relH ? rawW : rawH * normRatio;
-      w = clamp(targetW, Math.min(minW, boundW), boundW);
-      h = w / normRatio;
-      x = drag.handle.includes("w") ? anchorX - w : anchorX;
-      y = drag.handle.includes("n") ? anchorY - h : anchorY;
-    } else if (drag.handle === "n" || drag.handle === "s") {
-      const anchorY = drag.handle === "n" ? origBottom : origTop;
-      const cx = (origLeft + origRight) / 2;
-      const maxH = drag.handle === "n" ? anchorY : 1 - anchorY;
-      const maxWFromCenter = 2 * Math.min(cx, 1 - cx);
-      const boundH = Math.min(maxH, Math.max(maxWFromCenter, 1) / normRatio);
-      const rawH = drag.handle === "n" ? anchorY - (origTop + dy) : origBottom + dy - anchorY;
-      h = clamp(rawH, Math.min(minH, boundH), Math.min(maxH, 1 / normRatio));
-      w = h * normRatio;
-      x = clamp(cx - w / 2, 0, 1 - w);
-      y = drag.handle === "n" ? anchorY - h : anchorY;
-    } else {
-      const anchorX = drag.handle === "w" ? origRight : origLeft;
-      const cy = (origTop + origBottom) / 2;
-      const maxW = drag.handle === "w" ? anchorX : 1 - anchorX;
-      const rawW = drag.handle === "w" ? anchorX - (origLeft + dx) : origRight + dx - anchorX;
-      w = clamp(rawW, Math.min(minW, maxW), Math.min(maxW, normRatio));
-      h = w / normRatio;
-      x = drag.handle === "w" ? anchorX - w : anchorX;
-      y = clamp(cy - h / 2, 0, 1 - h);
-    }
-
-    setCrop({
-      x: round4(clamp(x, 0, 1 - w)),
-      y: round4(clamp(y, 0, 1 - h)),
-      width: round4(clamp(w, minSize, 1)),
-      height: round4(clamp(h, minSize, 1)),
-      aspect_label: drag.orig.aspect_label ?? "Free",
-    });
-    setCropScale(Number(Math.max(w, h).toFixed(2)));
-  };
-
-  const onCropPointerUp = () => {
-    cropDragRef.current = null;
-  };
-
-  const handleSaveCropFrame = async () => {
-    setSavingCrop(true);
-    try {
-      await onSaveCrop(item.id, crop);
-      setToolMode("view");
-    } finally {
-      setSavingCrop(false);
-    }
-  };
-
-  const handleClearCropFrame = async () => {
-    setSavingCrop(true);
-    try {
-      await onSaveCrop(item.id, null);
-    } finally {
-      setSavingCrop(false);
-    }
+    setCaptionDraft((prev) =>
+      toggleTriggerInCaption(prev, dataset.trigger_word, hasTrigger, draftTags),
+    );
   };
 
   const cropPxW = Math.round(item.width * crop.width);
@@ -966,7 +550,7 @@ export function PhotoDetailView({
                         size="icon-xs"
                         variant="outline"
                         aria-label="Zoom in"
-                        onClick={() => setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))))}
+                        onClick={zoomInStep}
                       />
                     }
                   >
@@ -985,10 +569,7 @@ export function PhotoDetailView({
                       type="button"
                       size="xs"
                       variant="ghost"
-                      onClick={() => {
-                        setZoom(1);
-                        setPan({ x: 0, y: 0 });
-                      }}
+                      onClick={resetZoom}
                       className="text-[11px]"
                     />
                   }
@@ -1165,41 +746,12 @@ export function PhotoDetailView({
             <div
               ref={stageViewportRef}
               className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950/85 p-4 select-none"
-              onWheel={(e) => {
-                if (!e.ctrlKey && Math.abs(e.deltaY) < 4) return;
-                adjustZoom(e.deltaY < 0 ? 0.15 : -0.15);
-              }}
-              onPointerDown={(e) => {
-                if (e.button !== 0 || zoom <= 1) return;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                panDragRef.current = {
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  origX: pan.x,
-                  origY: pan.y,
-                };
-              }}
-              onPointerMove={(e) => {
-                if (!panDragRef.current) return;
-                setPan({
-                  x: panDragRef.current.origX + (e.clientX - panDragRef.current.startX),
-                  y: panDragRef.current.origY + (e.clientY - panDragRef.current.startY),
-                });
-              }}
-              onPointerUp={() => {
-                panDragRef.current = null;
-              }}
-              onPointerCancel={() => {
-                panDragRef.current = null;
-              }}
-              onDoubleClick={() => {
-                if (zoom === 1) {
-                  setZoom(2);
-                } else {
-                  setZoom(1);
-                  setPan({ x: 0, y: 0 });
-                }
-              }}
+              onWheel={onStageWheel}
+              onPointerDown={onStagePointerDown}
+              onPointerMove={onStagePointerMove}
+              onPointerUp={onStagePointerUp}
+              onPointerCancel={onStagePointerUp}
+              onDoubleClick={onStageDoubleClick}
             >
               <div
                 className={`relative overflow-hidden rounded shadow-2xl transition-transform duration-75 motion-reduce:transition-none ${
@@ -1450,9 +1002,7 @@ export function PhotoDetailView({
           {toolMode === "view" && (
             <>
               <ContextMenuSeparator />
-              <ContextMenuItem
-                onClick={() => setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))))}
-              >
+              <ContextMenuItem onClick={zoomInStep}>
                 <ZoomIn />
                 Zoom In
                 <ContextMenuShortcut>+</ContextMenuShortcut>
@@ -1464,10 +1014,7 @@ export function PhotoDetailView({
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={zoom === 1 && pan.x === 0 && pan.y === 0}
-                onClick={() => {
-                  setZoom(1);
-                  setPan({ x: 0, y: 0 });
-                }}
+                onClick={resetZoom}
               >
                 <Maximize2 />
                 Reset Zoom (Fit)
