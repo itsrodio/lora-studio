@@ -1,12 +1,12 @@
 ---
 name: split-feature
 description: >-
-  Safely decompose a large legacy component or backend module in LoRA Studio into focused subcomponents, hooks, or domain submodules across small verified commits without changing runtime behavior.
+  Safely decompose an oversized frontend component or backend module in LoRA Studio into focused subcomponents, hooks, or domain submodules across small verified commits without changing runtime behavior.
 ---
 
 # Split Feature
 
-Use this procedure when breaking up oversized files (such as `DatasetStudio.tsx`, `PhotoDetailView.tsx`, `TrainingStudio.tsx`, `SettingsModal.tsx`, or large backend modules).
+Use this procedure when breaking up oversized frontend components or backend modules (above the ~500-line ceiling).
 
 ## 1. Separate Refactors from Behavior Changes
 
