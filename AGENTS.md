@@ -37,10 +37,10 @@
 - **No type suppressions**: Never use `as any`, `@ts-ignore`, `@ts-expect-error`, or `# type: ignore` to silence type errors. Fix the underlying types or regenerate OpenAPI types.
 - **Windows PowerShell 5.1**: Terminal commands run in PowerShell 5.1 — use `;` and check `$LASTEXITCODE` instead of `&&` / `||`.
 
-## Modularity & Legacy Large Files
+## Modularity
 
 - Target **~300 lines** for new source files (**~500 lines** hard ceiling), excluding generated files (`packages/shared-types/*`, lockfiles) and vendored `apps/web/src/components/ui/*`.
-- Legacy views (`DatasetStudio.tsx`, `PhotoDetailView.tsx`, `TrainingStudio.tsx`, `SettingsModal.tsx`) are already large. When modifying them, extract **only** the new self-contained subcomponent, hook, or helper you are adding — never rewrite unrelated parts of a legacy file unless asked.
+- When modifying an existing large file, extract **only** the new self-contained subcomponent, hook, or helper you are adding — never rewrite unrelated parts of the file unless asked.
 - If a task mixes unrelated concerns or requires broad architectural changes, propose a split (sequential commits or separate branches) before editing.
 
 ## Testing & Verification
@@ -52,7 +52,7 @@
 ## Workspace Skills
 
 - Use `.agents/skills/review-branch/SKILL.md` (`review-branch`) before final push / PR readiness to audit `git diff origin/main...HEAD`.
-- Use `.agents/skills/split-feature/SKILL.md` (`split-feature`) when refactoring or decomposing legacy large files (`DatasetStudio.tsx`, `PhotoDetailView.tsx`, `TrainingStudio.tsx`, `SettingsModal.tsx`, etc.).
+- Use `.agents/skills/split-feature/SKILL.md` (`split-feature`) when refactoring or decomposing oversized frontend components or backend modules.
 
 ## Protected Zones (Ask Before Touching)
 
