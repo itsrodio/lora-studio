@@ -22,7 +22,10 @@
    - Push verified milestone commits to the remote feature branch (`git push -u origin <branch>`, then `git push`), and always push after full `pnpm check` when ready for review.
    - Avoid pushing unverified WIP commits, especially when a PR is already open.
 6. **Pull Requests**:
-   - The user opens and merges PRs manually. Never run `gh pr create`, `gh pr merge`, or merge branches unless explicitly asked.
+   - **Auto-create PR (`gh pr create`)**: For pure refactors, tests, documentation, CI/build updates, and backend fixes fully verifiable via `pnpm check` that do not alter UI/UX or real-hardware runtime behavior. After full `pnpm check` and `git push`, create the PR automatically with a valid Conventional PR title (`gh pr create --title "<type>(<scope>): <summary>" --body "..."`). Never merge PRs (`gh pr merge` remains forbidden).
+   - **Manual Verification Gate (no auto-PR)**: For changes affecting UI/UX, Tauri/desktop behavior, model downloads, hardware preflight, or training pipelines that require manual visual or hardware verification. Push the branch, do **not** run `gh pr create`, and in the final reply provide:
+     - a ready-to-copy valid Conventional PR title and brief description;
+     - a short manual verification checklist of what to launch and verify in the app before opening the PR.
 
 ## Project Gotchas & Invariants
 
@@ -54,4 +57,4 @@
 ## Protected Zones (Ask Before Touching)
 
 - **Release, versioning & CI**: `release-please-config.json`, `.release-please-manifest.json`, `CHANGELOG.md`, `.github/workflows/*`, and version fields bumped by `release-please`.
-- **Destructive Git & PR actions**: `git push --force`, `git reset --hard`, `git clean -fd`, rebasing or amending already-pushed commits, and creating or merging GitHub PRs.
+- **Destructive Git & PR actions**: `git push --force`, `git reset --hard`, `git clean -fd`, rebasing or amending already-pushed commits, merging PRs (`gh pr merge`) or branches, and running `gh pr create` for Manual Verification Gate tasks.
