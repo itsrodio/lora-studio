@@ -58,6 +58,12 @@ Pre-built desktop installers are published on the [GitHub Releases](https://gith
 | **Windows** | `.exe` (NSIS) · `.msi` |
 | **Linux**   | `.deb` · `.AppImage`   |
 
+### Try It With the Demo Dataset
+
+No dataset of your own yet? Download [`examples/lora_studio_demo_dataset.zip`](./examples/lora_studio_demo_dataset.zip) (14 synthetic images, ~240 KB) and import it on the **Datasets** tab via **Import Collection → Archive (.zip / .tar.gz)**.
+
+The archive mixes clean images across several aspect-ratio buckets with intentionally problematic ones (`*_bad_*`: low resolution, exact and near duplicates, blur, off-center subject), so the gallery, inspector, bucket visualizer, and **Health** checks have something to show right away.
+
 ---
 
 ## Architecture
