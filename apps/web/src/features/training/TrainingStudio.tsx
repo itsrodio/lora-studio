@@ -1,6 +1,5 @@
 import { AlertTriangle, FileCode2, Flame, PanelLeft, Play, Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { useCallback, useRef, useState } from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -61,38 +60,21 @@ import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { TrainingEngineCard } from "@/features/training/TrainingEngineCard";
 import { TrainingMonitor } from "@/features/training/TrainingMonitor";
 import { TrainingPreflightCard } from "@/features/training/TrainingPreflightCard";
-import type { TrainingQuickFix } from "@/features/training/TrainingTroubleshootingCard";
 import { YamlCodeBlock } from "@/features/training/YamlCodeBlock";
 import { useMediaQuery } from "@/hooks/use-mobile";
-import {
-  filterOptionsByCapability,
-  indexCapabilities,
-  pickRecommendedOption,
-  useHardwareCapabilities,
-} from "@/hooks/useHardwareCapabilities";
-import {
-  api,
-  type DatasetSummary,
-  type QualitySpeedTier,
-  type TrainingConfig,
-  type TrainingEngineHealth,
-  type TrainingJob,
-  type TrainingPreflightCheck,
-  type TrainingPreflightResponse,
-  type TrainingPresetsResponse,
-  type TrainingProfilePreset,
-  type VramPreset,
-  type YamlPreviewResponse,
-} from "@/lib/api";
+import type { TrainingConfig } from "@/lib/api";
 import { formatGb } from "@/lib/format";
 import type { StudioRoute } from "@/lib/router";
-import {
-  readStoredEnum,
-  readStoredString,
-  UI_STORAGE_KEYS,
-  writeStoredString,
-} from "@/lib/ui-state";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
+import {
+  DTYPE_OPTIONS,
+  OPTIMIZER_OPTIONS,
+  recommendStepsForDataset,
+  statusDotClass,
+  STEP_PRESETS,
+} from "./studio/trainingConfigHelpers";
+import { useTrainingCapabilities } from "./studio/useTrainingCapabilities";
+import { useTrainingStudioState } from "./studio/useTrainingStudioState";
 
 interface TrainingStudioProps {
   initialDatasetId?: string | null;
@@ -101,56 +83,6 @@ interface TrainingStudioProps {
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
   onOpenSettings?: (scope: SettingsScope) => void;
   settingsVersion?: number;
-}
-
-const STEP_PRESETS = [500, 800, 1000, 1200, 1500, 2000] as const;
-
-const DEFAULT_SAMPLE_PROMPTS = [
-  "studio portrait photo, natural lighting, sharp focus",
-  "candid outdoor photograph, golden hour, 85mm lens",
-] as const;
-
-function buildDefaultPromptsText(triggerWord: string): string {
-  const tw = triggerWord.trim();
-  return DEFAULT_SAMPLE_PROMPTS.map((p) => (tw ? `${tw}, ${p}` : p)).join("\n");
-}
-
-function recommendStepsForDataset(imageCount: number | undefined, modelDefault: number): number {
-  if (!imageCount || imageCount <= 0) return modelDefault;
-  // Rule of thumb for photo LoRA: ~40 steps per image, rounded to nearest 100, clamped [400, 3000]
-  const raw = Math.round((imageCount * 40) / 100) * 100;
-  return Math.max(400, Math.min(3000, raw));
-}
-
-const OPTIMIZER_OPTIONS: ReadonlyArray<{
-  value: NonNullable<TrainingConfig["optimizer"]>;
-  label: string;
-}> = [
-  { value: "adamw8bit", label: "adamw8bit (Recommended)" },
-  { value: "prodigy", label: "prodigy (Adaptive LR)" },
-  { value: "adamw", label: "adamw" },
-];
-
-const DTYPE_OPTIONS: ReadonlyArray<{
-  value: NonNullable<TrainingConfig["dtype"]>;
-  label: string;
-}> = [
-  { value: "bf16", label: "bfloat16" },
-  { value: "fp16", label: "float16" },
-];
-
-function statusDotClass(status: TrainingJob["status"]): string {
-  switch (status) {
-    case "running":
-    case "exporting":
-      return "bg-sky-400";
-    case "completed":
-      return "bg-emerald-400";
-    case "failed":
-      return "bg-rose-400";
-    default:
-      return "bg-zinc-400";
-  }
 }
 
 export function TrainingStudio({
@@ -163,6 +95,7 @@ export function TrainingStudio({
 }: TrainingStudioProps) {
   const isMdUp = useMediaQuery("(min-width: 768px)", true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const appliedSmartDefaultRef = useRef(false);
 
   const leftPanel = useSyncedResizablePanel({
     side: "left",
@@ -170,489 +103,81 @@ export function TrainingStudio({
     enabled: isMdUp,
   });
 
-  const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
-  const [presetsData, setPresetsData] = useState<TrainingPresetsResponse | null>(null);
-  const [jobs, setJobs] = useState<TrainingJob[]>([]);
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(
-    () => routeJobId ?? readStoredString(UI_STORAGE_KEYS.trainingJobId),
-  );
-  const [mode, setMode] = useState<"configure" | "monitor">(() => {
-    if (routeJobId) return "monitor";
-    const savedMode = readStoredEnum(
-      UI_STORAGE_KEYS.trainingMode,
-      ["configure", "monitor"] as const,
-      "configure",
-    );
-    const savedJobId = readStoredString(UI_STORAGE_KEYS.trainingJobId);
-    return savedMode === "monitor" && savedJobId ? "monitor" : "configure";
-  });
+  const onCloseMobileSidebar = useCallback(() => setMobileSidebarOpen(false), []);
 
-  const [config, setConfig] = useState<TrainingConfig>({
-    dataset_id: initialDatasetId ?? "",
-    name: "my-photo-lora-v1",
-    base_model: "flux-dev",
-    trigger_word: "",
-    lora_rank: 16,
-    lora_alpha: 16,
-    steps: 1000,
-    learning_rate: 0.0001,
-    batch_size: 1,
-    gradient_accumulation: 1,
-    resolution: [512, 768, 1024],
-    optimizer: "adamw8bit",
-    dtype: "bf16",
-    quantize: true,
-    low_vram: true,
-    gradient_checkpointing: true,
-    cache_text_embeddings: true,
-    sample_every: 250,
-    save_every: 250,
-    sample_prompts: [
-      "studio portrait photo, natural lighting, sharp focus",
-      "candid outdoor photograph, golden hour, 85mm lens",
-    ],
-    seed: 42,
-    dry_run: false,
-  });
-
-  const [customPromptsText, setCustomPromptsText] = useState<string | null>(null);
-  const [activePresetId, setActivePresetId] = useState<string | null>(null);
-  const [yamlPreview, setYamlPreview] = useState<YamlPreviewResponse | null>(null);
-  const [yamlOpen, setYamlOpen] = useState(false);
-  const [deleteJobTarget, setDeleteJobTarget] = useState<TrainingJob | null>(null);
-  const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [preflight, setPreflight] = useState<TrainingPreflightResponse | null>(null);
-  const [engineRefreshNonce, setEngineRefreshNonce] = useState(0);
-  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
-  const appliedSmartDefaultRef = useRef(false);
-  const selectedJobIdRef = useRef(selectedJobId);
-  const activePresetIdRef = useRef(activePresetId);
-
-  const { capabilities, hideUnsupported } = useHardwareCapabilities(isActiveTab);
-
-  const activeTrainingProfile = useMemo(
-    () => capabilities?.training.profiles?.find((p) => p.tier === qualityTier) ?? null,
-    [capabilities, qualityTier],
-  );
-
-  const applyTrainingProfile = useCallback((profile: TrainingProfilePreset) => {
-    setActivePresetId(profile.preset_id);
-    setConfig((prev) => ({
-      ...prev,
-      base_model: profile.base_model as TrainingConfig["base_model"],
-      lora_rank: profile.lora_rank,
-      lora_alpha: profile.lora_alpha,
-      steps: profile.steps,
-      batch_size: profile.batch_size,
-      gradient_accumulation: profile.gradient_accumulation,
-      resolution: profile.resolution,
-      optimizer: profile.optimizer as TrainingConfig["optimizer"],
-      dtype: profile.dtype as TrainingConfig["dtype"],
-      quantize: profile.quantize,
-      low_vram: profile.low_vram,
-      gradient_checkpointing: profile.gradient_checkpointing,
-      cache_text_embeddings: profile.cache_text_embeddings,
-    }));
-  }, []);
-
-  const handleQualityTierChange = useCallback(
-    (nextTier: QualitySpeedTier) => {
-      setQualityTier(nextTier);
-      const profile = capabilities?.training.profiles?.find((p) => p.tier === nextTier);
-      if (profile) {
-        applyTrainingProfile(profile);
-      }
-    },
-    [applyTrainingProfile, capabilities],
-  );
-
-  // Auto-apply the Max Quality profile tuned for the user's rig once capabilities load
-  useEffect(() => {
-    if (appliedSmartDefaultRef.current || !capabilities || !hideUnsupported) return;
-    const maxProfile = capabilities.training.profiles?.find((p) => p.tier === "quality");
-    if (!maxProfile) return;
-    appliedSmartDefaultRef.current = true;
-    const timer = window.setTimeout(() => {
-      applyTrainingProfile(maxProfile);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [applyTrainingProfile, capabilities, hideUnsupported]);
-
-  const baseModelCapMap = useMemo(
-    () => indexCapabilities(capabilities?.training.base_models),
-    [capabilities],
-  );
-  const presetCapMap = useMemo(
-    () => indexCapabilities(capabilities?.training.vram_presets),
-    [capabilities],
-  );
-  const dtypeCapMap = useMemo(
-    () => indexCapabilities(capabilities?.training.dtypes),
-    [capabilities],
-  );
-  const optimizerCapMap = useMemo(
-    () => indexCapabilities(capabilities?.training.optimizers),
-    [capabilities],
-  );
-
-  const filteredModels = useMemo(() => {
-    const wrapped = (presetsData?.models ?? []).map((m) => ({ ...m, value: m.id }));
-    return filterOptionsByCapability(wrapped, baseModelCapMap, hideUnsupported);
-  }, [baseModelCapMap, hideUnsupported, presetsData?.models]);
-
-  const filteredPresets = useMemo(() => {
-    const wrapped = (presetsData?.presets ?? []).map((p) => ({ ...p, value: p.id }));
-    return filterOptionsByCapability(wrapped, presetCapMap, hideUnsupported);
-  }, [hideUnsupported, presetCapMap, presetsData?.presets]);
-
-  const filteredDtypes = useMemo(
-    () => filterOptionsByCapability(DTYPE_OPTIONS, dtypeCapMap, hideUnsupported),
-    [dtypeCapMap, hideUnsupported],
-  );
-
-  const filteredOptimizers = useMemo(
-    () => filterOptionsByCapability(OPTIMIZER_OPTIONS, optimizerCapMap, hideUnsupported),
-    [hideUnsupported, optimizerCapMap],
-  );
-
-  const effectiveBaseModel = (
-    filteredModels.visible.length === 0 ||
-    filteredModels.visible.some((m) => m.id === config.base_model)
-      ? config.base_model
-      : (pickRecommendedOption(filteredModels.visible, baseModelCapMap) ?? config.base_model)
-  ) as NonNullable<TrainingConfig["base_model"]>;
-
-  const effectiveDtype = (
-    filteredDtypes.visible.some((d) => d.value === (config.dtype ?? "bf16"))
-      ? (config.dtype ?? "bf16")
-      : (pickRecommendedOption(filteredDtypes.visible, dtypeCapMap) ?? config.dtype ?? "bf16")
-  ) as NonNullable<TrainingConfig["dtype"]>;
-
-  const effectiveOptimizer = (
-    filteredOptimizers.visible.some((o) => o.value === (config.optimizer ?? "adamw8bit"))
-      ? (config.optimizer ?? "adamw8bit")
-      : (pickRecommendedOption(filteredOptimizers.visible, optimizerCapMap) ??
-        config.optimizer ??
-        "adamw8bit")
-  ) as NonNullable<TrainingConfig["optimizer"]>;
-
-  const selectedModelCap = baseModelCapMap.get(effectiveBaseModel);
-  const selectedDtypeCap = dtypeCapMap.get(effectiveDtype);
-  const selectedOptimizerCap = optimizerCapMap.get(effectiveOptimizer);
-  const totalHiddenCount =
-    filteredModels.hiddenCount +
-    filteredPresets.hiddenCount +
-    filteredDtypes.hiddenCount +
-    filteredOptimizers.hiddenCount;
-  const totalUnsupportedCount =
-    filteredModels.unsupportedCount +
-    filteredPresets.unsupportedCount +
-    filteredDtypes.unsupportedCount +
-    filteredOptimizers.unsupportedCount;
-
-  useEffect(() => {
-    selectedJobIdRef.current = selectedJobId;
-    activePresetIdRef.current = activePresetId;
-  });
-
-  const handleEngineHealthChanged = useCallback(
-    (health: TrainingEngineHealth, options?: { fromInstall?: boolean }) => {
-      setPresetsData((prev) =>
-        prev
-          ? {
-              ...prev,
-              ai_toolkit_installed: Boolean(health.installed),
-              ai_toolkit_path: health.engine_path ?? null,
-              engine_health: health,
-            }
-          : prev,
-      );
-      if (options?.fromInstall && health.ready) {
-        setConfig((prev) => (prev.dry_run ? { ...prev, dry_run: false } : prev));
-      }
-      setEngineRefreshNonce((n) => n + 1);
-    },
-    [],
-  );
-
-  const handleJobUpdated = useCallback((fresh: TrainingJob) => {
-    setJobs((prev) => prev.map((j) => (j.id === fresh.id ? fresh : j)));
-  }, []);
-
-  // Synchronize external routeJobId changes without calling setState in useEffect
-  const [prevRouteJobId, setPrevRouteJobId] = useState(routeJobId);
-  if (routeJobId !== prevRouteJobId) {
-    setPrevRouteJobId(routeJobId);
-    if (routeJobId) {
-      setSelectedJobId(routeJobId);
-      setMode("monitor");
-    } else {
-      setSelectedJobId(null);
-      setMode("configure");
-    }
-  }
-
-  // Synchronize incoming initialDatasetId from DatasetStudio "Train LoRA" CTA
-  const [prevInitialDatasetId, setPrevInitialDatasetId] = useState<string | null | undefined>(
+  const {
+    datasets,
+    presetsData,
+    jobs,
+    selectedJobId,
+    mode,
+    config,
+    setConfig,
+    customPromptsText,
+    setCustomPromptsText,
+    effectivePromptsText,
+    activePresetId,
+    setActivePresetId,
+    yamlPreview,
+    yamlOpen,
+    setYamlOpen,
+    deleteJobTarget,
+    setDeleteJobTarget,
+    starting,
+    error,
+    preflight,
+    setPreflight,
+    engineRefreshNonce,
+    handleEngineHealthChanged,
+    handleJobUpdated,
+    applyPreset,
+    openConfigureMode,
+    openMonitorJob,
+    handleEditJobConfig,
+    handleApplyQuickFix,
+    handlePreflightAction,
+    handlePreviewYaml,
+    handleStartTraining,
+    handleConfirmDeleteJob,
+  } = useTrainingStudioState({
     initialDatasetId,
-  );
-  if (initialDatasetId && initialDatasetId !== prevInitialDatasetId) {
-    setPrevInitialDatasetId(initialDatasetId);
-    const ds = datasets.find((d) => d.id === initialDatasetId);
-    setConfig((prev) => ({
-      ...prev,
-      dataset_id: initialDatasetId,
-      trigger_word: ds?.trigger_word ?? prev.trigger_word,
-    }));
-    setMode("configure");
-    setSelectedJobId(null);
-  }
-
-  const applyPreset = useCallback((preset: VramPreset) => {
-    setActivePresetId(preset.id);
-    setConfig((prev) => ({
-      ...prev,
-      ...preset.overrides,
-    }));
-  }, []);
-
-  const loadAll = useCallback(async () => {
-    try {
-      const [dsList, presetRes, jobList] = await Promise.all([
-        api.listDatasets(),
-        api.getTrainingPresets(),
-        api.listTrainingJobs(),
-      ]);
-      setDatasets(dsList);
-      setPresetsData(presetRes);
-      setJobs(jobList);
-
-      if (selectedJobIdRef.current && !jobList.some((j) => j.id === selectedJobIdRef.current)) {
-        setSelectedJobId(null);
-        setMode("configure");
-      }
-
-      const recommended = presetRes.presets.find((p) => p.recommended) ?? presetRes.presets[0];
-      if (recommended && !activePresetIdRef.current) {
-        setActivePresetId(recommended.id);
-        setConfig((prev) => ({
-          ...prev,
-          ...recommended.overrides,
-          dry_run: !presetRes.engine_health?.ready,
-        }));
-      }
-
-      setConfig((prev) => {
-        const chosenId = initialDatasetId || prev.dataset_id || dsList[0]?.id || "";
-        const chosenDs = dsList.find((d) => d.id === chosenId);
-        return {
-          ...prev,
-          dataset_id: chosenId,
-          trigger_word: prev.trigger_word || chosenDs?.trigger_word || "",
-        };
-      });
-    } catch {
-      // handled globally
-    }
-  }, [initialDatasetId]);
-
-  useEffect(() => {
-    writeStoredString(UI_STORAGE_KEYS.trainingMode, mode);
-  }, [mode]);
-
-  useEffect(() => {
-    writeStoredString(UI_STORAGE_KEYS.trainingJobId, selectedJobId);
-  }, [selectedJobId]);
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void loadAll();
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [loadAll]);
-
-  const openConfigureMode = useCallback(() => {
-    setMode("configure");
-    setSelectedJobId(null);
-    setMobileSidebarOpen(false);
-    onNavigateRoute({ tab: "training", jobId: null });
-  }, [onNavigateRoute]);
-
-  const handleEditJobConfig = useCallback(
-    (sourceJob: TrainingJob) => {
-      appliedSmartDefaultRef.current = true;
-      setConfig({
-        ...sourceJob.config,
-        name:
-          sourceJob.status === "completed" ? `${sourceJob.config.name}-v2` : sourceJob.config.name,
-      });
-      setCustomPromptsText((sourceJob.config.sample_prompts ?? []).join("\n"));
-      setError(null);
-      openConfigureMode();
-      toast.info(`Loaded configuration from "${sourceJob.name}"`);
-    },
-    [openConfigureMode],
-  );
-
-  const handleApplyQuickFix = useCallback(
-    (sourceJob: TrainingJob, fix: TrainingQuickFix) => {
-      if (fix === "repair_engine") {
-        openConfigureMode();
-        toast.info("Use the Training Engine card at the top to install or repair ai-toolkit");
-        return;
-      }
-      if (fix === "switch_sdxl") {
-        const sdxlMeta = (presetsData?.models ?? []).find((m) => m.id === "sdxl");
-        setConfig({
-          ...sourceJob.config,
-          base_model: "sdxl",
-          resolution: [512, 768],
-          steps: sdxlMeta?.default_steps ?? sourceJob.config.steps,
-        });
-        setCustomPromptsText((sourceJob.config.sample_prompts ?? []).join("\n"));
-        setError(null);
-        openConfigureMode();
-        toast.success("Switched base model to SDXL 1.0 Base for lower RAM/VRAM usage");
-        return;
-      }
-      // lower_vram
-      const lowPreset = presetsData?.presets.find((p) => p.id === "8gb");
-      setActivePresetId(lowPreset?.id ?? null);
-      setConfig({
-        ...sourceJob.config,
-        ...(lowPreset?.overrides ?? {
-          lora_rank: 8,
-          lora_alpha: 8,
-          batch_size: 1,
-          gradient_accumulation: 1,
-          resolution: [512],
-          quantize: true,
-          low_vram: true,
-          gradient_checkpointing: true,
-        }),
-      });
-      setCustomPromptsText((sourceJob.config.sample_prompts ?? []).join("\n"));
-      setError(null);
-      openConfigureMode();
-      toast.success("Applied 8 GB Ultra-Low VRAM preset to configuration");
-    },
-    [openConfigureMode, presetsData],
-  );
-
-  const handlePreflightAction = useCallback(
-    (action: NonNullable<TrainingPreflightCheck["action"]>) => {
-      if (action === "switch_sdxl") {
-        const sdxlMeta = (presetsData?.models ?? []).find((m) => m.id === "sdxl");
-        setConfig((prev) => ({
-          ...prev,
-          base_model: "sdxl",
-          resolution: [512, 768],
-          steps: sdxlMeta?.default_steps ?? prev.steps,
-        }));
-        toast.success("Switched base model to SDXL 1.0 Base");
-      } else if (action === "enable_low_vram") {
-        const lowPreset = presetsData?.presets.find((p) => p.id === "8gb");
-        if (lowPreset) {
-          applyPreset(lowPreset);
-        } else {
-          setConfig((prev) => ({
-            ...prev,
-            quantize: true,
-            low_vram: true,
-            gradient_checkpointing: true,
-            resolution: [512],
-          }));
-        }
-        toast.success("Applied Low-VRAM safe overrides");
-      } else if (action === "install_engine") {
-        toast.info("Click 'Install ai-toolkit' in the Training Engine banner above");
-      }
-    },
-    [applyPreset, presetsData],
-  );
-
-  const openMonitorJob = useCallback(
-    (jobId: string) => {
-      setSelectedJobId(jobId);
-      setMode("monitor");
-      setMobileSidebarOpen(false);
-      onNavigateRoute({ tab: "training", jobId });
-    },
-    [onNavigateRoute],
-  );
-
-  const effectivePromptsText =
-    customPromptsText ?? buildDefaultPromptsText(config.trigger_word ?? "");
-
-  const effectiveConfig = useMemo<TrainingConfig>(
-    () => ({
-      ...config,
-      base_model: effectiveBaseModel,
-      dtype: effectiveDtype,
-      optimizer: effectiveOptimizer,
-    }),
-    [config, effectiveBaseModel, effectiveDtype, effectiveOptimizer],
-  );
-
-  const buildEffectiveConfig = (): TrainingConfig => ({
-    ...effectiveConfig,
-    sample_prompts: effectivePromptsText
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean),
+    routeJobId,
+    onNavigateRoute,
+    appliedSmartDefaultRef,
+    onCloseMobileSidebar,
   });
 
-  const handlePreviewYaml = async () => {
-    setError(null);
-    try {
-      const res = await api.previewTrainingYaml(buildEffectiveConfig());
-      setYamlPreview(res);
-      setYamlOpen(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate YAML preview");
-    }
-  };
-
-  const handleStartTraining = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (!config.dataset_id) {
-      setError("Select a dataset with at least one image first.");
-      return;
-    }
-    setStarting(true);
-    try {
-      const job = await api.startTrainingJob(buildEffectiveConfig());
-      setJobs((prev) => [job, ...prev]);
-      openMonitorJob(job.id);
-      toast.success(`Started training run "${job.name}"`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to launch training job";
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setStarting(false);
-    }
-  };
-
-  const handleConfirmDeleteJob = async () => {
-    if (!deleteJobTarget) return;
-    const target = deleteJobTarget;
-    setDeleteJobTarget(null);
-    try {
-      await api.deleteTrainingJob(target.id);
-      setJobs((prev) => prev.filter((j) => j.id !== target.id));
-      if (selectedJobId === target.id) {
-        openConfigureMode();
-      }
-      toast.success(`Deleted training run "${target.name}"`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Cannot delete job";
-      setError(msg);
-      toast.error(msg);
-    }
-  };
+  const {
+    capabilities,
+    hideUnsupported,
+    qualityTier,
+    activeTrainingProfile,
+    handleQualityTierChange,
+    baseModelCapMap,
+    presetCapMap,
+    dtypeCapMap,
+    optimizerCapMap,
+    filteredModels,
+    filteredPresets,
+    filteredDtypes,
+    filteredOptimizers,
+    effectiveBaseModel,
+    effectiveDtype,
+    effectiveOptimizer,
+    effectiveConfig,
+    selectedModelCap,
+    selectedDtypeCap,
+    selectedOptimizerCap,
+    totalHiddenCount,
+    totalUnsupportedCount,
+  } = useTrainingCapabilities({
+    isActiveTab,
+    presetsData,
+    config,
+    setConfig,
+    setActivePresetId,
+    appliedSmartDefaultRef,
+  });
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? null;
   const selectedDataset = datasets.find((d) => d.id === config.dataset_id);
@@ -833,7 +358,7 @@ export function TrainingStudio({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => void handlePreviewYaml()}
+                onClick={() => void handlePreviewYaml(effectiveConfig)}
               >
                 <FileCode2 className="size-3.5" />
                 <span className="hidden sm:inline">Preview YAML</span>
@@ -869,7 +394,7 @@ export function TrainingStudio({
           ) : (
             <form
               id="training-config-form"
-              onSubmit={(e) => void handleStartTraining(e)}
+              onSubmit={(e) => void handleStartTraining(e, effectiveConfig)}
               className="space-y-5"
             >
               {error && (
