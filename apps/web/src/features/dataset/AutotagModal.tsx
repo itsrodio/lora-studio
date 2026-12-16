@@ -3,7 +3,6 @@ import { useMemo, useState } from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -11,15 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { FieldGroup } from "@/components/ui/field";
 import {
   WorkerJobProgressCard,
   WorkerModalFooter,
@@ -27,13 +18,10 @@ import {
 } from "@/features/dataset/WorkerModalShared";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useDatasetWorkerJob } from "@/hooks/useDatasetWorkerJob";
-import {
-  filterOptionsByCapability,
-  indexCapabilities,
-  pickRecommendedOption,
-  useHardwareCapabilities,
-} from "@/hooks/useHardwareCapabilities";
+import { useHardwareCapabilities } from "@/hooks/useHardwareCapabilities";
 import { type AutotagStartRequest, api, type DatasetItem, type QualitySpeedTier } from "@/lib/api";
+import { AutotagFormFields } from "./autotag/AutotagFormFields";
+import { resolveAutotagCapabilities } from "./autotag/autotagOptions";
 
 interface AutotagModalProps {
   open: boolean;
@@ -46,33 +34,6 @@ interface AutotagModalProps {
   onItemUpdated: (item: DatasetItem) => void;
   onCompleted: () => void;
 }
-
-const MODEL_OPTIONS: Array<{ value: NonNullable<AutotagStartRequest["model"]>; label: string }> = [
-  { value: "qwen25vl3b", label: "Qwen2.5-VL-3B (4-bit · Fast 8GB)" },
-  { value: "qwen25vl", label: "Qwen2.5-VL-7B (4-bit · Best)" },
-  { value: "florence2", label: "Florence-2 (Ultra-Fast · Low VRAM)" },
-  { value: "joycaption", label: "JoyCaption Alpha Two" },
-  { value: "heuristic", label: "Local Heuristic (Fallback · No AI)" },
-];
-
-const QUANT_OPTIONS: Array<{
-  value: NonNullable<AutotagStartRequest["quantization"]>;
-  label: string;
-}> = [
-  { value: "4bit", label: "4-bit NF4 (bitsandbytes)" },
-  { value: "bf16", label: "bfloat16" },
-  { value: "fp16", label: "float16" },
-  { value: "none", label: "None (CPU / Full)" },
-];
-
-const STYLE_OPTIONS: Array<{
-  value: NonNullable<AutotagStartRequest["prompt_style"]>;
-  label: string;
-}> = [
-  { value: "detailed", label: "Detailed Natural (Flux / SD3.5)" },
-  { value: "booru_tags", label: "Comma Tags (SDXL)" },
-  { value: "concise", label: "Concise One-Sentence" },
-];
 
 export function AutotagModal({
   open,
@@ -98,61 +59,17 @@ export function AutotagModal({
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
 
-  const activeProfile = useMemo(
-    () => capabilities?.dataset.autotag_profiles?.find((p) => p.tier === qualityTier) ?? null,
-    [capabilities, qualityTier],
-  );
-
-  const modelCapMap = useMemo(
-    () => indexCapabilities(capabilities?.dataset.autotag_models),
-    [capabilities],
-  );
-  const filteredModels = useMemo(
-    () => filterOptionsByCapability(MODEL_OPTIONS, modelCapMap, hideUnsupported),
-    [hideUnsupported, modelCapMap],
-  );
-
-  const desiredModel = (manualModel ?? activeProfile?.model ?? "qwen25vl3b") as NonNullable<
-    AutotagStartRequest["model"]
-  >;
-  const effectiveModel = (
-    filteredModels.visible.some((o) => o.value === desiredModel)
-      ? desiredModel
-      : (pickRecommendedOption(filteredModels.visible, modelCapMap) ?? desiredModel)
-  ) as NonNullable<AutotagStartRequest["model"]>;
-
-  const quantCapMap = useMemo(
+  const resolved = useMemo(
     () =>
-      indexCapabilities(
-        capabilities?.dataset.autotag_model_quantizations?.[effectiveModel] ??
-          capabilities?.dataset.autotag_quantizations,
-      ),
-    [capabilities, effectiveModel],
+      resolveAutotagCapabilities({
+        capabilities,
+        hideUnsupported,
+        qualityTier,
+        manualModel,
+        manualQuant,
+      }),
+    [capabilities, hideUnsupported, manualModel, manualQuant, qualityTier],
   );
-  const filteredQuants = useMemo(
-    () => filterOptionsByCapability(QUANT_OPTIONS, quantCapMap, hideUnsupported),
-    [hideUnsupported, quantCapMap],
-  );
-
-  const desiredQuant = (manualQuant ??
-    (activeProfile && activeProfile.model === effectiveModel ? activeProfile.quantization : null) ??
-    pickRecommendedOption(filteredQuants.visible, quantCapMap) ??
-    "4bit") as NonNullable<AutotagStartRequest["quantization"]>;
-
-  const effectiveQuant = (
-    filteredQuants.visible.some((o) => o.value === desiredQuant)
-      ? desiredQuant
-      : (pickRecommendedOption(filteredQuants.visible, quantCapMap) ?? desiredQuant)
-  ) as NonNullable<AutotagStartRequest["quantization"]>;
-
-  const selectedModelCap = modelCapMap.get(effectiveModel);
-  const selectedQuantCap = quantCapMap.get(effectiveQuant);
-  const showQuantField = !hideUnsupported || effectiveModel !== "heuristic";
-  const totalHiddenCount =
-    filteredModels.hiddenCount + (effectiveModel !== "heuristic" ? filteredQuants.hiddenCount : 0);
-  const totalUnsupportedCount =
-    filteredModels.unsupportedCount +
-    (effectiveModel !== "heuristic" ? filteredQuants.unsupportedCount : 0);
 
   const handleTierChange = (nextTier: QualitySpeedTier) => {
     setQualityTier(nextTier);
@@ -196,8 +113,8 @@ export function AutotagModal({
     setError(null);
     try {
       const status = await api.startAutotag(datasetId, {
-        model: effectiveModel,
-        quantization: effectiveQuant,
+        model: resolved.effectiveModel,
+        quantization: resolved.effectiveQuant,
         prompt_style: promptStyle,
         overwrite_existing: overwriteExisting,
         trigger_word: triggerWord,
@@ -220,7 +137,7 @@ export function AutotagModal({
   const isRunning = jobStatus?.status === "running";
   const isCompleted = jobStatus?.status === "completed";
   const isInstalling = installStatus?.status === "installing";
-  const needsRuntime = effectiveModel !== "heuristic" && vlmReady === false;
+  const needsRuntime = resolved.effectiveModel !== "heuristic" && vlmReady === false;
 
   return (
     <Dialog
@@ -244,7 +161,7 @@ export function AutotagModal({
               compact
               value={qualityTier}
               onChange={handleTierChange}
-              description={activeProfile?.description}
+              description={resolved.activeProfile?.description}
               hardware={capabilities?.hardware}
               disabled={isRunning}
             />
@@ -254,230 +171,44 @@ export function AutotagModal({
             compact
             hardware={capabilities?.hardware}
             hideUnsupported={hideUnsupported}
-            hiddenCount={totalHiddenCount}
-            unsupportedCount={totalUnsupportedCount}
+            hiddenCount={resolved.totalHiddenCount}
+            unsupportedCount={resolved.totalUnsupportedCount}
             onOpenSettings={onOpenSettings}
           />
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field className={showQuantField ? undefined : "sm:col-span-2"}>
-              <FieldLabel htmlFor="autotag-model" className="text-xs text-muted-foreground">
-                Vision-Language Model
-              </FieldLabel>
-              <Select
-                value={effectiveModel}
-                onValueChange={(v) => {
-                  if (v) {
-                    setManualModel(v as AutotagStartRequest["model"]);
-                    setManualQuant(null);
-                  }
-                }}
-                disabled={isRunning}
-              >
-                <SelectTrigger id="autotag-model" className="w-full">
-                  <SelectValue>
-                    {MODEL_OPTIONS.find((o) => o.value === effectiveModel)?.label ?? effectiveModel}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {filteredModels.visible.map((opt) => {
-                    const cap = modelCapMap.get(opt.value);
-                    const tag =
-                      cap?.support === "unsupported"
-                        ? " · Unsupported"
-                        : cap?.support === "warning"
-                          ? " · Tight fit"
-                          : "";
-                    return (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                        {tag}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-              {selectedModelCap?.reason && (
-                <p
-                  className={`text-[11px] leading-snug ${
-                    selectedModelCap.support === "unsupported"
-                      ? "text-destructive"
-                      : "text-amber-600 dark:text-amber-400"
-                  }`}
-                >
-                  {selectedModelCap.reason}
-                </p>
-              )}
-            </Field>
-
-            {showQuantField && (
-              <Field>
-                <FieldLabel htmlFor="autotag-quant" className="text-xs text-muted-foreground">
-                  Quantization
-                </FieldLabel>
-                <Select
-                  value={effectiveQuant}
-                  onValueChange={(v) => {
-                    if (v) setManualQuant(v as AutotagStartRequest["quantization"]);
-                  }}
-                  disabled={
-                    isRunning ||
-                    effectiveModel === "heuristic" ||
-                    (hideUnsupported && filteredQuants.visible.length <= 1)
-                  }
-                >
-                  <SelectTrigger id="autotag-quant" className="w-full">
-                    <SelectValue>
-                      {QUANT_OPTIONS.find((o) => o.value === effectiveQuant)?.label ??
-                        effectiveQuant}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {filteredQuants.visible.map((opt) => {
-                      const cap = quantCapMap.get(opt.value);
-                      const tag = cap?.support === "unsupported" ? " · Unsupported" : "";
-                      return (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                          {tag}
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-                {effectiveModel !== "heuristic" && selectedQuantCap?.reason && (
-                  <p
-                    className={`text-[11px] leading-snug ${
-                      selectedQuantCap.support === "unsupported"
-                        ? "text-destructive"
-                        : "text-amber-600 dark:text-amber-400"
-                    }`}
-                  >
-                    {selectedQuantCap.reason}
-                  </p>
-                )}
-              </Field>
-            )}
-
-            <Field>
-              <FieldLabel htmlFor="autotag-style" className="text-xs text-muted-foreground">
-                Caption Style
-              </FieldLabel>
-              <Select
-                value={promptStyle}
-                onValueChange={(v) => {
-                  if (v) setPromptStyle(v as AutotagStartRequest["prompt_style"]);
-                }}
-                disabled={isRunning}
-              >
-                <SelectTrigger id="autotag-style" className="w-full">
-                  <SelectValue>
-                    {STYLE_OPTIONS.find((o) => o.value === promptStyle)?.label ?? promptStyle}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {STYLE_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="autotag-trigger" className="text-xs text-muted-foreground">
-                Prepend Trigger Word
-              </FieldLabel>
-              <Input
-                id="autotag-trigger"
-                type="text"
-                value={triggerWord}
-                onChange={(e) => setTriggerWord(e.target.value)}
-                placeholder="e.g. ohwx person"
-                disabled={isRunning}
-              />
-            </Field>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="autotag-ignore" className="text-xs text-muted-foreground">
-                Ignore Intrinsic Traits (bake into trigger)
-              </FieldLabel>
-              <Input
-                id="autotag-ignore"
-                type="text"
-                value={ignoreTraits}
-                onChange={(e) => setIgnoreTraits(e.target.value)}
-                placeholder="e.g. blue eyes, blonde hair, freckles"
-                disabled={isRunning || effectiveModel === "heuristic"}
-              />
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="autotag-custom" className="text-xs text-muted-foreground">
-                Custom Prompt Override (optional)
-              </FieldLabel>
-              <Input
-                id="autotag-custom"
-                type="text"
-                value={customPrompt}
-                onChange={(e) => setCustomPrompt(e.target.value)}
-                placeholder="Leave blank for default LoRA prompt"
-                disabled={
-                  isRunning || effectiveModel === "heuristic" || effectiveModel === "florence2"
-                }
-              />
-            </Field>
-          </div>
-
-          <div className="flex flex-wrap gap-4 text-xs">
-            <Field orientation="horizontal" className="w-auto">
-              <Checkbox
-                id="autotag-clean-filler"
-                checked={cleanVlmFiller}
-                onCheckedChange={(checked) => setCleanVlmFiller(checked === true)}
-                disabled={isRunning}
-              />
-              <FieldLabel
-                htmlFor="autotag-clean-filler"
-                className="cursor-pointer text-xs font-normal"
-              >
-                Auto-strip VLM filler phrases (&ldquo;In this image...&rdquo;)
-              </FieldLabel>
-            </Field>
-            <Field orientation="horizontal" className="w-auto">
-              <Checkbox
-                id="autotag-overwrite"
-                checked={overwriteExisting}
-                onCheckedChange={(checked) => setOverwriteExisting(checked === true)}
-                disabled={isRunning}
-              />
-              <FieldLabel
-                htmlFor="autotag-overwrite"
-                className="cursor-pointer text-xs font-normal"
-              >
-                Overwrite existing captions
-              </FieldLabel>
-            </Field>
-            {selectedIds.length > 0 && (
-              <Field orientation="horizontal" className="w-auto">
-                <Checkbox
-                  id="autotag-selected"
-                  checked={onlySelected}
-                  onCheckedChange={(checked) => setOnlySelected(checked === true)}
-                  disabled={isRunning}
-                />
-                <FieldLabel
-                  htmlFor="autotag-selected"
-                  className="cursor-pointer text-xs font-normal"
-                >
-                  Only selected ({selectedIds.length})
-                </FieldLabel>
-              </Field>
-            )}
-          </div>
+          <AutotagFormFields
+            isRunning={isRunning}
+            hideUnsupported={hideUnsupported}
+            showQuantField={resolved.showQuantField}
+            effectiveModel={resolved.effectiveModel}
+            effectiveQuant={resolved.effectiveQuant}
+            visibleModels={resolved.filteredModels.visible}
+            visibleQuants={resolved.filteredQuants.visible}
+            modelCapMap={resolved.modelCapMap}
+            quantCapMap={resolved.quantCapMap}
+            selectedModelCap={resolved.selectedModelCap}
+            selectedQuantCap={resolved.selectedQuantCap}
+            promptStyle={promptStyle}
+            triggerWord={triggerWord}
+            ignoreTraits={ignoreTraits}
+            customPrompt={customPrompt}
+            cleanVlmFiller={cleanVlmFiller}
+            overwriteExisting={overwriteExisting}
+            onlySelected={onlySelected}
+            selectedCount={selectedIds.length}
+            onModelChange={(model) => {
+              setManualModel(model);
+              setManualQuant(null);
+            }}
+            onQuantChange={setManualQuant}
+            onPromptStyleChange={setPromptStyle}
+            onTriggerWordChange={setTriggerWord}
+            onIgnoreTraitsChange={setIgnoreTraits}
+            onCustomPromptChange={setCustomPrompt}
+            onCleanVlmFillerChange={setCleanVlmFiller}
+            onOverwriteExistingChange={setOverwriteExisting}
+            onOnlySelectedChange={setOnlySelected}
+          />
 
           {needsRuntime && (
             <WorkerRuntimeInstallAlert
