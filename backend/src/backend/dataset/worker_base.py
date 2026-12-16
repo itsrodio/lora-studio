@@ -6,7 +6,6 @@ import asyncio
 import contextlib
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -19,44 +18,10 @@ from typing import Any
 
 from backend.config import get_ml_python
 from backend.dataset.schemas import DatasetItem, WorkerJobStatus
+from backend.dataset.worker_progress import format_tqdm_status
+from backend.dataset.worker_runner import run_worker_subprocess
 from backend.process_utils import terminate_process_tree
-from backend.system.ml_runtime import format_exception
 from backend.system.settings import build_hf_env
-
-_TQDM_LINE_RE = re.compile(
-    r"^(?P<label>.+?):\s*(?P<pct>\d{1,3})%\|[^|]*\|\s*(?P<count>[^\s\[]+)"
-    r"(?:\s*\[(?P<elapsed>[^<\]]+)(?:<(?P<eta>[^,\]]+))?(?:,\s*(?P<rate>[^\]]+))?\])?"
-)
-_BAR_FALLBACK_RE = re.compile(r"\|[\u2588-\u258f#=\-\s]*\|")
-_PROGRESS_KEYWORDS = (
-    "Loading checkpoint shards",
-    "Fetching",
-    "Downloading",
-    "model-",
-    "%|",
-)
-
-
-def format_tqdm_status(raw: str) -> str:
-    """Turn raw tqdm stderr progress lines into clean UI text without ASCII/block bars."""
-    text = raw.strip()
-    match = _TQDM_LINE_RE.match(text)
-    if not match:
-        cleaned = _BAR_FALLBACK_RE.sub(" ", text)
-        return " ".join(cleaned.split())[:140]
-
-    label = match.group("label").strip()
-    pct = match.group("pct")
-    count = match.group("count").strip()
-    eta = (match.group("eta") or "").strip()
-
-    meta: list[str] = []
-    if count:
-        meta.append(count)
-    if eta and eta != "?":
-        meta.append(f"ETA {eta}")
-    suffix = f" ({' · '.join(meta)})" if meta else ""
-    return f"{label}: {pct}%{suffix}"[:140]
 
 
 @dataclass
@@ -220,175 +185,7 @@ class BaseDatasetWorkerManager[StatusT: WorkerJobStatus]:
         model_name: str,
         context: Any,
     ) -> None:
-        proc: subprocess.Popen[str] | None = None
-        err_thread: threading.Thread | None = None
-        try:
-            with session.lock:
-                if session.cancelled:
-                    session.status.status = "cancelled"
-                    session.status.message = self.cancelled_message
-                    snap = session.status.model_dump()
-                    self._broadcast_threadsafe(loop, session, {"type": "status", "status": snap})
-                    return
-
-            worker_py, env = self._select_worker_python(model_name)
-            creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-            proc = subprocess.Popen(
-                [worker_py, str(self.worker_script), "--manifest", str(manifest_file)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                env=env,
-                creationflags=creationflags,
-            )
-
-            with session.lock:
-                if session.cancelled:
-                    session.process = None
-                    should_abort = True
-                else:
-                    session.process = proc
-                    should_abort = False
-
-            if should_abort:
-                terminate_process_tree(proc)
-                with session.lock:
-                    session.status.status = "cancelled"
-                    session.status.message = self.cancelled_message
-                    snap = session.status.model_dump()
-                self._broadcast_threadsafe(loop, session, {"type": "status", "status": snap})
-                return
-
-            stderr_lines: list[str] = []
-
-            def _drain_stderr() -> None:
-                if proc is None or proc.stderr is None:
-                    return
-                try:
-                    for raw_err in proc.stderr:
-                        parts = [
-                            p.strip() for p in raw_err.replace("\r", "\n").splitlines() if p.strip()
-                        ]
-                        for part in parts:
-                            stderr_lines.append(part)
-                            if len(stderr_lines) > 60:
-                                del stderr_lines[:-60]
-                            if any(kw in part for kw in _PROGRESS_KEYWORDS):
-                                with session.lock:
-                                    if session.cancelled or session.status.status != "running":
-                                        continue
-                                    session.status.message = format_tqdm_status(part)
-                                    snap_inner = session.status.model_dump()
-                                self._broadcast_threadsafe(
-                                    loop, session, {"type": "status", "status": snap_inner}
-                                )
-                except Exception:
-                    pass
-
-            err_thread = threading.Thread(target=_drain_stderr, daemon=True)
-            err_thread.start()
-
-            assert proc.stdout is not None
-            for raw_line in proc.stdout:
-                line = raw_line.strip()
-                if not line:
-                    continue
-                try:
-                    payload = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if not isinstance(payload, dict):
-                    continue
-
-                ev_type = payload.get("type")
-                if ev_type == "status":
-                    with session.lock:
-                        session.status.message = str(payload.get("message", ""))
-                        snap = session.status.model_dump()
-                    self._broadcast_threadsafe(loop, session, {"type": "status", "status": snap})
-                elif ev_type == "item":
-                    updated = self._handle_item_event(dataset_id, payload, context)
-                    with session.lock:
-                        session.status.processed = int(payload.get("processed", 0))
-                        session.status.total = int(payload.get("total", session.status.total))
-                        session.status.message = (
-                            f"{self.item_progress_verb} "
-                            f"{session.status.processed}/{session.status.total}"
-                        )
-                        snap = session.status.model_dump()
-                    self._broadcast_threadsafe(
-                        loop,
-                        session,
-                        {
-                            "type": "item",
-                            "item": updated.model_dump() if updated else None,
-                            "status": snap,
-                        },
-                    )
-                elif ev_type == "error":
-                    err_msg = str(payload.get("message", "Unknown worker error"))
-                    with session.lock:
-                        session.status.error = err_msg
-                        session.status.status = "failed"
-                        session.status.message = err_msg
-                        snap = session.status.model_dump()
-                    self._broadcast_threadsafe(loop, session, {"type": "error", "status": snap})
-                elif ev_type == "done":
-                    with session.lock:
-                        if not session.cancelled and session.status.status != "failed":
-                            session.status.status = "completed"
-                            session.status.processed = int(
-                                payload.get("processed", session.status.processed)
-                            )
-                            session.status.message = str(payload.get("message", "Done"))
-                            snap = session.status.model_dump()
-                        else:
-                            snap = None
-                    if snap is not None:
-                        self._broadcast_threadsafe(loop, session, {"type": "done", "status": snap})
-
-            err_thread.join(timeout=2.0)
-            stderr_text = "\n".join(stderr_lines).strip()
-            rc = proc.wait()
-            with session.lock:
-                if session.cancelled:
-                    session.status.status = "cancelled"
-                    session.status.message = self.cancelled_message
-                elif rc != 0 and session.status.status == "running":
-                    session.status.status = "failed"
-                    session.status.error = stderr_text or f"Worker exited with code {rc}"
-                    session.status.message = session.status.error
-                elif session.status.status == "running":
-                    session.status.status = "completed"
-                    session.status.message = self.finished_message
-                snap = session.status.model_dump()
-
-            self._broadcast_threadsafe(loop, session, {"type": "status", "status": snap})
-        except Exception as exc:
-            err = format_exception(exc)
-            with session.lock:
-                session.status.status = "failed"
-                session.status.error = err
-                session.status.message = err
-                snap = session.status.model_dump()
-            self._broadcast_threadsafe(loop, session, {"type": "error", "status": snap})
-        finally:
-            if proc is not None:
-                if proc.poll() is None:
-                    terminate_process_tree(proc)
-                if proc.stdout is not None:
-                    with contextlib.suppress(Exception):
-                        proc.stdout.close()
-                if proc.stderr is not None:
-                    with contextlib.suppress(Exception):
-                        proc.stderr.close()
-            if err_thread is not None and err_thread.is_alive():
-                err_thread.join(timeout=1.0)
-            with session.lock:
-                session.process = None
-            manifest_file.unlink(missing_ok=True)
+        run_worker_subprocess(self, loop, dataset_id, session, manifest_file, model_name, context)
 
     def list_active_sessions(self) -> list[StatusT]:
         with self._sessions_lock:
@@ -466,3 +263,6 @@ class BaseDatasetWorkerManager[StatusT: WorkerJobStatus]:
                     yield ": keepalive\n\n"
         finally:
             session.subscribers.discard(queue)
+
+
+__all__ = ["BaseDatasetWorkerManager", "WorkerSession", "format_tqdm_status"]

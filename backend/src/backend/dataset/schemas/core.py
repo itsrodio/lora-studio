@@ -1,0 +1,155 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+ItemStatus = Literal["ready", "tagged", "excluded"]
+ImageTransformOperation = Literal[
+    "rotate_cw",
+    "rotate_ccw",
+    "flip_horizontal",
+    "flip_vertical",
+    "apply_crop",
+    "revert_original",
+]
+
+
+class CropBox(BaseModel):
+    x: float = Field(ge=0.0, lt=1.0)
+    y: float = Field(ge=0.0, lt=1.0)
+    width: float = Field(gt=0.0, le=1.0)
+    height: float = Field(gt=0.0, le=1.0)
+    aspect_label: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_bounds(self) -> CropBox:
+        if self.x + self.width > 1.001 or self.y + self.height > 1.001:
+            raise ValueError("CropBox exceeds normalized image bounds (x+width and y+height <= 1)")
+        return self
+
+
+class DatasetCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=500)
+    trigger_word: str = Field(default="", max_length=120)
+    target_resolution: int = Field(default=1024, ge=256, le=2048)
+
+    @field_validator("name")
+    @classmethod
+    def _non_blank_name(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("Dataset name cannot be blank")
+        return stripped
+
+
+class DatasetUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+    trigger_word: str | None = Field(default=None, max_length=120)
+    target_resolution: int | None = Field(default=None, ge=256, le=2048)
+
+    @field_validator("name")
+    @classmethod
+    def _non_blank_name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("Dataset name cannot be blank")
+        return stripped
+
+
+class DatasetSummary(BaseModel):
+    id: str
+    name: str
+    description: str
+    trigger_word: str
+    target_resolution: int
+    item_count: int
+    tagged_count: int
+    excluded_count: int
+    created_at: str
+    updated_at: str
+
+
+class DatasetItem(BaseModel):
+    id: str
+    dataset_id: str
+    source_path: str
+    original_path: str | None = None
+    has_original_backup: bool = False
+    filename: str
+    width: int
+    height: int
+    effective_width: int = 0
+    effective_height: int = 0
+    aspect_ratio: float
+    bucket_label: str
+    caption: str
+    tags: list[str]
+    crop: CropBox | None = None
+    has_thumb: bool = False
+    thumb_url: str
+    image_url: str
+    status: ItemStatus
+    file_size: int
+    crop_loss_pct: float = 0.0
+    is_low_res: bool = False
+    blur_score: float | None = None
+    is_blurry: bool = False
+    dhash: str | None = None
+    sha256: str | None = None
+    created_at: str
+
+
+class DatasetItemUpdate(BaseModel):
+    caption: str | None = None
+    tags: list[str] | None = None
+    crop: CropBox | None = None
+    clear_crop: bool = False
+    status: ItemStatus | None = None
+
+
+class ImageTransformRequest(BaseModel):
+    operation: ImageTransformOperation
+    crop: CropBox | None = None
+
+
+class ImportFolderRequest(BaseModel):
+    folder_path: str = Field(min_length=1)
+    recursive: bool = False
+
+
+class ImportPathsRequest(BaseModel):
+    paths: list[str] = Field(min_length=1)
+    recursive: bool = True
+
+
+class CollectionImportPathsRequest(BaseModel):
+    paths: list[str] = Field(min_length=1)
+    name: str | None = Field(default=None, max_length=120)
+
+
+class ImportResult(BaseModel):
+    imported_count: int
+    skipped_count: int
+    errors: list[str] = Field(default_factory=list)
+    items: list[DatasetItem] = Field(default_factory=list)
+
+
+class CollectionImportResult(BaseModel):
+    dataset: DatasetSummary
+    import_result: ImportResult
+    from_manifest: bool = False
+    inferred_source: str = "archive"
+
+
+class DeleteItemsRequest(BaseModel):
+    item_ids: list[str] = Field(min_length=1)
+
+
+class BatchStatusRequest(BaseModel):
+    status: ItemStatus
+    item_ids: list[str] = Field(min_length=1)

@@ -1,0 +1,369 @@
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from backend.config import get_engines_dir
+from backend.process_utils import (
+    apply_no_color_env,
+    clean_subprocess_line,
+    terminate_process_tree,
+)
+from backend.runners.ai_toolkit.config_builder import (
+    _resolve_ai_toolkit_run_py,
+    export_dataset_for_training,
+)
+from backend.runners.ai_toolkit.log_parser import (
+    format_subprocess_exit_error,
+    parse_training_log_line,
+    parse_training_phase_line,
+)
+from backend.runners.ai_toolkit.storage import (
+    _SAMPLE_IMAGE_EXTS,
+    _find_latest_safetensors,
+    _now_iso,
+    _scan_samples,
+)
+from backend.runners.engine_installer import inspect_ai_toolkit_engine
+from backend.runners.schemas import TrainingConfig
+from backend.system.ml_runtime import format_exception
+from backend.system.settings import build_hf_env
+
+if TYPE_CHECKING:
+    from backend.runners.ai_toolkit.manager import TrainingManager, _ActiveJob
+
+
+def run_ai_toolkit_subprocess(
+    manager: TrainingManager,
+    loop: asyncio.AbstractEventLoop,
+    job_id: str,
+    active: _ActiveJob,
+    runner_py: str,
+    venv_dir: Path | None,
+    run_py: Path,
+    config_file: Path,
+    work_dir: Path,
+) -> int:
+    with active.lock:
+        if active.cancelled:
+            return 0
+
+    env = apply_no_color_env(build_hf_env())
+    env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    if venv_dir is not None:
+        env.pop("PYTHONPATH", None)
+        env.pop("PYTHONHOME", None)
+        env["VIRTUAL_ENV"] = str(venv_dir)
+        bin_dir = venv_dir / ("Scripts" if sys.platform == "win32" else "bin")
+        if bin_dir.is_dir():
+            existing_path = env.get("PATH", "")
+            env["PATH"] = f"{bin_dir}{os.pathsep}{existing_path}" if existing_path else str(bin_dir)
+
+    creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    proc: subprocess.Popen[str] | None = None
+    try:
+        proc = subprocess.Popen(
+            [runner_py, str(run_py), str(config_file)],
+            cwd=str(run_py.parent),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            bufsize=1,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            creationflags=creationflags,
+        )
+        with active.lock:
+            if active.cancelled:
+                active.process = None
+                should_abort = True
+            else:
+                active.process = proc
+                should_abort = False
+        if should_abort:
+            terminate_process_tree(proc)
+            return 0
+
+        seen_samples: set[str] = set()
+        last_sample_scan = 0.0
+
+        assert proc.stdout is not None
+        for raw_line in proc.stdout:
+            line = clean_subprocess_line(raw_line)
+            if not line:
+                continue
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(manager._emit_log, job_id, line)
+            parsed = parse_training_log_line(line)
+            if parsed:
+                with active.lock:
+                    active.current_step = parsed["step"]
+                point = manager._record_metric(
+                    job_id,
+                    step=parsed["step"],
+                    total_steps=parsed["total_steps"],
+                    loss=parsed["loss"],
+                    lr=parsed["learning_rate"],
+                    steps_per_sec=parsed["steps_per_sec"],
+                )
+                with contextlib.suppress(RuntimeError):
+                    loop.call_soon_threadsafe(manager._set_phase, job_id, "training", None, None)
+                    loop.call_soon_threadsafe(
+                        manager._broadcast,
+                        job_id,
+                        {
+                            "type": "metric",
+                            "metric": point.model_dump(),
+                            "current_step": parsed["step"],
+                            "total_steps": parsed["total_steps"],
+                            "steps_per_sec": parsed["steps_per_sec"],
+                        },
+                    )
+            else:
+                with active.lock:
+                    cur_step = active.current_step
+                phase_info = parse_training_phase_line(line, cur_step)
+                if phase_info is not None:
+                    phase_name, phase_msg, phase_pct = phase_info
+                    with contextlib.suppress(RuntimeError):
+                        loop.call_soon_threadsafe(
+                            manager._set_phase,
+                            job_id,
+                            phase_name,
+                            phase_msg,
+                            phase_pct,
+                            True,
+                        )
+
+            now_mono = time.monotonic()
+            if now_mono - last_sample_scan >= 2.5 or "sample" in line.lower():
+                last_sample_scan = now_mono
+                for sample in _scan_samples(job_id, work_dir):
+                    if sample.filename not in seen_samples:
+                        seen_samples.add(sample.filename)
+                        with contextlib.suppress(RuntimeError):
+                            loop.call_soon_threadsafe(
+                                manager._broadcast,
+                                job_id,
+                                {"type": "sample", "sample": sample.model_dump()},
+                            )
+
+        # Final sample pass after process exit
+        for sample in _scan_samples(job_id, work_dir):
+            if sample.filename not in seen_samples:
+                seen_samples.add(sample.filename)
+                with contextlib.suppress(RuntimeError):
+                    loop.call_soon_threadsafe(
+                        manager._broadcast,
+                        job_id,
+                        {"type": "sample", "sample": sample.model_dump()},
+                    )
+
+        return proc.wait()
+    finally:
+        if proc is not None:
+            if proc.poll() is None:
+                terminate_process_tree(proc)
+            if proc.stdout is not None:
+                with contextlib.suppress(Exception):
+                    proc.stdout.close()
+        with active.lock:
+            if active.process is proc:
+                active.process = None
+
+
+async def execute_job(
+    manager: TrainingManager,
+    job_id: str,
+    config: TrainingConfig,
+    work_dir: Path,
+    dataset_dir: Path,
+    output_dir: Path,
+    yaml_content: str,
+    *,
+    reuse_existing_export: bool = False,
+    resuming: bool = False,
+) -> None:
+    from backend.runners import ai_toolkit as _ai_toolkit_pkg
+    from backend.runners.ai_toolkit.manager import _ActiveJob
+
+    active = manager._active.setdefault(job_id, _ActiveJob())
+    try:
+        if reuse_existing_export:
+            existing_count = sum(
+                1
+                for p in dataset_dir.iterdir()
+                if p.is_file() and p.suffix.lower() in _SAMPLE_IMAGE_EXTS
+            )
+            manager._set_phase(
+                job_id,
+                "exporting",
+                "Reusing exported dataset & cached latents..."
+                if resuming
+                else "Reusing exported dataset...",
+            )
+            manager._emit_log(
+                job_id,
+                f"[LoRA Studio] Reusing {existing_count} exported image(s) in {dataset_dir}",
+            )
+        else:
+            manager._set_phase(job_id, "exporting", "Exporting dataset images and captions...")
+            manager._emit_log(job_id, f"[LoRA Studio] Exporting dataset '{config.dataset_id}'...")
+            exported_count = await asyncio.to_thread(
+                export_dataset_for_training,
+                config.dataset_id,
+                dataset_dir,
+                config.trigger_word,
+            )
+            manager._emit_log(
+                job_id,
+                f"[LoRA Studio] Exported {exported_count} image/caption pair(s) to {dataset_dir}",
+            )
+
+        with active.lock:
+            cancelled_after_export = active.cancelled
+        if cancelled_after_export:
+            await asyncio.to_thread(
+                manager._update_job_fields, job_id, status="stopped", finished_at=_now_iso()
+            )
+            manager._broadcast(job_id, {"type": "status", "status": "stopped"})
+            return
+
+        config_file = work_dir / "config.yaml"
+        await asyncio.to_thread(config_file.write_text, yaml_content, "utf-8")
+        manager._emit_log(job_id, f"[LoRA Studio] Wrote ai-toolkit config to {config_file}")
+
+        await asyncio.to_thread(
+            manager._update_job_fields, job_id, status="running", started_at=_now_iso()
+        )
+        manager._set_phase(
+            job_id,
+            "training" if config.dry_run else "starting",
+            "Running dry-run verification..."
+            if config.dry_run
+            else "Starting ostris/ai-toolkit & preparing model...",
+        )
+        manager._broadcast(job_id, {"type": "status", "status": "running"})
+
+        if config.dry_run:
+            await manager._run_dry_run(job_id, config, work_dir, output_dir, active)
+            return
+
+        run_py = _resolve_ai_toolkit_run_py(config.ai_toolkit_path)
+        if run_py is None:
+            err = (
+                "ostris/ai-toolkit was not found. Click 'Install ai-toolkit' in Training "
+                f"Studio to install it into {get_engines_dir() / 'ai-toolkit'} "
+                "(or set AI_TOOLKIT_PATH), or enable Dry-Run Verification to test the pipeline."
+            )
+            manager._emit_log(job_id, f"[Error] {err}")
+            await asyncio.to_thread(
+                manager._update_job_fields,
+                job_id,
+                status="failed",
+                error_message=err,
+                finished_at=_now_iso(),
+            )
+            manager._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
+            return
+
+        engine_health = await asyncio.to_thread(inspect_ai_toolkit_engine, config.ai_toolkit_path)
+        resolved_py, uses_dedicated_venv, venv_dir = _ai_toolkit_pkg.resolve_ai_toolkit_python(
+            run_py.parent
+        )
+        if resolved_py is None or not engine_health.ready:
+            missing_str = ", ".join(engine_health.missing_packages)
+            detail = (
+                f"Missing required packages: {missing_str}."
+                if missing_str
+                else "No isolated Python environment was found for ai-toolkit."
+            )
+            err = (
+                f"ostris/ai-toolkit environment at {run_py.parent} is not ready. {detail} "
+                "Use 'Install / Repair Dependencies' in Training Studio."
+            )
+            manager._emit_log(job_id, f"[Error] {err}")
+            await asyncio.to_thread(
+                manager._update_job_fields,
+                job_id,
+                status="failed",
+                error_message=err,
+                finished_at=_now_iso(),
+            )
+            manager._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
+            return
+
+        runner_py = str(resolved_py)
+        venv_kind = "dedicated ai-toolkit .venv" if uses_dedicated_venv else "shared ml-venv"
+        manager._emit_log(
+            job_id,
+            f"[LoRA Studio] Launching ({venv_kind}): {runner_py} {run_py} {config_file}",
+        )
+        loop = asyncio.get_running_loop()
+        rc = await asyncio.to_thread(
+            manager._run_ai_toolkit_subprocess,
+            loop,
+            job_id,
+            active,
+            runner_py,
+            venv_dir,
+            run_py,
+            config_file,
+            work_dir,
+        )
+        artifact = await asyncio.to_thread(_find_latest_safetensors, work_dir)
+        with active.lock:
+            was_cancelled = active.cancelled
+        if was_cancelled:
+            await asyncio.to_thread(
+                manager._update_job_fields,
+                job_id,
+                status="stopped",
+                output_path=str(artifact) if artifact else None,
+                finished_at=_now_iso(),
+            )
+            manager._broadcast(job_id, {"type": "status", "status": "stopped"})
+        elif rc == 0:
+            await asyncio.to_thread(
+                manager._update_job_fields,
+                job_id,
+                status="completed",
+                current_step=config.steps,
+                output_path=str(artifact) if artifact else None,
+                finished_at=_now_iso(),
+            )
+            manager._broadcast(job_id, {"type": "status", "status": "completed"})
+        else:
+            err = format_subprocess_exit_error(rc, list(active.logs))
+            manager._emit_log(job_id, f"[Error] {err}")
+            await asyncio.to_thread(
+                manager._update_job_fields,
+                job_id,
+                status="failed",
+                error_message=err,
+                output_path=str(artifact) if artifact else None,
+                finished_at=_now_iso(),
+            )
+            manager._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
+    except Exception as exc:
+        err = format_exception(exc)
+        manager._emit_log(job_id, f"[Error] {err}")
+        await asyncio.to_thread(
+            manager._update_job_fields,
+            job_id,
+            status="failed",
+            error_message=err,
+            finished_at=_now_iso(),
+        )
+        manager._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
+    finally:
+        with active.lock:
+            active.process = None

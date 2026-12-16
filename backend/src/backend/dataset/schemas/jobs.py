@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+AutotagModel = Literal["florence2", "qwen25vl3b", "qwen25vl", "joycaption", "heuristic"]
+AutotagQuantization = Literal["4bit", "bf16", "fp16", "none"]
+AutotagPromptStyle = Literal["detailed", "booru_tags", "concise"]
+AutotagStatusType = Literal["idle", "running", "completed", "cancelled", "failed"]
+AutoCropModel = Literal["florence2", "heuristic"]
+AutoCropAspect = Literal[
+    "auto_bucket",
+    "1:1",
+    "4:5",
+    "5:4",
+    "3:4",
+    "4:3",
+    "2:3",
+    "3:2",
+    "9:16",
+    "16:9",
+]
+UpscaleModel = Literal["realesrgan_x2", "realesrgan_x4", "ultrasharp_x4", "lanczos"]
+ExportFormat = Literal["flat", "kohya", "huggingface"]
+ExportImageFormat = Literal["original", "png", "jpg", "webp"]
+
+
+class AutotagStartRequest(BaseModel):
+    model: AutotagModel = "florence2"
+    quantization: AutotagQuantization = "4bit"
+    prompt_style: AutotagPromptStyle = "detailed"
+    overwrite_existing: bool = False
+    trigger_word: str | None = None
+    clean_vlm_filler: bool = True
+    custom_prompt: str | None = Field(default=None, max_length=1000)
+    ignore_traits: str | None = Field(default=None, max_length=500)
+    strip_phrases: list[str] = Field(default_factory=list)
+    item_ids: list[str] | None = None
+
+
+class WorkerJobStatus(BaseModel):
+    job_id: str | None = None
+    dataset_id: str
+    status: AutotagStatusType = "idle"
+    model: str | None = None
+    processed: int = 0
+    total: int = 0
+    message: str = ""
+    error: str | None = None
+
+
+class AutotagJobStatus(WorkerJobStatus):
+    pass
+
+
+class AutoCropStartRequest(BaseModel):
+    model: AutoCropModel = "florence2"
+    aspect: AutoCropAspect = "auto_bucket"
+    subject_prompt: str = Field(default="person, face", max_length=200)
+    padding: float = Field(default=0.18, ge=0.0, le=0.5)
+    overwrite_existing: bool = False
+    item_ids: list[str] | None = None
+
+
+class AutoCropJobStatus(WorkerJobStatus):
+    pass
+
+
+class UpscaleStartRequest(BaseModel):
+    model: UpscaleModel = "realesrgan_x2"
+    scale: int = Field(default=2, ge=2, le=4)
+    only_low_res: bool = True
+    min_short_side: int | None = Field(default=None, ge=256, le=2048)
+    item_ids: list[str] | None = None
+
+
+class UpscaleJobStatus(WorkerJobStatus):
+    pass
+
+
+class DatasetExportRequest(BaseModel):
+    format: ExportFormat = "flat"
+    image_format: ExportImageFormat = "original"
+    apply_crops: bool = True
+    include_excluded: bool = False
+    only_tagged: bool = False
+    rename_sequential: bool = False
+    kohya_repeats: int = Field(default=10, ge=1, le=500)
+    max_resolution: int | None = Field(default=None, ge=256, le=4096)
+    include_manifest: bool = True
+    custom_filename: str | None = Field(default=None, max_length=120)
+    item_ids: list[str] | None = None
+
+
+class DatasetExportFolderRequest(DatasetExportRequest):
+    destination_path: str = Field(min_length=1)
+
+
+class DatasetExportResult(BaseModel):
+    exported_count: int
+    skipped_count: int
+    output_path: str
+    format: ExportFormat
+    total_bytes: int
