@@ -1,0 +1,357 @@
+import { useCallback } from "react";
+import { toast } from "sonner";
+import { TRANSFORM_SUCCESS_LABELS } from "@/features/dataset/studio/datasetStudioConstants";
+import {
+  api,
+  type BucketDistributionResponse,
+  type CropBox,
+  type DatasetAnalyticsResponse,
+  type DatasetItem,
+  type DatasetSummary,
+  type ImageTransformRequest,
+  type TagFrequency,
+  type TagFrequencyMode,
+} from "@/lib/api";
+import type { StudioRoute } from "@/lib/router";
+
+interface UseDatasetMutationsParams {
+  activeDatasetId: string | null;
+  items: DatasetItem[];
+  selectedIds: Set<string>;
+  activeItemId: string | null;
+  tagMode: TagFrequencyMode;
+  deleteDatasetTarget: DatasetSummary | null;
+  deleteItemTargets: string[] | null;
+  setDeleteDatasetTarget: (target: DatasetSummary | null) => void;
+  setDeleteItemTargets: (targets: string[] | null) => void;
+  setSelectedIds: (updater: Set<string> | ((prev: Set<string>) => Set<string>)) => void;
+  setActiveItemId: (id: string | null) => void;
+  setTags: (tags: TagFrequency[]) => void;
+  setBuckets: (buckets: BucketDistributionResponse | null) => void;
+  setAnalytics: (analytics: DatasetAnalyticsResponse | null) => void;
+  replaceUpdatedItem: (item: DatasetItem) => void;
+  bumpImageRevision: (itemId: string) => void;
+  clearDatasetContents: () => void;
+  loadDatasets: () => Promise<void>;
+  loadDatasetContents: (datasetId: string) => Promise<void>;
+  navigateToDataset: (datasetId: string) => void;
+  onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
+}
+
+/**
+ * Encapsulate dataset/item CRUD, transforms, caption editing, and batch cleanup API actions.
+ */
+export function useDatasetMutations({
+  activeDatasetId,
+  items,
+  selectedIds,
+  activeItemId,
+  tagMode,
+  deleteDatasetTarget,
+  deleteItemTargets,
+  setDeleteDatasetTarget,
+  setDeleteItemTargets,
+  setSelectedIds,
+  setActiveItemId,
+  setTags,
+  setBuckets,
+  setAnalytics,
+  replaceUpdatedItem,
+  bumpImageRevision,
+  clearDatasetContents,
+  loadDatasets,
+  loadDatasetContents,
+  navigateToDataset,
+  onNavigateRoute,
+}: UseDatasetMutationsParams) {
+  const handleCreateDataset = async (payload: {
+    name: string;
+    trigger_word: string;
+    target_resolution: number;
+  }) => {
+    try {
+      const created = await api.createDataset({
+        ...payload,
+        description: "",
+      });
+      await loadDatasets();
+      navigateToDataset(created.id);
+      toast.success(`Created dataset "${created.name}"`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create dataset");
+      throw err;
+    }
+  };
+
+  const handleConfirmDeleteDataset = async () => {
+    if (!deleteDatasetTarget) return;
+    const id = deleteDatasetTarget.id;
+    const name = deleteDatasetTarget.name;
+    setDeleteDatasetTarget(null);
+    try {
+      await api.deleteDataset(id);
+      setSelectedIds(new Set());
+      setActiveItemId(null);
+      await loadDatasets();
+      if (activeDatasetId === id) {
+        clearDatasetContents();
+        onNavigateRoute(
+          { tab: "datasets", datasetId: null, itemId: null, view: "gallery" },
+          { replace: true },
+        );
+      }
+      toast.success(`Deleted dataset "${name}"`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete dataset");
+    }
+  };
+
+  const handleSaveItemCaption = useCallback(
+    async (itemId: string, caption: string) => {
+      if (!activeDatasetId) return;
+      try {
+        const updated = await api.updateItem(activeDatasetId, itemId, {
+          caption,
+          clear_crop: false,
+        });
+        replaceUpdatedItem(updated);
+        void Promise.all([
+          api.getDatasetTags(activeDatasetId, tagMode).then(setTags),
+          api.getDatasetAnalytics(activeDatasetId).then(setAnalytics),
+          loadDatasets(),
+        ]).catch(() => {});
+        toast.success("Caption saved");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to save caption");
+      }
+    },
+    [activeDatasetId, loadDatasets, replaceUpdatedItem, setAnalytics, setTags, tagMode],
+  );
+
+  const handleToggleExclude = async (item: DatasetItem) => {
+    if (!activeDatasetId) return;
+    try {
+      const nextStatus =
+        item.status === "excluded" ? (item.caption ? "tagged" : "ready") : "excluded";
+      const updated = await api.updateItem(activeDatasetId, item.id, {
+        status: nextStatus,
+        clear_crop: false,
+      });
+      replaceUpdatedItem(updated);
+      void Promise.all([
+        loadDatasets(),
+        api.getDatasetTags(activeDatasetId, tagMode).then(setTags),
+        api.getDatasetBuckets(activeDatasetId).then(setBuckets),
+        api.getDatasetAnalytics(activeDatasetId).then(setAnalytics),
+      ]).catch(() => {});
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update image status");
+    }
+  };
+
+  const handleSaveCrop = async (itemId: string, crop: CropBox | null) => {
+    if (!activeDatasetId) return;
+    try {
+      const updated = await api.updateItem(
+        activeDatasetId,
+        itemId,
+        crop ? { crop, clear_crop: false } : { clear_crop: true },
+      );
+      replaceUpdatedItem(updated);
+      void Promise.all([
+        api.getDatasetBuckets(activeDatasetId).then(setBuckets),
+        api.getDatasetAnalytics(activeDatasetId).then(setAnalytics),
+      ]).catch(() => {});
+      toast.success(crop ? "Crop frame saved" : "Crop cleared");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save crop frame");
+    }
+  };
+
+  const handleTransformImage = async (itemId: string, req: ImageTransformRequest) => {
+    if (!activeDatasetId) return;
+    try {
+      const updated = await api.transformItem(activeDatasetId, itemId, req);
+      replaceUpdatedItem(updated);
+      bumpImageRevision(itemId);
+      const dist = await api.getDatasetBuckets(activeDatasetId);
+      setBuckets(dist);
+      toast.success(TRANSFORM_SUCCESS_LABELS[req.operation]);
+      void api.getDatasetAnalytics(activeDatasetId).then(setAnalytics);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Image transform failed");
+    }
+  };
+
+  const handleBatchTrigger = async (
+    action: "prepend" | "append" | "remove",
+    triggerWord: string,
+    separator: string,
+  ) => {
+    if (!activeDatasetId || !triggerWord.trim()) return;
+    const targetIds = selectedIds.size > 0 ? Array.from(selectedIds) : undefined;
+    try {
+      const res = await api.batchTriggerWord(activeDatasetId, {
+        action,
+        trigger_word: triggerWord.trim(),
+        separator,
+        item_ids: targetIds,
+      });
+      await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+      toast.success(`Updated ${res.updated_count} caption(s)`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update trigger word");
+    }
+  };
+
+  const handleBatchReplace = async (
+    find: string,
+    replace: string,
+    opts: { caseSensitive: boolean; useRegex: boolean; dryRun?: boolean },
+  ) => {
+    if (!activeDatasetId || !find) return undefined;
+    const targetIds = selectedIds.size > 0 ? Array.from(selectedIds) : undefined;
+    try {
+      const res = await api.batchFindReplace(activeDatasetId, {
+        find,
+        replace,
+        case_sensitive: opts.caseSensitive,
+        use_regex: opts.useRegex,
+        dry_run: opts.dryRun ?? false,
+        item_ids: targetIds,
+      });
+      if (!opts.dryRun) {
+        await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+        toast.success(`Replaced text in ${res.updated_count} caption(s)`);
+      }
+      return {
+        matched_count: res.matched_count ?? res.updated_count,
+        preview_samples: res.preview_samples ?? [],
+      };
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Find & replace failed");
+      return undefined;
+    }
+  };
+
+  const handleBatchClean = async (opts: {
+    useDefaultBlacklist: boolean;
+    customPhrases: string[];
+    deduplicateTags: boolean;
+    dryRun?: boolean;
+  }) => {
+    if (!activeDatasetId) return undefined;
+    const targetIds = selectedIds.size > 0 ? Array.from(selectedIds) : undefined;
+    try {
+      const res = await api.batchCleanCaptions(activeDatasetId, {
+        use_default_blacklist: opts.useDefaultBlacklist,
+        custom_phrases: opts.customPhrases,
+        deduplicate_tags: opts.deduplicateTags,
+        normalize_whitespace: true,
+        dry_run: opts.dryRun ?? false,
+        item_ids: targetIds,
+      });
+      if (!opts.dryRun) {
+        await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+        toast.success(`Cleaned ${res.updated_count} caption(s)`);
+      }
+      return {
+        matched_count: res.matched_count ?? res.updated_count,
+        preview_samples: res.preview_samples ?? [],
+      };
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Caption cleanup failed");
+      return undefined;
+    }
+  };
+
+  const handleUndoBatch = async () => {
+    if (!activeDatasetId) return;
+    try {
+      const res = await api.undoBatchCaptions(activeDatasetId);
+      await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+      toast.success(`Reverted ${res.updated_count} caption(s)`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to undo batch edit");
+    }
+  };
+
+  const handleRescanQuality = async () => {
+    if (!activeDatasetId) return;
+    try {
+      const res = await api.analyzeDatasetQuality(activeDatasetId, true);
+      await loadDatasetContents(activeDatasetId);
+      toast.success(`Analyzed ${res.analyzed_count} image(s) for sharpness & duplicates`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Quality scan failed");
+    }
+  };
+
+  const handleConfirmDeleteItems = async () => {
+    if (!activeDatasetId || !deleteItemTargets || deleteItemTargets.length === 0) return;
+    const ids = deleteItemTargets;
+    const idSet = new Set(ids);
+    setDeleteItemTargets(null);
+    try {
+      const res = await api.deleteItems(activeDatasetId, ids);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
+      if (activeItemId && idSet.has(activeItemId)) {
+        setActiveItemId(null);
+      }
+      await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+      toast.success(`Removed ${res.updated_count} image(s)`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to remove images");
+    }
+  };
+
+  const handleDeleteSinglePhoto = async (itemId: string) => {
+    if (!activeDatasetId) return;
+    const idx = items.findIndex((it) => it.id === itemId);
+    const nextPhoto = items[idx + 1] ?? items[idx - 1] ?? null;
+    try {
+      await api.deleteItems(activeDatasetId, [itemId]);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(itemId);
+        return next;
+      });
+      if (activeItemId === itemId) setActiveItemId(null);
+      await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+      toast.success("Removed image from dataset");
+      onNavigateRoute(
+        nextPhoto
+          ? {
+              tab: "datasets",
+              datasetId: activeDatasetId,
+              itemId: nextPhoto.id,
+              view: "gallery",
+            }
+          : { tab: "datasets", datasetId: activeDatasetId, itemId: null, view: "gallery" },
+        { replace: true },
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to remove image");
+    }
+  };
+
+  return {
+    handleCreateDataset,
+    handleConfirmDeleteDataset,
+    handleSaveItemCaption,
+    handleToggleExclude,
+    handleSaveCrop,
+    handleTransformImage,
+    handleBatchTrigger,
+    handleBatchReplace,
+    handleBatchClean,
+    handleUndoBatch,
+    handleRescanQuality,
+    handleConfirmDeleteItems,
+    handleDeleteSinglePhoto,
+  };
+}
