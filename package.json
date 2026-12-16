@@ -1,6 +1,6 @@
 {
   "name": "lora-studio",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Local-first desktop workspace for preparing image datasets, configuring LoRA training runs, and monitoring hardware utilization.",
   "keywords": [

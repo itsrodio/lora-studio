@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.2.1](https://github.com/itsrodio/lora-studio/compare/v1.2.0...v1.2.1) (2026-12-16)
+
+
+### 🐛 Bug Fixes
+
+* **dataset:** cap low-res threshold at the assigned bucket's short side ([#45](https://github.com/itsrodio/lora-studio/issues/45)) ([f3bf472](https://github.com/itsrodio/lora-studio/commit/f3bf472b6b6b030259d150f0c3a9a2e27d1c4fcc))
+
+
+### 📚 Documentation
+
+* **examples:** add demo dataset archive for trying Dataset Studio ([#44](https://github.com/itsrodio/lora-studio/issues/44)) ([1334f59](https://github.com/itsrodio/lora-studio/commit/1334f5977d65efcfc1da9d1f8afc8517df62d8e1))
+* **readme:** add Dataset Studio preview GIF ([#42](https://github.com/itsrodio/lora-studio/issues/42)) ([d803eea](https://github.com/itsrodio/lora-studio/commit/d803eeae0f28f214a008d29e420d5cbf308f921d))
+
 ## [1.2.0](https://github.com/itsrodio/lora-studio/compare/v1.1.0...v1.2.0) (2026-12-16)
 
 
