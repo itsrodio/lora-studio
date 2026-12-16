@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.2.0](https://github.com/itsrodio/lora-studio/compare/v1.1.0...v1.2.0) (2026-12-16)
+
+
+### 🚀 Features
+
+* **rocm:** add AMD ROCm GPU telemetry and training support ([#40](https://github.com/itsrodio/lora-studio/issues/40)) ([6cf2f15](https://github.com/itsrodio/lora-studio/commit/6cf2f15811f01a59d45693fd7ae413a5d8a059ec))
+
+
+### 🐛 Bug Fixes
+
+* **ci:** update ubuntu apt microsoft repo configuration ([#41](https://github.com/itsrodio/lora-studio/issues/41)) ([0d0d6fe](https://github.com/itsrodio/lora-studio/commit/0d0d6fea978ecad5bb4266d8db923bd049601a72))
+
+
+### 🎨 UI
+
+* **dashboard:** auto-hide completed runtime install progress bars ([#29](https://github.com/itsrodio/lora-studio/issues/29)) ([34b8b07](https://github.com/itsrodio/lora-studio/commit/34b8b07b01532c3a7586739dba99b28ab178f516))
+
+
+### 🛠 Refactors
+
+* **backend:** decompose monolithic modules into domain packages ([#32](https://github.com/itsrodio/lora-studio/issues/32)) ([4d34a49](https://github.com/itsrodio/lora-studio/commit/4d34a49086c047b7baf780c7afedad1ccc742678))
+* **dataset:** decompose modals, gallery, buckets, and inspector ([#38](https://github.com/itsrodio/lora-studio/issues/38)) ([d94615b](https://github.com/itsrodio/lora-studio/commit/d94615bdae9560428ec5a8753c7275b610a7f585))
+* **dataset:** decompose PhotoDetailView and DatasetStudio ([#39](https://github.com/itsrodio/lora-studio/issues/39)) ([c8e1b14](https://github.com/itsrodio/lora-studio/commit/c8e1b14fbaa2ef3953507b8323eec7970acd4011))
+* **settings:** decompose SettingsModal and ModelsStorageSection ([#36](https://github.com/itsrodio/lora-studio/issues/36)) ([1d13335](https://github.com/itsrodio/lora-studio/commit/1d1333546609ec784c340dc6537bcb8d5253c2db))
+* **training:** decompose TrainingStudio and TrainingMonitor ([#37](https://github.com/itsrodio/lora-studio/issues/37)) ([68b8bc6](https://github.com/itsrodio/lora-studio/commit/68b8bc63ef3d785d54b1f44c8b8a783b700ad55a))
+* **web:** decompose api client, jobs dock, and system dashboard ([#34](https://github.com/itsrodio/lora-studio/issues/34)) ([ec9eae0](https://github.com/itsrodio/lora-studio/commit/ec9eae04eae389a7d99acc4889d636116d394d0d))
+
+
+### ⚙️ CI
+
+* **release:** pass releaseId to tauri-action to preserve release notes ([#30](https://github.com/itsrodio/lora-studio/issues/30)) ([5731dee](https://github.com/itsrodio/lora-studio/commit/5731dee07b5feabaf45a9eafc17a707282e23827))
+
 ## [1.1.0](https://github.com/itsrodio/lora-studio/compare/v1.0.0...v1.1.0) (2026-12-15)
 
 
