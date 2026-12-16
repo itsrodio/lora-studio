@@ -4,133 +4,20 @@ import asyncio
 import contextlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import threading
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
-from backend.config import get_ml_python, get_ml_venv_dir
 from backend.process_utils import (
     apply_no_color_env,
     clean_subprocess_line,
     terminate_process_tree,
 )
+from backend.system.ml_runtime.installer import _InstallCancelledError, run_vlm_install_steps
 from backend.system.schemas import RuntimeInstallStatus
-
-_PYTORCH_CU124_INDEX = "https://download.pytorch.org/whl/cu124"
-
-
-def format_exception(exc: Exception) -> str:
-    msg = str(exc).strip()
-    return f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__
-
-
-def inspect_ml_venv() -> dict[str, Any]:
-    """Quickly inspect packages installed in the isolated ml-venv without importing torch."""
-    py = get_ml_python()
-    if py is None:
-        return {
-            "installed": False,
-            "python_path": None,
-            "torch_installed": False,
-            "torch_version": None,
-            "torch_cuda_available": False,
-            "transformers_installed": False,
-            "bitsandbytes_installed": False,
-            "spandrel_installed": False,
-        }
-
-    venv_dir = get_ml_venv_dir()
-    site_packages = (
-        venv_dir / "Lib" / "site-packages"
-        if sys.platform == "win32"
-        else next(venv_dir.glob("lib/python*/site-packages"), venv_dir / "lib")
-    )
-
-    def _has_pkg(name: str) -> bool:
-        return (site_packages / name).exists() or any(site_packages.glob(f"{name}-*.dist-info"))
-
-    torch_installed = _has_pkg("torch")
-    torch_version: str | None = None
-    torch_cuda = False
-    if torch_installed:
-        for dist_info in site_packages.glob("torch-*.dist-info"):
-            meta = dist_info / "METADATA"
-            if meta.is_file():
-                for line in meta.read_text(encoding="utf-8", errors="ignore").splitlines():
-                    if line.startswith("Version:"):
-                        torch_version = line.split(":", 1)[1].strip()
-                        torch_cuda = "+cu" in torch_version
-                        break
-            if torch_version:
-                break
-
-    return {
-        "installed": True,
-        "python_path": str(py),
-        "torch_installed": torch_installed,
-        "torch_version": torch_version,
-        "torch_cuda_available": torch_cuda,
-        "transformers_installed": _has_pkg("transformers"),
-        "bitsandbytes_installed": _has_pkg("bitsandbytes"),
-        "spandrel_installed": _has_pkg("spandrel"),
-    }
-
-
-def find_uv() -> str | None:
-    env_uv = os.environ.get("LORA_STUDIO_UV_BIN", "").strip()
-    if env_uv and Path(env_uv).is_file():
-        return env_uv
-    found = shutil.which("uv")
-    if found:
-        return found
-    bin_name = "uv.exe" if sys.platform == "win32" else "uv"
-    for candidate in [
-        Path.home() / ".local" / "bin" / bin_name,
-        Path.home() / ".cargo" / "bin" / bin_name,
-    ]:
-        if candidate.is_file():
-            return str(candidate)
-    return None
-
-
-_find_uv = find_uv
-
-
-def resolve_python_312_arg() -> str:
-    """Resolve a concrete Python 3.12 interpreter path when available.
-
-    On Windows, launching the app elevated (e.g. from the MSI installer) causes
-    `uv` to fail with `os error 448` (untrusted mount point) when inspecting
-    user-owned junctions like `cpython-3.12-windows-x86_64-none` inside
-    `%APPDATA%\\uv\\python`. Passing the concrete `cpython-3.12.x` directory
-    directly bypasses the junction.
-    """
-    if sys.platform == "win32":
-        appdata = os.environ.get("APPDATA")
-        if appdata:
-            uv_py_dir = Path(appdata) / "uv" / "python"
-            if uv_py_dir.is_dir():
-                for entry in sorted(uv_py_dir.glob("cpython-3.12.*"), reverse=True):
-                    if entry.is_symlink() or (
-                        hasattr(entry, "is_junction") and entry.is_junction()
-                    ):
-                        continue
-                    candidate = entry / "python.exe"
-                    if candidate.is_file():
-                        return str(candidate)
-    return "3.12"
-
-
-_resolve_python_312_arg = resolve_python_312_arg
-
-
-class _InstallCancelledError(RuntimeError):
-    pass
 
 
 @dataclass
@@ -310,111 +197,7 @@ class MlRuntimeManager:
                     self._state.process = None
 
     def _run_install_thread(self, loop: asyncio.AbstractEventLoop, has_nvidia_gpu: bool) -> None:
-        from backend.system.profiler import invalidate_environment_cache
-
-        try:
-            uv_bin = _find_uv()
-            if not uv_bin:
-                raise RuntimeError("`uv` binary was not found on PATH.")
-
-            venv_dir = get_ml_venv_dir()
-            py_path = get_ml_python()
-            if py_path is None:
-                python_arg = _resolve_python_312_arg()
-                self._run_cmd(
-                    loop,
-                    [uv_bin, "venv", str(venv_dir), "--python", python_arg],
-                    "Creating isolated Python 3.12 environment (ml-venv)...",
-                    10,
-                    25,
-                )
-                py_path = get_ml_python()
-                if py_path is None:
-                    raise RuntimeError(f"Failed to locate python inside {venv_dir}")
-
-            # 1. Install PyTorch (CUDA 12.4 wheel on NVIDIA systems, else default CPU)
-            torch_cmd = [
-                uv_bin,
-                "pip",
-                "install",
-                "--python",
-                str(py_path),
-                "torch",
-                "torchvision",
-            ]
-            if has_nvidia_gpu:
-                torch_cmd.extend(["--index-url", _PYTORCH_CU124_INDEX])
-
-            self._run_cmd(
-                loop,
-                torch_cmd,
-                "Installing PyTorch" + (" (CUDA 12.4)..." if has_nvidia_gpu else " (CPU)..."),
-                25,
-                65,
-            )
-
-            # 2. Install VLM stack (keep CUDA index so uv does not replace torch with CPU wheel)
-            vlm_pkgs = [
-                "transformers>=4.49.0",
-                "accelerate>=1.2.0",
-                "pillow>=11.0.0",
-                "qwen-vl-utils",
-                "einops",
-                "timm",
-                "sentencepiece",
-                "protobuf",
-                "safetensors",
-                "spandrel",
-            ]
-            if has_nvidia_gpu:
-                vlm_pkgs.append("bitsandbytes>=0.45.0")
-                if sys.platform == "win32":
-                    vlm_pkgs.append("triton-windows")
-
-            vlm_cmd = [uv_bin, "pip", "install", "--python", str(py_path)]
-            if has_nvidia_gpu:
-                vlm_cmd.extend(
-                    [
-                        "--extra-index-url",
-                        _PYTORCH_CU124_INDEX,
-                        "--index-strategy",
-                        "unsafe-best-match",
-                    ]
-                )
-            vlm_cmd.extend(vlm_pkgs)
-
-            self._run_cmd(
-                loop,
-                vlm_cmd,
-                "Installing Transformers, Accelerate, bitsandbytes (4-bit), and VLM helpers...",
-                65,
-                98,
-            )
-
-            invalidate_environment_cache()
-            snap = self._update_status(
-                loop,
-                status="ready",
-                progress=100,
-                message="Isolated ML VLM runtime installed and ready!",
-            )
-            self._emit(loop, {"type": "done", "status": snap})
-        except _InstallCancelledError as exc:
-            invalidate_environment_cache()
-            msg = str(exc) or "Installation cancelled."
-            self._append_log(loop, f"[Cancelled] {msg}")
-            snap = self._update_status(loop, status="failed", message=msg, error="Cancelled")
-            self._emit(loop, {"type": "error", "status": snap})
-        except Exception as exc:
-            invalidate_environment_cache()
-            err = format_exception(exc)
-            self._append_log(loop, f"[Error] {err}")
-            snap = self._update_status(loop, status="failed", message=err, error=err)
-            self._emit(loop, {"type": "error", "status": snap})
-        finally:
-            with self._state.lock:
-                self._state.process = None
-                self._state.thread = None
+        run_vlm_install_steps(self, loop, has_nvidia_gpu)
 
     def is_installing(self) -> bool:
         with self._state.lock:

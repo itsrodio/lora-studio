@@ -1,0 +1,257 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from backend.runners.diagnostics.common import (
+    _HARD_MIN_DISK_GB,
+    _MIN_RUN_OVERHEAD_GB,
+    _hf_repo_url,
+)
+from backend.runners.schemas import (
+    BaseModelOption,
+    TrainingConfig,
+    TrainingEngineHealth,
+    TrainingPreflightCheck,
+)
+from backend.system.schemas import SystemInfoResponse
+
+
+def append_gpu_checks(
+    checks: list[TrainingPreflightCheck],
+    config: TrainingConfig,
+    engine_health: TrainingEngineHealth,
+    sys_info: SystemInfoResponse,
+) -> tuple[bool, float, float]:
+    """Evaluate NVIDIA CUDA GPU availability, wheel compatibility, and bf16 support."""
+    primary_gpu = sys_info.gpus[0] if sys_info.gpus else None
+    vram_gb = (primary_gpu.vram_total_mb / 1024.0) if primary_gpu else 0.0
+    ram_gb = sys_info.memory.total_mb / 1024.0
+
+    if primary_gpu is None:
+        checks.append(
+            TrainingPreflightCheck(
+                id="gpu",
+                status="blocker",
+                title="No NVIDIA CUDA GPU detected",
+                detail=(
+                    "Real LoRA training requires a CUDA-capable GPU. Check NVIDIA drivers "
+                    "or enable Dry-Run Verification to test the pipeline."
+                ),
+            )
+        )
+    elif engine_health.torch_installed and not engine_health.torch_cuda_available:
+        checks.append(
+            TrainingPreflightCheck(
+                id="gpu",
+                status="warning",
+                title="PyTorch wheel appears CPU-only",
+                detail=(
+                    f"Detected {primary_gpu.name}, but ai-toolkit venv has "
+                    f"torch {engine_health.torch_version}. Repair dependencies to install CUDA."
+                ),
+                action="install_engine",
+                action_label="Repair Dependencies",
+            )
+        )
+    elif config.dtype == "bf16" and not primary_gpu.supports_bf16:
+        checks.append(
+            TrainingPreflightCheck(
+                id="gpu",
+                status="warning",
+                title="bf16 not natively supported on this GPU",
+                detail=(
+                    f"{primary_gpu.name} does not support native bfloat16. "
+                    "Switch Precision to float16 for stability."
+                ),
+            )
+        )
+    else:
+        checks.append(
+            TrainingPreflightCheck(
+                id="gpu",
+                status="ok",
+                title=f"{primary_gpu.name} ({vram_gb:.1f} GB VRAM)",
+                detail=(
+                    f"CUDA {primary_gpu.cuda_version or 'detected'} · System RAM {ram_gb:.1f} GB"
+                ),
+            )
+        )
+
+    return primary_gpu is not None, vram_gb, ram_gb
+
+
+def append_model_weight_checks(
+    checks: list[TrainingPreflightCheck],
+    config: TrainingConfig,
+    model_meta: BaseModelOption,
+    *,
+    custom_path_invalid: bool,
+    cached_locally: bool,
+    local_model_path: str | None,
+    hf_token_configured: bool,
+    hf_home: Path,
+) -> None:
+    """Evaluate local base model cache, custom path, and gated HF repository access."""
+    if custom_path_invalid:
+        checks.append(
+            TrainingPreflightCheck(
+                id="model_weights",
+                status="blocker",
+                title="Custom base model path not found",
+                detail=f"Path does not exist: {config.custom_model_path}",
+            )
+        )
+    elif cached_locally:
+        checks.append(
+            TrainingPreflightCheck(
+                id="model_weights",
+                status="ok",
+                title=f"{model_meta.name} cached locally",
+                detail=f"Will load directly from {local_model_path} without downloading.",
+            )
+        )
+    elif model_meta.gated and not hf_token_configured:
+        checks.append(
+            TrainingPreflightCheck(
+                id="hf_auth",
+                status="blocker",
+                title=f"{model_meta.name} requires a Hugging Face token",
+                detail=(
+                    f"{model_meta.hf_repo} is a gated repo (~{model_meta.approx_size_gb} GB). "
+                    "Accept its license on Hugging Face and save your HF_TOKEN in Settings."
+                ),
+                action="open_hf_settings",
+                action_label="Configure HF Token",
+                action_url=_hf_repo_url(model_meta.hf_repo),
+            )
+        )
+    elif model_meta.gated:
+        checks.append(
+            TrainingPreflightCheck(
+                id="model_weights",
+                status="warning",
+                title=f"Will download ~{model_meta.approx_size_gb} GB (gated repo)",
+                detail=(
+                    f"HF_TOKEN is configured. Ensure you accepted the license for "
+                    f"{model_meta.hf_repo} before starting."
+                ),
+                action="open_hf_repo",
+                action_label="License Page",
+                action_url=_hf_repo_url(model_meta.hf_repo),
+            )
+        )
+    else:
+        checks.append(
+            TrainingPreflightCheck(
+                id="model_weights",
+                status="warning",
+                title=f"Will download ~{model_meta.approx_size_gb} GB on first run",
+                detail=f"{model_meta.hf_repo} is not cached yet and will download to {hf_home}.",
+                action="open_models_settings",
+                action_label="Storage Settings",
+            )
+        )
+
+
+def append_vram_ram_and_disk_checks(
+    checks: list[TrainingPreflightCheck],
+    config: TrainingConfig,
+    model_meta: BaseModelOption,
+    *,
+    has_gpu: bool,
+    vram_gb: float,
+    ram_gb: float,
+    cached_locally: bool,
+    free_disk_gb: float,
+    disk_probe_path: Path,
+) -> None:
+    """Evaluate VRAM/RAM headroom and available disk space for weights + checkpoints."""
+    if has_gpu:
+        if model_meta.arch == "flux" and ram_gb < model_meta.min_ram_gb:
+            checks.append(
+                TrainingPreflightCheck(
+                    id="vram_ram",
+                    status="warning",
+                    title=f"Low system RAM for {model_meta.name} ({ram_gb:.1f} GB)",
+                    detail=(
+                        f"{model_meta.name} needs ~{model_meta.min_ram_gb} GB RAM during loading & "
+                        "quantization. On 16 GB RAM machines, SDXL 1.0 Base is much safer."
+                    ),
+                    action="switch_sdxl",
+                    action_label="Switch to SDXL",
+                )
+            )
+        elif vram_gb < model_meta.min_vram_gb:
+            checks.append(
+                TrainingPreflightCheck(
+                    id="vram_ram",
+                    status="warning",
+                    title=(
+                        f"{model_meta.name} recommends ≥{model_meta.min_vram_gb} GB VRAM "
+                        f"(detected {vram_gb:.1f} GB)"
+                    ),
+                    detail=(
+                        "Enable quantization, low-VRAM offloading, and 512px resolution, "
+                        "or switch to SDXL 1.0 Base."
+                    ),
+                    action="switch_sdxl" if model_meta.id != "sdxl" else "enable_low_vram",
+                    action_label="Switch to SDXL" if model_meta.id != "sdxl" else "Apply Low-VRAM",
+                )
+            )
+        elif model_meta.arch == "flux" and not config.quantize and vram_gb < 22:
+            checks.append(
+                TrainingPreflightCheck(
+                    id="vram_ram",
+                    status="warning",
+                    title="Unquantized FLUX.1 usually exceeds 16 GB VRAM",
+                    detail="Enable base model quantization and low-VRAM mode to prevent CUDA OOM.",
+                    action="enable_low_vram",
+                    action_label="Apply Low-VRAM",
+                )
+            )
+
+    required_gb = (
+        _MIN_RUN_OVERHEAD_GB
+        if cached_locally
+        else round(model_meta.approx_size_gb + _MIN_RUN_OVERHEAD_GB, 1)
+    )
+    if free_disk_gb > 0:
+        if free_disk_gb < _HARD_MIN_DISK_GB or (
+            not cached_locally and free_disk_gb < model_meta.approx_size_gb
+        ):
+            checks.append(
+                TrainingPreflightCheck(
+                    id="disk_space",
+                    status="blocker",
+                    title=f"Not enough free disk space ({free_disk_gb:.1f} GB free)",
+                    detail=(
+                        f"At least ~{required_gb:.1f} GB is needed on {disk_probe_path}. "
+                        "Free up space or move Managed Models Folder to another drive."
+                    ),
+                    action="open_models_settings",
+                    action_label="Storage Settings",
+                )
+            )
+        elif free_disk_gb < required_gb:
+            checks.append(
+                TrainingPreflightCheck(
+                    id="disk_space",
+                    status="warning",
+                    title=f"Low free disk space ({free_disk_gb:.1f} GB free)",
+                    detail=(
+                        f"Recommended ≥{required_gb:.1f} GB on {disk_probe_path} "
+                        "for model weights and LoRA checkpoints."
+                    ),
+                    action="open_models_settings",
+                    action_label="Storage Settings",
+                )
+            )
+        else:
+            checks.append(
+                TrainingPreflightCheck(
+                    id="disk_space",
+                    status="ok",
+                    title=f"{free_disk_gb:.1f} GB free disk space",
+                    detail=f"Sufficient headroom on {disk_probe_path}.",
+                )
+            )
