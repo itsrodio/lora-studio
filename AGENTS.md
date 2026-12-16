@@ -1,77 +1,57 @@
 # AGENTS.md
 
-Operational guidelines for AI coding agents working in **LoRA Studio**.
+> [!WARNING]
+> Never accept a major tradeoff or start an unsolicited massive refactor just to follow a rule in this file blindly. If a rule conflicts with keeping a change small, safe, and focused, explain the conflict and ask the user first.
 
-## Project Overview & Language
+## Meta & Language
 
-- **LoRA Studio** is a local-first desktop workspace monorepo:
-  - `apps/web` — React 19, TypeScript, Vite, Tailwind CSS v4, shadcn / Base UI
-  - `apps/desktop` — Tauri v2 (Rust) desktop shell (`src/`, `capabilities/`, `tauri.conf.json`)
-  - `backend` — FastAPI (Python 3.14+, managed with `uv`)
-  - `packages/shared-types` — OpenAPI schema & generated TypeScript API types
-- **Language**: Write all code, comments, documentation, and commit messages in **English**. Respond to the user in **Russian** unless the user switches languages.
+- Keep this file lean: add rules only for recurring agent mistakes, non-obvious repo invariants, or hazards that linters and CI cannot catch.
+- Write all code, comments, documentation, and commit messages in **English**. Respond to the user in **Russian** unless the user switches languages.
 
-## Repository Layout
+## Git Workflow
 
-- `apps/web/src/components/ui/` — vendored/shadcn UI primitives
-- `apps/web/src/components/` — shared cross-feature components
-- `apps/web/src/features/{dataset,settings,training}/` — domain feature modules
-- `apps/web/src/hooks/` & `apps/web/src/lib/` — reusable hooks and client utilities
-- `backend/src/backend/` — domain packages (`dataset/`, `runners/`, `system/`, `workers/`), core modules (`app.py`, `config.py`, `db.py`, `path_safety.py`, `process_utils.py`, `export_openapi.py`)
-- `backend/tests/` — `pytest` test suite
-- `packages/shared-types/` — `openapi.json` and `src/api.d.ts` (**generated**; never edit by hand — run `pnpm gen:types`)
-
-## Git Workflow (Strict)
-
-1. **Never commit directly to `main`.**
-2. **Conventional Branches**: Name every working branch `<type>/<short-kebab-description>`, where `<type>` matches `commitlint.config.js`:
-   `feat`, `fix`, `ui`, `refactor`, `perf`, `docs`, `test`, `ci`, `build`, `chore`, `style`, `revert`.
+1. **Never commit directly to `main`.** Never bypass Git hooks (`--no-verify`).
+2. **Conventional Branches**: Name working branches `<type>/<short-kebab-description>`, where `<type>` is from `commitlint.config.js` (`feat`, `fix`, `ui`, `refactor`, `perf`, `docs`, `test`, `ci`, `build`, `chore`, `style`, `revert`).
 3. **Branch Selection**:
-   - When `HEAD` is on `main`, fetch `origin` and branch automatically from fresh `origin/main`:
-     `git fetch origin && git checkout -b <type>/<slug> origin/main`
-   - When `HEAD` is already on a non-`main` branch, **ask the user** whether to continue on the current branch or create a new branch from `origin/main` before making edits.
+   - If `HEAD` is on `main`, fetch `origin` and branch automatically: `git fetch origin; git checkout -b <type>/<slug> origin/main`.
+   - If `HEAD` is already on a non-`main` branch, **ask the user** whether to continue on it or branch off `origin/main` before editing.
 4. **Incremental Conventional Commits**:
-   - Format: `<type>(<scope>): <concise imperative summary>` (enforced by `commitlint` via `lefthook` and parsed by `release-please`).
-   - Use `ui` for UI/UX refinements (grouped under `🎨 UI` in `CHANGELOG.md`).
-   - Commit at logical milestones as work stabilizes — e.g., core feature commit first, followed by separate commits for fixes, polish, or tests. Keep pure refactors separate from behavior changes when practical.
-   - Never bypass Git hooks (`--no-verify`).
-5. **Auto-Push to GitHub**:
-   - Push every milestone commit immediately to the remote branch (`git push -u origin <branch>` on first push, then `git push`).
+   - Format: `<type>(<scope>): <concise imperative summary>` (use `ui` for UI/UX refinements grouped under `🎨 UI` in changelog).
+   - Commit locally at logical milestones as work stabilizes (core feature first, follow-up fixes separately; keep pure refactors separate from behavior changes).
+5. **Pushing**:
+   - Push verified milestone commits to the remote feature branch (`git push -u origin <branch>`, then `git push`), and always push after full `pnpm check` when ready for review.
+   - Avoid pushing unverified WIP commits, especially when a PR is already open.
 6. **Pull Requests**:
-   - The user opens and merges PRs manually. Never run `gh pr create`, `gh pr merge`, or merge branches unless explicitly instructed.
+   - The user opens and merges PRs manually. Never run `gh pr create`, `gh pr merge`, or merge branches unless explicitly asked.
 
-## Task Decomposition
+## Project Gotchas & Invariants
 
-- Break non-trivial tasks into small, reviewable steps before editing.
-- If a request mixes unrelated concerns or requires large cross-cutting architectural changes, propose a clear split (sequential milestone commits or separate branches) and confirm with the user before proceeding.
-- Finish and verify each sub-unit cleanly before moving to the next.
+- **Generated API types**: Never edit `packages/shared-types/openapi.json` or `packages/shared-types/src/api.d.ts` by hand. Whenever FastAPI routes or Pydantic schemas change, run `pnpm gen:types` and commit the updated files (CI enforces `git diff --exit-code packages/shared-types/`).
+- **Path safety & Windows hazards**: Never pass raw user or request paths to `Path`, `os.path`, or `subprocess`. Always validate and contain them via `backend/src/backend/path_safety.py` (`validate_safe_segment`, `safe_subpath`, `safe_relpath`, `resolve_local_user_path`) — watch for drive-relative paths (`C:foo`), NTFS ADS (`:`), and reserved Windows names (`CON`, `NUL`).
+- **Subprocess & ML worker cleanup**: Never kill worker or training subprocesses with bare `proc.terminate()` or `proc.kill()` (leaks child processes on Windows). Always use `terminate_process_tree()`, `clean_subprocess_line()`, and `apply_no_color_env()` from `backend/src/backend/process_utils.py`.
+- **ReDoS-safe regexes**: Never run backtracking stdlib `re` on untrusted user regex patterns (e.g., caption find/replace); use linear-time helpers or `regex` with a timeout.
+- **Tauri capabilities & desktop lint**: When adding Tauri plugins, FS/URL scopes, or Rust commands, update `apps/desktop/capabilities/default.json` in the same commit. On a clean checkout, `tauri::generate_context!()` requires `apps/web/dist/` before `pnpm run lint:desktop` (run `pnpm run build:web` first).
+- **No type suppressions**: Never use `as any`, `@ts-ignore`, `@ts-expect-error`, or `# type: ignore` to silence type errors. Fix the underlying types or regenerate OpenAPI types.
+- **Windows PowerShell 5.1**: Terminal commands run in PowerShell 5.1 — use `;` and check `$LASTEXITCODE` instead of `&&` / `||`.
 
-## Code Structure & Modularity
+## Modularity & Legacy Large Files
 
-- **File size discipline**: Target **~300 lines** max per source file (soft guideline) and **~500 lines** hard cap. Never write 1000-line monoliths.
-  - **Exceptions**: generated files (`packages/shared-types/src/api.d.ts`, `packages/shared-types/openapi.json`, lockfiles) and vendored UI primitives (`apps/web/src/components/ui/*`).
-- **Refactor when touching large files**: If you need to add logic to a file already near or above ~300–500 lines, extract cohesive helpers, subcomponents, or submodules first rather than growing it further.
-- **Backend architecture**: Keep FastAPI route handlers thin; place business logic inside domain packages (`dataset/`, `runners/`, `system/`, `workers/`). Reuse existing shared helpers (`path_safety.py`, `process_utils.py`, `db.py`, `config.py`) instead of reimplementing path validation, process management, or DB access.
-- **Frontend architecture**: Split complex views into focused feature components, custom hooks (`hooks/`), and pure utilities (`lib/`). Compose existing primitives from `components/ui/` and shared `components/` rather than duplicating UI or state logic.
-- **DRY & clarity**: Extract shared helpers when two places need the same logic; prefer small single-purpose functions with early returns and shallow nesting.
+- Target **~300 lines** for new source files (**~500 lines** hard ceiling), excluding generated files (`packages/shared-types/*`, lockfiles) and vendored `apps/web/src/components/ui/*`.
+- Legacy views (`DatasetStudio.tsx`, `PhotoDetailView.tsx`, `TrainingStudio.tsx`, `SettingsModal.tsx`) are already large. When modifying them, extract **only** the new self-contained subcomponent, hook, or helper you are adding — never rewrite unrelated parts of a legacy file unless asked.
+- If a task mixes unrelated concerns or requires broad architectural changes, propose a split (sequential commits or separate branches) before editing.
 
-## Verification, Testing & Commands
+## Testing & Verification
 
-- **API schema sync**: Whenever backend Pydantic schemas or FastAPI routes change, run `pnpm gen:types` and include the updated `packages/shared-types/` files in the commit.
-- **Testing bar**:
-  - **Backend**: Every new feature, behavioral change, or bug fix requires adding or updating `pytest` tests in `backend/tests/`.
-  - **Frontend**: Changes must pass `pnpm run typecheck` and `pnpm run build:web` (and be visually verified in the running app when changing non-trivial UI flows).
-- **Check cadence**:
-  - **Before each milestone commit**, run targeted checks for the areas touched:
-    - Web (`apps/web`, `packages/shared-types`): `pnpm run lint`, `pnpm run fmt:check`, `pnpm run typecheck`, `pnpm run build:web`
-    - Backend (`backend`): `pnpm run lint:backend`, `pnpm run fmt:backend:check`, `pnpm run test:backend` (plus `pnpm gen:types` if API changed)
-    - Desktop (`apps/desktop`): `pnpm run fmt:desktop:check`, `pnpm run lint:desktop`
-  - **Before marking a branch ready / final push**, run the full suite: `pnpm check`.
-- Note on Windows PowerShell 5.1: use `;` and check `$LASTEXITCODE` instead of `&&` / `||`.
+- **Prove regression tests fail without the fix**: Every backend bug fix requires a `pytest` regression test that fails when the fix is absent/reverted and passes with it. Verify that failure explicitly so no-op tests are never committed.
+- Backend features and behavioral changes require `pytest` coverage in `backend/tests/`. Frontend changes require `pnpm run typecheck` and `pnpm run build:web`.
+- Run targeted checks before each milestone commit (`lint`, `fmt:check`, `typecheck`, `build:web` for web; `lint:backend`, `fmt:backend:check`, `test:backend` + `gen:types` if API changed for backend; `fmt:desktop:check`, `lint:desktop` for desktop), and run full `pnpm check` before marking a branch ready.
+
+## Workspace Skills
+
+- Use `.agents/skills/review-branch/SKILL.md` (`review-branch`) before final push / PR readiness to audit `git diff origin/main...HEAD`.
+- Use `.agents/skills/split-feature/SKILL.md` (`split-feature`) when refactoring or decomposing legacy large files (`DatasetStudio.tsx`, `PhotoDetailView.tsx`, `TrainingStudio.tsx`, `SettingsModal.tsx`, etc.).
 
 ## Protected Zones (Ask Before Touching)
-
-Do **not** modify or execute the following without explicit user approval:
 
 - **Release, versioning & CI**: `release-please-config.json`, `.release-please-manifest.json`, `CHANGELOG.md`, `.github/workflows/*`, and version fields bumped by `release-please`.
 - **Destructive Git & PR actions**: `git push --force`, `git reset --hard`, `git clean -fd`, rebasing or amending already-pushed commits, and creating or merging GitHub PRs.
