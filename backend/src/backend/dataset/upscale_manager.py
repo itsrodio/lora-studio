@@ -7,7 +7,7 @@ from typing import Any
 
 from backend.config import get_backend_src_dir
 from backend.dataset import service
-from backend.dataset.buckets import low_res_threshold
+from backend.dataset.buckets import assign_bucket, bucket_low_res_threshold, low_res_threshold
 from backend.dataset.schemas import DatasetItem, UpscaleJobStatus, UpscaleStartRequest
 from backend.dataset.worker_base import BaseDatasetWorkerManager
 from backend.system.settings import get_app_settings
@@ -42,7 +42,13 @@ class UpscaleManager(BaseDatasetWorkerManager[UpscaleJobStatus]):
         threshold = req.min_short_side or low_res_threshold(ds.target_resolution)
         if req.only_low_res:
             target_items = [
-                it for it in all_items if min(it.effective_width, it.effective_height) < threshold
+                it
+                for it in all_items
+                if min(it.effective_width, it.effective_height)
+                < bucket_low_res_threshold(
+                    assign_bucket(it.width, it.height, ds.target_resolution, it.crop)[0],
+                    threshold,
+                )
             ]
         else:
             target_items = all_items
