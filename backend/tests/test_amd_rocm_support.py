@@ -151,7 +151,14 @@ def test_kfd_gfx_version_and_amd_capability_inference() -> None:
     assert infer_amd_gpu_capabilities("Instinct MI300X", "gfx942") == (True, True, "gfx942")
     assert infer_amd_gpu_capabilities("Instinct MI250", "gfx90a") == (True, False, "gfx90a")
     assert infer_amd_gpu_capabilities("RX 6800 XT", "gfx1030") == (False, False, "gfx1030")
+    assert infer_amd_gpu_capabilities("AMD Radeon RX 6700 XT") == (False, False, "gfx1031")
+    assert infer_amd_gpu_capabilities("AMD Radeon RX 6600 XT") == (False, False, "gfx1032")
+    assert infer_amd_gpu_capabilities("AMD Radeon RX 6500 XT") == (False, False, "gfx1034")
+    assert infer_amd_gpu_capabilities("AMD Radeon RX 6800 XT") == (False, False, "gfx1030")
+    assert infer_amd_gpu_capabilities("AMD Radeon RX 7800 XT") == (True, False, "gfx1101")
+    assert infer_amd_gpu_capabilities("AMD Radeon RX 7600 XT") == (True, False, "gfx1102")
     assert infer_amd_gpu_capabilities("AMD Radeon RX 7900 XT") == (True, False, "gfx1100")
+    assert infer_amd_gpu_capabilities("AMD Radeon RX 9060 XT") == (True, True, "gfx1200")
     assert infer_amd_gpu_capabilities("AMD Radeon RX 9070 XT") == (True, True, "gfx1201")
 
 
@@ -313,7 +320,32 @@ def test_select_pytorch_rocm_and_unified_index(monkeypatch: pytest.MonkeyPatch) 
         True,
     )
     assert select_pytorch_rocm_index(None, "gfx1201", "win32")[2] is True
-    assert select_pytorch_rocm_index(None, "gfx1030", "win32")[0] is None
+    assert select_pytorch_rocm_index(None, "gfx1031", "win32") == (
+        "https://rocm.nightlies.amd.com/v2-staging/gfx103X-dgpu/",
+        "ROCm Windows (RDNA 2 preview)",
+        True,
+    )
+    assert select_pytorch_rocm_index(None, "gfx1030", "win32") == (
+        "https://rocm.nightlies.amd.com/v2-staging/gfx103X-dgpu/",
+        "ROCm Windows (RDNA 2 preview)",
+        True,
+    )
+    assert select_pytorch_rocm_index(None, "gfx1151", "win32") == (
+        "https://rocm.nightlies.amd.com/v2/gfx1151/",
+        "ROCm Windows (Strix Halo)",
+        True,
+    )
+    assert select_pytorch_rocm_index(None, "gfx1010", "win32")[0] is None
+    assert select_pytorch_rocm_index("7.1", "gfx1100", "linux") == (
+        "https://download.pytorch.org/whl/rocm7.1",
+        "ROCm 7.1",
+        False,
+    )
+    assert select_pytorch_rocm_index("7.0", "gfx1100", "linux") == (
+        "https://download.pytorch.org/whl/rocm7.0",
+        "ROCm 7.0",
+        False,
+    )
 
     monkeypatch.setenv("LORA_STUDIO_PYTORCH_INDEX_URL", "https://example.local/nightly/rocm")
     assert select_pytorch_index("amd", rocm_version="6.3") == (
@@ -432,7 +464,7 @@ def test_preflight_and_engine_inspection_for_amd_rocm(
     ).json()
     win_gpu = next(c for c in win_res["checks"] if c["id"] == "gpu")
     assert win_gpu["status"] == "warning"
-    assert "RDNA 3/4" in win_gpu["detail"]
+    assert "RDNA 2" in win_gpu["detail"] and "WSL2" in win_gpu["detail"]
 
 
 def test_amd_rocm_failure_diagnosis_issue_label_and_env() -> None:
@@ -500,3 +532,237 @@ def test_mocked_engine_install_selects_rocm_wheel_index(
         else "https://download.pytorch.org/whl/rocm6.3"
     )
     assert any(expected_url in cmd for cmd in commands_seen)
+
+
+def test_windows_amd_telemetry_parsers_and_merge() -> None:
+    from backend.system.gpu_amd_windows import (
+        AdlAdapterMetrics,
+        WinAmdAdapter,
+        extract_adl_pmlog_metrics,
+        merge_windows_amd_telemetry,
+        parse_pdh_engine_entries,
+        parse_pdh_vram_entries,
+    )
+
+    pdh_vram = parse_pdh_vram_entries(
+        [
+            ("luid_0x00000000_0x000159A2_phys_0", 2048 * 1024 * 1024),
+            ("luid_0x00000000_0x0001A152_phys_0", 0),
+        ]
+    )
+    assert pdh_vram == {"luid_0x00000000_0x000159a2": 2048, "luid_0x00000000_0x0001a152": 0}
+
+    pdh_util = parse_pdh_engine_entries(
+        [
+            ("pid_100_luid_0x00000000_0x000159A2_phys_0_eng_0_engtype_3D", 12.4),
+            ("pid_200_luid_0x00000000_0x000159A2_phys_0_eng_0_engtype_3D", 31.2),
+            ("pid_200_luid_0x00000000_0x000159A2_phys_0_eng_1_engtype_Compute", 74.6),
+        ]
+    )
+    assert pdh_util == {"luid_0x00000000_0x000159a2": 75}
+
+    # Edge temp (8) + gfx activity (19) + board power (73)
+    assert extract_adl_pmlog_metrics(
+        {8: (True, 54), 27: (True, 68), 19: (True, 81), 73: (True, 178), 23: (True, 150)}
+    ) == (81, 54, 178.0)
+    # Hotspot (27) & ASIC power (23) fallbacks when edge/board absent
+    assert extract_adl_pmlog_metrics({27: (True, 62), 23: (True, 145)}) == (None, 62, 145.0)
+
+    adapters = [
+        WinAmdAdapter(
+            name="AMD Radeon RX 6700 XT",
+            vram_total_mb=12272,
+            luid="luid_0x00000000_0x000159a2",
+            driver_version="32.0.21045.16010",
+        )
+    ]
+    gpus = merge_windows_amd_telemetry(
+        adapters,
+        pdh_vram_mb=pdh_vram,
+        pdh_util_pct=pdh_util,
+        adl_metrics=[
+            AdlAdapterMetrics(
+                name="AMD Radeon RX 6700 XT",
+                utilization_pct=None,
+                temperature_c=57,
+                power_watts=162.0,
+                vram_used_mb=1536,
+            )
+        ],
+        rocm_version="7.1",
+    )
+    assert len(gpus) == 1
+    g = gpus[0]
+    assert (g.name, g.architecture, g.rocm_version) == ("AMD Radeon RX 6700 XT", "gfx1031", "7.1")
+    assert (g.vram_total_mb, g.vram_used_mb, g.vram_free_mb) == (12272, 2048, 10224)
+    assert (g.utilization_pct, g.temperature_c, g.power_watts) == (75, 57, 162.0)
+
+    # Fallback when PDH and ADL2 are both unavailable
+    fallback = merge_windows_amd_telemetry(
+        adapters, pdh_vram_mb={}, pdh_util_pct={}, adl_metrics=[], rocm_version="7.1"
+    )
+    assert len(fallback) == 1
+    assert (fallback[0].vram_used_mb, fallback[0].utilization_pct, fallback[0].temperature_c) == (
+        0,
+        None,
+        None,
+    )
+
+
+def test_detect_rocm_version_windows_program_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import backend.system.gpu_amd as gpu_amd_mod
+
+    reset_amd_telemetry_cache()
+    monkeypatch.delenv("ROCM_PATH", raising=False)
+    monkeypatch.delenv("HIP_PATH", raising=False)
+    monkeypatch.setattr(gpu_amd_mod.sys, "platform", "win32")
+    monkeypatch.setattr(gpu_amd_mod.shutil, "which", lambda _cmd: None)
+    pf = tmp_path / "Program Files"
+    (pf / "AMD" / "ROCm" / "6.4").mkdir(parents=True)
+    (pf / "AMD" / "ROCm" / "7.1").mkdir(parents=True)
+    monkeypatch.setenv("PROGRAMFILES", str(pf))
+    assert gpu_amd_mod.detect_rocm_version() == "7.1"
+    reset_amd_telemetry_cache()
+
+
+def test_step2_pins_rocm_torch_with_constraints_and_scoped_prerelease(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.runners import engine_installer
+    from backend.runners.engine_installer import steps as engine_steps
+    from backend.system.ml_runtime import installer as ml_installer
+    from backend.system.ml_runtime import manager as ml_manager_mod
+
+    monkeypatch.setenv("LORA_STUDIO_DATA_DIR", str(tmp_path / "app_data"))
+    monkeypatch.delenv("LORA_STUDIO_PYTORCH_INDEX_URL", raising=False)
+
+    # 1. Engine installer Step 4 pins installed torch/torchvision/torchaudio via --constraint
+    seen_engine_cmds: list[tuple[str, list[str], str]] = []
+    engine_dir = tmp_path / "app_data" / "engines" / "ai-toolkit"
+    engine_dir.mkdir(parents=True, exist_ok=True)
+    (engine_dir / "run.py").write_text("print('ok')\n", encoding="utf-8")
+    (engine_dir / "requirements.txt").write_text("diffusers\n", encoding="utf-8")
+    _create_fake_venv(engine_dir / ".venv", {})
+
+    monkeypatch.setattr(engine_installer, "find_uv", lambda: "/fake/uv")
+    monkeypatch.setattr(engine_installer, "find_git", lambda: "/fake/git")
+    monkeypatch.setattr(
+        engine_steps,
+        "select_pytorch_index",
+        lambda *_a, **_kw: (
+            "https://rocm.nightlies.amd.com/v2-staging/gfx103X-dgpu/",
+            "ROCm Windows (RDNA 2 preview)",
+            True,
+        ),
+    )
+
+    mgr_engine = engine_installer.TrainingEngineManager()
+    monkeypatch.setattr(mgr_engine, "_append_log", lambda _loop, _msg: None)
+    monkeypatch.setattr(mgr_engine, "_update_status", lambda _loop, **_kw: {"status": "ready"})
+    monkeypatch.setattr(mgr_engine, "_emit", lambda _loop, _ev: None)
+
+    def _fake_engine_run_cmd(_loop: object, args: list[str], *, stage: str, **_kw: object) -> None:
+        c_txt = ""
+        if "--constraint" in args:
+            c_txt = Path(args[args.index("--constraint") + 1]).read_text(encoding="utf-8")
+        seen_engine_cmds.append((stage, list(args), c_txt))
+        if stage == "installing_torch":
+            _create_fake_venv(
+                engine_dir / ".venv",
+                {
+                    "torch": "2.13.0a0+rocm7.13.0a20260421",
+                    "torchvision": "0.27.0a0+rocm7.13.0a20260421",
+                    "torchaudio": "2.11.0+rocm7.13.0a20260421",
+                },
+            )
+        elif stage == "installing_deps":
+            _create_fake_venv(
+                engine_dir / ".venv",
+                {
+                    "torch": "2.13.0a0+rocm7.13.0a20260421",
+                    "torchvision": "0.27.0a0+rocm7.13.0a20260421",
+                    "torchaudio": "2.11.0+rocm7.13.0a20260421",
+                    **_BASE_PKGS,
+                },
+            )
+
+    monkeypatch.setattr(mgr_engine, "_run_cmd", _fake_engine_run_cmd)
+
+    import asyncio
+
+    loop = asyncio.new_event_loop()
+    try:
+        engine_steps.run_engine_install_steps(
+            mgr_engine,
+            loop,
+            "amd",
+            None,
+            None,
+            "7.1",
+            "gfx1031",
+            False,
+        )
+    finally:
+        loop.close()
+
+    deps_entry = next(entry for entry in seen_engine_cmds if entry[0] == "installing_deps")
+    assert "--constraint" in deps_entry[1]
+    assert "torch==2.13.0a0+rocm7.13.0a20260421" in deps_entry[2]
+    assert "torchvision==0.27.0a0+rocm7.13.0a20260421" in deps_entry[2]
+    assert "--prerelease=if-necessary-or-explicit" in deps_entry[1]
+    assert "--prerelease=allow" not in deps_entry[1]
+
+    # 2. ML Runtime Step 2 also pins torch/torchvision via --constraint
+    ml_venv = tmp_path / "app_data" / "ml-venv"
+    _create_fake_venv(ml_venv, {})
+    monkeypatch.setattr(ml_installer, "_find_uv", lambda: "/fake/uv")
+    seen_vlm_cmds: list[tuple[list[str], str]] = []
+
+    class _FakeMlMgr(ml_manager_mod.MlRuntimeManager):
+        def _run_cmd(
+            self,
+            _loop: object,
+            args: list[str],
+            _msg: str,
+            _start: int,
+            _end: int,
+        ) -> None:
+            c_txt = ""
+            if "--constraint" in args:
+                c_txt = Path(args[args.index("--constraint") + 1]).read_text(encoding="utf-8")
+            seen_vlm_cmds.append((list(args), c_txt))
+            if "--index-url" in args:
+                _create_fake_venv(
+                    ml_venv,
+                    {
+                        "torch": "2.13.0a0+rocm7.13.0a20260421",
+                        "torchvision": "0.27.0a0+rocm7.13.0a20260421",
+                    },
+                )
+
+    loop2 = asyncio.new_event_loop()
+    try:
+        mgr = _FakeMlMgr()
+        monkeypatch.setattr(
+            engine_installer,
+            "select_pytorch_index",
+            lambda *_a, **_kw: (
+                "https://rocm.nightlies.amd.com/v2-staging/gfx103X-dgpu/",
+                "ROCm Windows (RDNA 2 preview)",
+                True,
+            ),
+        )
+        ml_installer.run_vlm_install_steps(
+            mgr, loop2, "amd", rocm_version="7.1", gpu_architecture="gfx1031"
+        )
+    finally:
+        loop2.close()
+
+    assert len(seen_vlm_cmds) == 2
+    vlm_deps_args, vlm_constraints = seen_vlm_cmds[1]
+    assert "--constraint" in vlm_deps_args
+    assert "torch==2.13.0a0+rocm7.13.0a20260421" in vlm_constraints
+    assert "--prerelease=if-necessary-or-explicit" in vlm_deps_args
+    assert "--prerelease=allow" not in vlm_deps_args

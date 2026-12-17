@@ -57,7 +57,21 @@ def append_gpu_checks(
                     action_label="Repair Dependencies",
                 )
             )
-        elif is_windows and not arch.startswith(("gfx11", "gfx12")):
+        elif is_windows and arch.startswith("gfx103"):
+            checks.append(
+                TrainingPreflightCheck(
+                    id="gpu",
+                    status="warning",
+                    title="Preview Windows ROCm support for RDNA 2",
+                    detail=(
+                        f"Detected {primary_gpu.name} "
+                        f"({primary_gpu.architecture or 'gfx103x'}). "
+                        "Windows ROCm on RDNA 2 uses AMD preview nightly wheels (gfx103X-dgpu) "
+                        "and requires fp16 precision; Linux or WSL2 ROCm is recommended."
+                    ),
+                )
+            )
+        elif is_windows and not arch.startswith(("gfx103", "gfx11", "gfx12")):
             checks.append(
                 TrainingPreflightCheck(
                     id="gpu",
@@ -66,7 +80,7 @@ def append_gpu_checks(
                     detail=(
                         f"Detected {primary_gpu.name} "
                         f"({primary_gpu.architecture or 'unknown arch'}). "
-                        "Native Windows ROCm PyTorch wheels target RDNA 3/4 (RX 7000/9000); "
+                        "Native Windows ROCm PyTorch wheels target RDNA 2/3/4 (RX 6000/7000/9000); "
                         "Linux or WSL2 ROCm is recommended for older architectures."
                     ),
                 )

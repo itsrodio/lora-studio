@@ -22,10 +22,14 @@ _DEFAULT_AI_TOOLKIT_REPO = "https://github.com/ostris/ai-toolkit.git"
 _PYTORCH_CU128_INDEX = "https://download.pytorch.org/whl/cu128"
 _PYTORCH_CU126_INDEX = "https://download.pytorch.org/whl/cu126"
 _PYTORCH_CU124_INDEX = "https://download.pytorch.org/whl/cu124"
+_PYTORCH_ROCM71_INDEX = "https://download.pytorch.org/whl/rocm7.1"
+_PYTORCH_ROCM70_INDEX = "https://download.pytorch.org/whl/rocm7.0"
 _PYTORCH_ROCM64_INDEX = "https://download.pytorch.org/whl/rocm6.4"
 _PYTORCH_ROCM63_INDEX = "https://download.pytorch.org/whl/rocm6.3"
 _PYTORCH_ROCM62_INDEX = "https://download.pytorch.org/whl/rocm6.2"
+_AMD_WIN_ROCM_GFX103X_INDEX = "https://rocm.nightlies.amd.com/v2-staging/gfx103X-dgpu/"
 _AMD_WIN_ROCM_GFX110X_INDEX = "https://rocm.nightlies.amd.com/v2/gfx110X-all/"
+_AMD_WIN_ROCM_GFX1151_INDEX = "https://rocm.nightlies.amd.com/v2/gfx1151/"
 _AMD_WIN_ROCM_GFX120X_INDEX = "https://rocm.nightlies.amd.com/v2/gfx120X-all/"
 
 _PKG_NORMALIZE_RE = re.compile(r"[-_.]+")
@@ -88,11 +92,19 @@ def select_pytorch_rocm_index(
     if plat.startswith("win"):
         if arch.startswith("gfx12"):
             return (_AMD_WIN_ROCM_GFX120X_INDEX, "ROCm Windows (RDNA 4)", True)
+        if arch == "gfx1151":
+            return (_AMD_WIN_ROCM_GFX1151_INDEX, "ROCm Windows (Strix Halo)", True)
         if arch.startswith("gfx11"):
             return (_AMD_WIN_ROCM_GFX110X_INDEX, "ROCm Windows (RDNA 3)", True)
-        return (None, "CPU (Windows ROCm requires RDNA 3/4)", False)
+        if arch.startswith("gfx103"):
+            return (_AMD_WIN_ROCM_GFX103X_INDEX, "ROCm Windows (RDNA 2 preview)", True)
+        return (None, "CPU (Windows ROCm requires RDNA 2/3/4)", False)
 
     rocm = _parse_version_pair(rocm_version)
+    if rocm is not None and rocm >= (7, 1):
+        return (_PYTORCH_ROCM71_INDEX, "ROCm 7.1", False)
+    if rocm is not None and rocm >= (7, 0):
+        return (_PYTORCH_ROCM70_INDEX, "ROCm 7.0", False)
     if arch.startswith("gfx12") or (rocm is not None and rocm >= (6, 4)):
         return (_PYTORCH_ROCM64_INDEX, "ROCm 6.4", False)
     if rocm is not None and rocm >= (6, 3):
@@ -220,6 +232,21 @@ def _scan_venv_packages(venv_dir: Path) -> dict[str, str]:
             installed[pkg] = "installed"
 
     return installed
+
+
+def write_torch_constraints_file(venv_dir: Path) -> Path | None:
+    """Write a uv constraints file pinning installed torch/torchvision/torchaudio versions."""
+    packages = _scan_venv_packages(venv_dir)
+    lines: list[str] = []
+    for pkg in ("torch", "torchvision", "torchaudio"):
+        ver = packages.get(pkg)
+        if ver and ver != "installed":
+            lines.append(f"{pkg}=={ver}")
+    if not lines:
+        return None
+    constraints_path = venv_dir / ".lora-studio-torch-constraints.txt"
+    constraints_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return constraints_path
 
 
 def _read_git_commit(engine_dir: Path) -> str | None:

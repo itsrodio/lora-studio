@@ -20,6 +20,10 @@ from backend.system.gpu_amd_parsers import (
     parse_amd_smi_output,
     parse_rocm_smi_output,
 )
+from backend.system.gpu_amd_windows import (
+    collect_amd_gpus_windows,
+    reset_windows_amd_telemetry_cache,
+)
 from backend.system.schemas import GpuInfo
 
 _AMD_LOCK = threading.Lock()
@@ -36,6 +40,7 @@ def reset_amd_telemetry_cache() -> None:
     with _AMD_LOCK:
         _ROCM_VER_CACHE = None
         _AMD_STATIC_CACHE = None
+    reset_windows_amd_telemetry_cache()
 
 
 def _run_json_cli(args: list[str], timeout: float = 3.0) -> Any | None:
@@ -94,6 +99,26 @@ def detect_rocm_version() -> str | None:
             m = _SEMVER_RE.search(hip_path)
             if m:
                 version = m.group(1)
+
+    if version is None and sys.platform == "win32":
+        prog_files = os.environ.get("PROGRAMFILES", r"C:\Program Files").strip()
+        rocm_root = Path(prog_files) / "AMD" / "ROCm"
+        if rocm_root.is_dir():
+            best_tuple: tuple[int, ...] = ()
+            best_ver: str | None = None
+            with contextlib.suppress(OSError):
+                for entry in rocm_root.iterdir():
+                    if not entry.is_dir():
+                        continue
+                    m = _SEMVER_RE.search(entry.name)
+                    if not m:
+                        continue
+                    ver_str = m.group(1)
+                    ver_tuple = tuple(int(part) for part in ver_str.split("."))
+                    if ver_tuple > best_tuple:
+                        best_tuple = ver_tuple
+                        best_ver = ver_str
+            version = best_ver
 
     if version is None and shutil.which("amd-smi"):
         data = _run_json_cli(["amd-smi", "version", "--json"], timeout=2.5)
@@ -370,7 +395,7 @@ def collect_amd_gpus() -> tuple[list[GpuInfo], str | None]:
             return gpus, None
 
     if sys.platform == "win32":
-        gpus = collect_amd_gpus_windows_registry()
+        gpus = collect_amd_gpus_windows(rocm_version=rocm_ver)
         if gpus:
             return gpus, None
 

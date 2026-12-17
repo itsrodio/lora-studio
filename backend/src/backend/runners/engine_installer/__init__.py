@@ -8,6 +8,7 @@ from backend.runners.engine_installer.inspection import (
     select_pytorch_cuda_index,
     select_pytorch_index,
     select_pytorch_rocm_index,
+    write_torch_constraints_file,
 )
 from backend.runners.engine_installer.manager import (
     TrainingEngineManager,
@@ -26,4 +27,5 @@ __all__ = [
     "select_pytorch_index",
     "select_pytorch_rocm_index",
     "training_engine_manager",
+    "write_torch_constraints_file",
 ]
