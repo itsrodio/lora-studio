@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import shutil
 from typing import TYPE_CHECKING
@@ -15,6 +16,7 @@ from backend.runners.engine_installer.inspection import (
     _DEFAULT_AI_TOOLKIT_REPO,
     inspect_ai_toolkit_engine,
     select_pytorch_index,
+    write_torch_constraints_file,
 )
 from backend.system.ml_runtime import format_exception, resolve_python_312_arg
 from backend.system.schemas import GpuVendor
@@ -179,6 +181,7 @@ def run_engine_install_steps(
         if not req_file.is_file():
             raise RuntimeError(f"requirements.txt was not found inside {target_dir}")
 
+        constraints_file = write_torch_constraints_file(venv_dir)
         deps_cmd = [uv_bin, "pip", "install", "--python", str(py_path)]
         if torch_index:
             deps_cmd.extend(
@@ -190,18 +193,25 @@ def run_engine_install_steps(
                 ]
             )
             if allow_prerelease:
-                deps_cmd.append("--prerelease=allow")
+                deps_cmd.append("--prerelease=if-necessary-or-explicit")
+        if constraints_file is not None:
+            deps_cmd.extend(["--constraint", str(constraints_file)])
         deps_cmd.extend(["-r", str(req_file)])
 
-        manager._run_cmd(
-            loop,
-            deps_cmd,
-            stage="installing_deps",
-            step_msg="Installing ai-toolkit deps (diffusers, peft, quanto, bitsandbytes)...",
-            start_pct=60,
-            end_pct=94,
-            cwd=target_dir,
-        )
+        try:
+            manager._run_cmd(
+                loop,
+                deps_cmd,
+                stage="installing_deps",
+                step_msg="Installing ai-toolkit deps (diffusers, peft, quanto, bitsandbytes)...",
+                start_pct=60,
+                end_pct=94,
+                cwd=target_dir,
+            )
+        finally:
+            if constraints_file is not None:
+                with contextlib.suppress(OSError):
+                    constraints_file.unlink()
 
         # 5. Verify installation health
         manager._update_status(

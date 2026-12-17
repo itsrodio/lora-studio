@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 from typing import TYPE_CHECKING
 
@@ -31,7 +32,10 @@ def run_vlm_install_steps(
     gpu_architecture: str | None = None,
 ) -> None:
     """Provision ml-venv with Python 3.12, PyTorch, and the VLM/upscaler stack."""
-    from backend.runners.engine_installer import select_pytorch_index
+    from backend.runners.engine_installer import (
+        select_pytorch_index,
+        write_torch_constraints_file,
+    )
     from backend.system.profiler import invalidate_environment_cache
 
     try:
@@ -105,6 +109,7 @@ def run_vlm_install_steps(
         if gpu_vendor == "nvidia" and sys.platform == "win32":
             vlm_pkgs.append("triton-windows")
 
+        constraints_file = write_torch_constraints_file(venv_dir)
         vlm_cmd = [uv_bin, "pip", "install", "--python", str(py_path)]
         if torch_index:
             vlm_cmd.extend(
@@ -116,18 +121,25 @@ def run_vlm_install_steps(
                 ]
             )
             if allow_prerelease:
-                vlm_cmd.append("--prerelease=allow")
+                vlm_cmd.append("--prerelease=if-necessary-or-explicit")
+        if constraints_file is not None:
+            vlm_cmd.extend(["--constraint", str(constraints_file)])
         vlm_cmd.extend(vlm_pkgs)
 
-        manager._run_cmd(
-            loop,
-            vlm_cmd,
-            "Installing Transformers, Accelerate"
-            + (", bitsandbytes (4-bit)" if install_bnb else "")
-            + ", and VLM helpers...",
-            65,
-            98,
-        )
+        try:
+            manager._run_cmd(
+                loop,
+                vlm_cmd,
+                "Installing Transformers, Accelerate"
+                + (", bitsandbytes (4-bit)" if install_bnb else "")
+                + ", and VLM helpers...",
+                65,
+                98,
+            )
+        finally:
+            if constraints_file is not None:
+                with contextlib.suppress(OSError):
+                    constraints_file.unlink()
 
         invalidate_environment_cache()
         snap = manager._update_status(
