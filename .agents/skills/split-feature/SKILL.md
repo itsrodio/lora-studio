@@ -11,7 +11,7 @@ Use this procedure when breaking up oversized frontend components or backend mod
 ## 1. Separate Refactors from Behavior Changes
 
 - Keep structural extraction commits strictly behavior-preserving (`refactor(<scope>): ...`).
-- Never bundle new features or bug fixes into the same commit as a file split.
+- Never bundle new features or bug fixes into the same commit or PR as a file split.
 
 ## 2. Map Seams Before Editing
 

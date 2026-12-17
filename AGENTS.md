@@ -17,11 +17,12 @@
    - If `HEAD` is already on a non-`main` branch, **ask the user** whether to continue on it or branch off `origin/main` before editing.
 4. **Incremental Conventional Commits**:
    - Format: `<type>(<scope>): <concise imperative summary>` (use `ui` for UI/UX refinements grouped under `🎨 UI` in changelog).
-   - Commit locally at logical milestones as work stabilizes (core feature first, follow-up fixes separately; keep pure refactors separate from behavior changes).
+   - Commit locally at logical milestones as work stabilizes (core change first, follow-up fixes to it separately; keep pure refactors separate from behavior changes).
 5. **Pushing**:
    - Push verified milestone commits to the remote feature branch (`git push -u origin <branch>`, then `git push`), and always push after full `pnpm check` when ready for review.
    - Avoid pushing unverified WIP commits, especially when a PR is already open.
 6. **Pull Requests**:
+   - **One concern per PR (`squash` + `release-please`)**: PRs are squash-merged, so the PR title becomes the single commit on `main` and the single changelog entry. Do not combine unrelated `feat`, `fix`, or `ui` changes in the same branch/PR, and do not hide a new feature under a `fix(...)` PR title. If a task turns out to span unrelated concerns, stop and propose splitting into separate branches/PRs before editing; reserve multiple commits on one branch for milestones of the same PR concern.
    - **Auto-create PR (`gh pr create`)**: For pure refactors, tests, documentation, CI/build updates, and backend fixes fully verifiable via `pnpm check` that do not alter UI/UX or real-hardware runtime behavior. After full `pnpm check` and `git push`, create the PR automatically with a valid Conventional PR title (`gh pr create --title "<type>(<scope>): <summary>" --body "..."`). Never merge PRs (`gh pr merge` remains forbidden).
    - **Manual Verification Gate (no auto-PR)**: For changes affecting UI/UX, Tauri/desktop behavior, model downloads, hardware preflight, or training pipelines that require manual visual or hardware verification. Push the branch, do **not** run `gh pr create`, and in the final reply provide:
      - a ready-to-copy valid Conventional PR title and brief description;
@@ -41,7 +42,7 @@
 
 - Target **~300 lines** for new source files (**~500 lines** hard ceiling), excluding generated files (`packages/shared-types/*`, lockfiles) and vendored `apps/web/src/components/ui/*`.
 - When modifying an existing large file, extract **only** the new self-contained subcomponent, hook, or helper you are adding — never rewrite unrelated parts of the file unless asked.
-- If a task mixes unrelated concerns or requires broad architectural changes, propose a split (sequential commits or separate branches) before editing.
+- If a task mixes unrelated concerns or requires broad architectural changes, propose a split (separate branches/PRs for unrelated concerns; sequential commits only for slices of one concern) before editing.
 
 ## Testing & Verification
 
