@@ -32,6 +32,7 @@ Check every changed file against these project-specific failure modes:
 - **Type suppressions**: Reject any newly introduced `as any`, `@ts-ignore`, `@ts-expect-error`, or `# type: ignore`.
 - **UI lifecycle races**: Check `useEffect` cleanups, WebSocket/SSE teardown, and stale async callbacks in `apps/web/` (especially when modifying `DatasetStudio.tsx`, `PhotoDetailView.tsx`, `TrainingStudio.tsx`, or `SettingsModal.tsx`).
 - **Scope & legacy files**: Confirm no unrelated rewrites crept into legacy large files.
+- **PR scope & changelog hygiene**: Inspect `git log origin/main..HEAD --oneline` and the proposed PR title. Because PRs are squash-merged for `release-please`, flag as **Should fix** if the branch mixes unrelated `feat`/`fix`/`ui` changes or if the PR title `type(scope)` misclassifies the main user-facing change (e.g., a new feature under `fix(...)`), and recommend splitting into separate PRs or correcting the PR type.
 - **Regression test proof**: For bug fixes, verify a `pytest` regression test exists and would fail if the fix were reverted.
 - **Protected zones**: Confirm no unapproved edits to `release-please-config.json`, `.release-please-manifest.json`, `CHANGELOG.md`, or `.github/workflows/*`.
 
