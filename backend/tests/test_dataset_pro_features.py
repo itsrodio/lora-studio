@@ -283,3 +283,23 @@ def test_autocrop_and_upscale_offline_workers(client: TestClient, tmp_path: Path
     assert after_items[0]["has_original_backup"] is True
     # Crop frame preserved across upscale
     assert after_items[0]["crop"] is not None
+
+
+def test_demo_dataset_archive_imports_manifest_metadata(client: TestClient) -> None:
+    demo_zip = Path(__file__).resolve().parents[2] / "examples" / "lora_studio_demo_dataset.zip"
+    assert demo_zip.is_file()
+
+    with demo_zip.open("rb") as fh:
+        res = client.post(
+            "/api/datasets/import-collection",
+            files=[("files", (demo_zip.name, fh, "application/zip"))],
+        )
+
+    assert res.status_code == 201
+    body = res.json()
+    assert body["from_manifest"] is True
+    assert body["inferred_source"] == "lora_studio_manifest"
+    assert body["dataset"]["name"] == "LoRA Studio Demo Dataset"
+    assert body["dataset"]["trigger_word"] == "demo_subject"
+    assert body["dataset"]["target_resolution"] == 1024
+    assert body["import_result"]["imported_count"] == 14
