@@ -8,6 +8,7 @@ import {
   type DatasetAnalyticsResponse,
   type DatasetItem,
   type DatasetSummary,
+  type DatasetUpdate,
   type ImageTransformRequest,
   type TagFrequency,
   type TagFrequencyMode,
@@ -79,6 +80,20 @@ export function useDatasetMutations({
       toast.success(`Created dataset "${created.name}"`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create dataset");
+      throw err;
+    }
+  };
+
+  const handleUpdateDataset = async (datasetId: string, payload: DatasetUpdate) => {
+    try {
+      const updated = await api.updateDataset(datasetId, payload);
+      await loadDatasets();
+      if (datasetId === activeDatasetId) {
+        await loadDatasetContents(datasetId);
+      }
+      toast.success(`Updated dataset "${updated.name}"`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update dataset");
       throw err;
     }
   };
@@ -341,6 +356,7 @@ export function useDatasetMutations({
 
   return {
     handleCreateDataset,
+    handleUpdateDataset,
     handleConfirmDeleteDataset,
     handleSaveItemCaption,
     handleToggleExclude,

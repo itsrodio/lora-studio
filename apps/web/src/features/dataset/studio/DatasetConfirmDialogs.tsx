@@ -1,5 +1,5 @@
 import { Upload } from "lucide-react";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,7 +10,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { DatasetSummary } from "@/lib/api";
+import { CreateDatasetDialog } from "@/features/dataset/CreateDatasetDialog";
+import { EditDatasetDialog } from "@/features/dataset/EditDatasetDialog";
+import type { DatasetSummary, DatasetUpdate } from "@/lib/api";
 import { ACCEPTED_MEDIA_TYPES, fromFileList, type UploadFileEntry } from "@/lib/file-drop";
 
 export function DatasetDragOverlay({ activeDatasetName }: { activeDatasetName: string | null }) {
@@ -35,6 +37,16 @@ export function DatasetDragOverlay({ activeDatasetName }: { activeDatasetName: s
 
 interface DatasetConfirmDialogsProps {
   activeDatasetName: string | null;
+  createOpen: boolean;
+  onCreateOpenChange: (open: boolean) => void;
+  onCreateDataset: (payload: {
+    name: string;
+    trigger_word: string;
+    target_resolution: number;
+  }) => Promise<void>;
+  editDatasetTarget: DatasetSummary | null;
+  onDismissEditDataset: () => void;
+  onUpdateDataset: (datasetId: string, payload: DatasetUpdate) => Promise<void>;
   deleteDatasetTarget: DatasetSummary | null;
   deleteItemTargets: string[] | null;
   fileInputRef: RefObject<HTMLInputElement | null>;
@@ -47,10 +59,17 @@ interface DatasetConfirmDialogsProps {
   onConfirmDeleteItems: () => Promise<void>;
   onUploadEntries: (entries: UploadFileEntry[]) => Promise<void>;
   onImportCollectionEntries: (entries: UploadFileEntry[]) => Promise<void>;
+  children?: ReactNode;
 }
 
 export function DatasetConfirmDialogs({
   activeDatasetName,
+  createOpen,
+  onCreateOpenChange,
+  onCreateDataset,
+  editDatasetTarget,
+  onDismissEditDataset,
+  onUpdateDataset,
   deleteDatasetTarget,
   deleteItemTargets,
   fileInputRef,
@@ -63,11 +82,24 @@ export function DatasetConfirmDialogs({
   onConfirmDeleteItems,
   onUploadEntries,
   onImportCollectionEntries,
+  children,
 }: DatasetConfirmDialogsProps) {
   const deleteCount = deleteItemTargets?.length ?? 0;
 
   return (
     <>
+      <CreateDatasetDialog
+        open={createOpen}
+        onOpenChange={onCreateOpenChange}
+        onCreate={onCreateDataset}
+      />
+
+      <EditDatasetDialog
+        dataset={editDatasetTarget}
+        onClose={onDismissEditDataset}
+        onUpdate={onUpdateDataset}
+      />
+
       <AlertDialog
         open={Boolean(deleteDatasetTarget)}
         onOpenChange={(open) => {
@@ -167,6 +199,7 @@ export function DatasetConfirmDialogs({
           e.target.value = "";
         }}
       />
+      {children}
     </>
   );
 }

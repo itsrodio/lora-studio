@@ -1,4 +1,12 @@
-import { ChevronDown, FileArchive, FolderKanban, FolderOpen, Plus, Upload } from "lucide-react";
+import {
+  ChevronDown,
+  FileArchive,
+  FolderKanban,
+  FolderOpen,
+  Pencil,
+  Plus,
+  Upload,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +32,7 @@ interface DatasetPickerViewProps {
   datasets: DatasetSummary[];
   importing: boolean;
   onSelectDataset: (datasetId: string) => void;
+  onEditDataset: (ds: DatasetSummary) => void;
   onCreateDataset: () => void;
   onImportCollectionArchive: () => void;
   onImportCollectionFolder: () => void;
@@ -33,6 +42,7 @@ export function DatasetPickerView({
   datasets,
   importing,
   onSelectDataset,
+  onEditDataset,
   onCreateDataset,
   onImportCollectionArchive,
   onImportCollectionFolder,
@@ -128,9 +138,25 @@ export function DatasetPickerView({
               className="group cursor-pointer transition hover:border-primary/50 hover:bg-accent/40"
             >
               <CardHeader className="pb-2">
-                <CardTitle className="truncate text-sm group-hover:text-primary">
-                  {ds.name}
-                </CardTitle>
+                <div className="flex items-start justify-between gap-2">
+                  <CardTitle className="min-w-0 truncate text-sm group-hover:text-primary">
+                    {ds.name}
+                  </CardTitle>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Edit ${ds.name}`}
+                    title="Edit dataset settings"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEditDataset(ds);
+                    }}
+                    className="-mt-0.5 -mr-1 shrink-0 text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                  >
+                    <Pencil className="size-3.5" />
+                  </Button>
+                </div>
                 <CardDescription className="text-xs tabular-nums">
                   {ds.item_count} img · {ds.tagged_count} tagged · {ds.target_resolution}px
                 </CardDescription>

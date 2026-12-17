@@ -4,6 +4,7 @@ import {
   FileArchive,
   Flame,
   FolderOpen,
+  Pencil,
   Plus,
   RefreshCw,
   Sparkles,
@@ -53,6 +54,7 @@ interface DatasetSidebarProps {
   onOpenAutotag: (datasetId: string) => void;
   onOpenExport: (datasetId: string) => void;
   onTrainDataset: (datasetId: string) => void;
+  onRequestEditDataset: (ds: DatasetSummary) => void;
   onRequestDeleteDataset: (ds: DatasetSummary) => void;
 }
 
@@ -69,6 +71,7 @@ export function DatasetSidebar({
   onOpenAutotag,
   onOpenExport,
   onTrainDataset,
+  onRequestEditDataset,
   onRequestDeleteDataset,
 }: DatasetSidebarProps) {
   return (
@@ -184,6 +187,17 @@ export function DatasetSidebar({
                               type="button"
                               variant="ghost"
                               size="icon-xs"
+                              aria-label={`Edit ${ds.name}`}
+                              title="Edit dataset"
+                              onClick={() => onRequestEditDataset(ds)}
+                              className="text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                            >
+                              <Pencil className="size-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
                               aria-label={`Delete ${ds.name}`}
                               onClick={() => onRequestDeleteDataset(ds)}
                               className="text-muted-foreground opacity-0 hover:bg-destructive/15 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
@@ -204,6 +218,10 @@ export function DatasetSidebar({
                               Open Dataset
                             </ContextMenuItem>
                           )}
+                          <ContextMenuItem onClick={() => onRequestEditDataset(ds)}>
+                            <Pencil />
+                            Edit Dataset...
+                          </ContextMenuItem>
                           <ContextMenuItem
                             disabled={ds.item_count === 0}
                             onClick={() => onOpenAutotag(ds.id)}

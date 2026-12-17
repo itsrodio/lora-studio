@@ -1,4 +1,4 @@
-import { ArrowUpDown, CheckSquare, ChevronDown, Filter, Trash2 } from "lucide-react";
+import { ArrowUpDown, CheckSquare, ChevronDown, Filter, Pencil, Trash2 } from "lucide-react";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -17,6 +17,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   QUALITY_FILTER_OPTIONS,
   SORT_BY_OPTIONS,
@@ -31,6 +32,7 @@ interface DatasetSubbarProps {
   qualityFilter: string;
   sortBy: string;
   onCloseDataset: () => void;
+  onEditDataset: () => void;
   onToggleSelectAll: () => void;
   onRemoveSelected: () => void;
   onQualityFilterChange: (value: string) => void;
@@ -45,6 +47,7 @@ export function DatasetSubbar({
   qualityFilter,
   sortBy,
   onCloseDataset,
+  onEditDataset,
   onToggleSelectAll,
   onRemoveSelected,
   onQualityFilterChange,
@@ -74,6 +77,23 @@ export function DatasetSubbar({
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Edit dataset settings"
+                onClick={onEditDataset}
+                className="size-5 shrink-0 text-muted-foreground hover:text-foreground"
+              />
+            }
+          >
+            <Pencil className="size-3" />
+          </TooltipTrigger>
+          <TooltipContent>Edit dataset settings</TooltipContent>
+        </Tooltip>
         <span className="text-border">·</span>
         <span className="shrink-0 tabular-nums">
           {itemCount} item(s) · {selectedCount} selected
