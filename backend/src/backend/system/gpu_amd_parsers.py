@@ -11,10 +11,21 @@ _NUM_UNIT_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*([a-zA-Z%/°]+)?")
 _CARD_KEY_RE = re.compile(r"^card(\d+)$", re.IGNORECASE)
 
 _NAME_ARCH_PATTERNS: tuple[tuple[re.Pattern[str], bool, bool, str], ...] = (
+    (re.compile(r"\brx\s*9060\b", re.I), True, True, "gfx1200"),
     (re.compile(r"\b(?:rx\s*9\d{3}|pro\s*w9\d{3}|r9700)\b", re.I), True, True, "gfx1201"),
     (re.compile(r"\bmi3(?:00|25|50)\w*\b", re.I), True, True, "gfx942"),
+    (re.compile(r"\b80[456]0s\b", re.I), True, False, "gfx1151"),
+    (re.compile(r"\b8[89]0m\b", re.I), True, False, "gfx1150"),
+    (re.compile(r"\b(?:rx\s*79\d{2}|pro\s*w7[89]\d{2})\b", re.I), True, False, "gfx1100"),
+    (re.compile(r"\b(?:rx\s*7[78]\d{2}|pro\s*w77\d{2})\b", re.I), True, False, "gfx1101"),
+    (re.compile(r"\b(?:rx\s*7[56]\d{2}|pro\s*w7[56]\d{2})\b", re.I), True, False, "gfx1102"),
     (re.compile(r"\b(?:rx\s*7\d{3}|pro\s*w7\d{3})\b", re.I), True, False, "gfx1100"),
-    (re.compile(r"\bmi(?:100|200|210|250)\w*\b", re.I), True, False, "gfx90a"),
+    (re.compile(r"\bmi2(?:00|10|50)\w*\b", re.I), True, False, "gfx90a"),
+    (re.compile(r"\bmi100\w*\b", re.I), True, False, "gfx908"),
+    (re.compile(r"\b(?:rx\s*6[89]\d{2}|pro\s*w6[89]\d{2})\b", re.I), False, False, "gfx1030"),
+    (re.compile(r"\brx\s*67\d{2}\b", re.I), False, False, "gfx1031"),
+    (re.compile(r"\b(?:rx\s*66\d{2}|pro\s*w66\d{2})\b", re.I), False, False, "gfx1032"),
+    (re.compile(r"\b(?:rx\s*6[45]\d{2}|pro\s*w64\d{2})\b", re.I), False, False, "gfx1034"),
     (re.compile(r"\b(?:rx\s*6\d{3}|pro\s*w6\d{3})\b", re.I), False, False, "gfx1030"),
 )
 
