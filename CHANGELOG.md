@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/itsrodio/lora-studio/compare/v1.2.1...v1.3.0) (2026-12-17)
+
+
+### 🚀 Features
+
+* **dataset,training:** fix demo manifest, add dataset edit dialog, and require captions in preflight ([#46](https://github.com/itsrodio/lora-studio/issues/46)) ([e7a14f3](https://github.com/itsrodio/lora-studio/commit/e7a14f3656caa72ad1a8553c0106ec5eeef14dea))
+* **dataset:** require collection metadata on import without manifest and across dialogs ([#48](https://github.com/itsrodio/lora-studio/issues/48)) ([49023a2](https://github.com/itsrodio/lora-studio/commit/49023a2535fc88fbd4e8b5b2954c59751b2419a3))
+
+
+### 🐛 Bug Fixes
+
+* **amd:** add Windows live GPU telemetry, RDNA2/ROCm7 wheel selection, and torch pinning ([#49](https://github.com/itsrodio/lora-studio/issues/49)) ([cc20b8c](https://github.com/itsrodio/lora-studio/commit/cc20b8c0475859991cee36ad060d8534f9932ae7))
+
 ## [1.2.1](https://github.com/itsrodio/lora-studio/compare/v1.2.0...v1.2.1) (2026-12-16)
 
 
