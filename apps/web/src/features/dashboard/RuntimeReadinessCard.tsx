@@ -33,12 +33,16 @@ interface RuntimeEntry {
   detail: string;
 }
 
-function buildRuntimeEntries(env: SystemInfoResponse["environment"]): RuntimeEntry[] {
+function buildRuntimeEntries(
+  env: SystemInfoResponse["environment"],
+  primaryGpuVendor?: string,
+): RuntimeEntry[] {
   const torchBackend = env.torch_cuda_available
     ? "CUDA"
     : env.torch_rocm_available
       ? "ROCm"
       : "CPU";
+  const isWindowsAmd = primaryGpuVendor === "amd" && env.os_name.toLowerCase() === "windows";
   return [
     {
       label: "PyTorch",
@@ -59,7 +63,9 @@ function buildRuntimeEntries(env: SystemInfoResponse["environment"]): RuntimeEnt
       ready: env.bitsandbytes_installed,
       detail: env.bitsandbytes_installed
         ? "4-bit quantization available"
-        : "Needed for 4-bit VLM on 8-12GB",
+        : isWindowsAmd
+          ? "Not available on Windows AMD (uses fp16/bf16)"
+          : "Needed for 4-bit VLM on 8-12GB",
     },
     {
       label: "ostris/ai-toolkit",
@@ -152,6 +158,7 @@ export function RuntimeReadinessCard({
   onDismissEngineStatus,
 }: RuntimeReadinessCardProps) {
   const env = systemInfo.environment;
+  const primaryGpuVendor = systemInfo.gpus?.[0]?.vendor;
   const needsVlmRuntime = !env.torch_installed || !env.transformers_installed;
   const needsTrainingEngine = !env.ai_toolkit_ready;
   const isInstalling = installStatus?.status === "installing";
@@ -242,7 +249,7 @@ export function RuntimeReadinessCard({
         )}
 
         <ItemGroup className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {buildRuntimeEntries(env).map((entry) => (
+          {buildRuntimeEntries(env, primaryGpuVendor).map((entry) => (
             <Item
               key={entry.label}
               variant="muted"
