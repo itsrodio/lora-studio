@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 import psutil
 
 from backend.config import get_jobs_dir
-from backend.dataset import service as dataset_service
 from backend.db import get_conn
 from backend.path_safety import safe_subpath
 from backend.runners.ai_toolkit.config_builder import build_ai_toolkit_yaml
@@ -19,6 +18,7 @@ from backend.runners.ai_toolkit.storage import (
     _find_latest_safetensors,
     _now_iso,
 )
+from backend.runners.diagnostics import validate_dataset_ready_for_training
 from backend.runners.schemas import TrainingConfig, TrainingJob
 
 if TYPE_CHECKING:
@@ -28,9 +28,7 @@ if TYPE_CHECKING:
 async def start_training_job(manager: TrainingManager, config: TrainingConfig) -> TrainingJob:
     from backend.runners.ai_toolkit.manager import _ActiveJob
 
-    ds = await asyncio.to_thread(dataset_service.get_dataset, config.dataset_id)
-    if ds is None:
-        raise ValueError("Dataset not found")
+    await asyncio.to_thread(validate_dataset_ready_for_training, config.dataset_id)
 
     job_id = uuid.uuid4().hex[:12]
     work_dir = get_jobs_dir() / job_id
@@ -118,9 +116,7 @@ async def resume_training_job(manager: TrainingManager, job_id: str) -> Training
         p.is_file() and p.suffix.lower() in _SAMPLE_IMAGE_EXTS for p in dataset_dir.iterdir()
     )
     if not has_exported_images:
-        ds = await asyncio.to_thread(dataset_service.get_dataset, job.dataset_id)
-        if ds is None:
-            raise ValueError("Source dataset no longer exists.")
+        await asyncio.to_thread(validate_dataset_ready_for_training, job.dataset_id)
 
     has_checkpoint = (await asyncio.to_thread(_find_latest_safetensors, work_dir)) is not None
     preview = await asyncio.to_thread(

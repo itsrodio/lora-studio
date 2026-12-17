@@ -115,6 +115,12 @@ def _create_completed_job_with_sensitive_log(
             files=[("files", ("img.png", fh, "image/png"))],
         )
     assert up.status_code == 200
+    item_id = up.json()["items"][0]["id"]
+    patch_cap = client.patch(
+        f"/api/datasets/{ds_id}/items/{item_id}",
+        json={"caption": "secret_person_trigger, studio portrait"},
+    )
+    assert patch_cap.status_code == 200
 
     started = client.post(
         "/api/training/jobs",

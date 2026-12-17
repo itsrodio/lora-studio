@@ -102,7 +102,13 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     training_manager.clear_active_for_tests()
 
 
-def _create_dataset_with_images(client: TestClient, tmp_path: Path, count: int = 5) -> str:
+def _create_dataset_with_images(
+    client: TestClient,
+    tmp_path: Path,
+    count: int = 5,
+    *,
+    with_captions: bool = True,
+) -> str:
     ds_id = client.post(
         "/api/datasets",
         json={"name": "Preflight DS", "trigger_word": "ohwx", "target_resolution": 1024},
@@ -111,6 +117,8 @@ def _create_dataset_with_images(client: TestClient, tmp_path: Path, count: int =
     src_dir.mkdir(parents=True, exist_ok=True)
     for i in range(count):
         Image.new("RGB", (512, 512), color=(40 + i * 20, 100, 180)).save(src_dir / f"img_{i}.png")
+        if with_captions:
+            (src_dir / f"img_{i}.txt").write_text(f"ohwx, portrait photo {i}", encoding="utf-8")
     imp = client.post(
         f"/api/datasets/{ds_id}/import-folder",
         json={"folder_path": str(src_dir), "recursive": False},
@@ -386,3 +394,119 @@ def test_persistent_train_log_download_and_restart_diagnosis(
     failed_job = client.get(f"/api/training/jobs/{job_id}").json()
     assert failed_job["diagnosis"] is not None
     assert failed_job["diagnosis"]["code"] == "cuda_oom"
+
+
+def test_preflight_and_start_block_uncaptioned_dataset_and_warn_partial(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    ds_id = _create_dataset_with_images(client, tmp_path, count=3, with_captions=False)
+
+    # 1. Zero captions -> blocked in both dry-run and real preflight
+    for dry_run in (True, False):
+        pf = client.post(
+            "/api/training/preflight",
+            json={
+                "dataset_id": ds_id,
+                "name": "uncaptioned-check",
+                "base_model": "sdxl",
+                "dry_run": dry_run,
+            },
+        )
+        assert pf.status_code == 200
+        body = pf.json()
+        assert body["can_start"] is False
+        assert body["captioned_dataset_images"] == 0
+        cap_check = next(c for c in body["checks"] if c["id"] == "captions")
+        assert cap_check["status"] == "blocker"
+        assert cap_check["action"] == "open_dataset"
+
+    items = client.get(f"/api/datasets/{ds_id}/items").json()
+    assert len(items) == 3
+
+    # 2. Whitespace/punctuation-only captions + excluded captioned item must still block
+    client.patch(
+        f"/api/datasets/{ds_id}/items/{items[0]['id']}",
+        json={"caption": "   "},
+    )
+    client.patch(
+        f"/api/datasets/{ds_id}/items/{items[1]['id']}",
+        json={"caption": ",,, "},
+    )
+    client.patch(
+        f"/api/datasets/{ds_id}/items/{items[2]['id']}",
+        json={"caption": "ohwx, excluded shot", "status": "excluded"},
+    )
+    pf_punct = client.post(
+        "/api/training/preflight",
+        json={"dataset_id": ds_id, "name": "punct-check", "base_model": "sdxl", "dry_run": True},
+    )
+    assert pf_punct.status_code == 200
+    assert pf_punct.json()["can_start"] is False
+    assert pf_punct.json()["captioned_dataset_images"] == 0
+
+    # 3. Starting training without active captions must return 400 and leave jobs empty
+    for dry_run in (True, False):
+        start_res = client.post(
+            "/api/training/jobs",
+            json={
+                "dataset_id": ds_id,
+                "name": "blocked-run",
+                "base_model": "sdxl",
+                "dry_run": dry_run,
+            },
+        )
+        assert start_res.status_code == 400
+        assert "caption" in start_res.json()["detail"].lower()
+    assert client.get("/api/training/jobs").json() == []
+
+    # 4. Restore 3rd item without caption, then caption 1 active image -> warning + allowed
+    client.patch(
+        f"/api/datasets/{ds_id}/items/{items[2]['id']}",
+        json={"caption": "", "status": "ready"},
+    )
+    client.patch(
+        f"/api/datasets/{ds_id}/items/{items[0]['id']}",
+        json={"caption": "studio portrait"},
+    )
+    pf_partial = client.post(
+        "/api/training/preflight",
+        json={
+            "dataset_id": ds_id,
+            "name": "partial-check",
+            "base_model": "sdxl",
+            "trigger_word": "ohwx",
+            "dry_run": True,
+        },
+    )
+    assert pf_partial.status_code == 200
+    partial_body = pf_partial.json()
+    assert partial_body["can_start"] is True
+    assert partial_body["captioned_dataset_images"] == 1
+    partial_cap = next(c for c in partial_body["checks"] if c["id"] == "captions")
+    assert partial_cap["status"] == "warning"
+    assert partial_cap["action"] == "open_dataset"
+
+    # 5. Caption all remaining active images without trigger word -> ok noting auto-prepend
+    for it in items[1:]:
+        client.patch(
+            f"/api/datasets/{ds_id}/items/{it['id']}",
+            json={"caption": "outdoor candid portrait"},
+        )
+    pf_all = client.post(
+        "/api/training/preflight",
+        json={
+            "dataset_id": ds_id,
+            "name": "all-captioned",
+            "base_model": "sdxl",
+            "trigger_word": "ohwx",
+            "dry_run": True,
+        },
+    )
+    assert pf_all.status_code == 200
+    all_body = pf_all.json()
+    assert all_body["can_start"] is True
+    assert all_body["captioned_dataset_images"] == 3
+    all_cap = next(c for c in all_body["checks"] if c["id"] == "captions")
+    assert all_cap["status"] == "ok"
+    assert "prepend" in all_cap["detail"].lower() or "ohwx" in all_cap["detail"].lower()

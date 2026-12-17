@@ -244,6 +244,10 @@ def test_training_job_rejects_incomplete_engine_venv(
             files=[("files", ("photo.png", fh, "image/png"))],
         )
     assert up.status_code == 200
+    client.patch(
+        f"/api/datasets/{ds_id}/items/{up.json()['items'][0]['id']}",
+        json={"caption": "sks, studio portrait"},
+    )
 
     # Create ai-toolkit checkout WITHOUT dependencies
     managed_dir = tmp_path / "app_data" / "engines" / "ai-toolkit"
@@ -365,6 +369,10 @@ def test_real_subprocess_phase_and_metric_streaming(
             files=[("files", ("photo.png", fh, "image/png"))],
         )
     assert up.status_code == 200
+    client.patch(
+        f"/api/datasets/{ds_id}/items/{up.json()['items'][0]['id']}",
+        json={"caption": "ohwx, studio portrait"},
+    )
 
     # Create a fake ai-toolkit dir with a real runnable run.py and fake ready venv metadata
     engine_dir = tmp_path / "app_data" / "engines" / "ai-toolkit"
@@ -496,6 +504,10 @@ def test_resume_reruns_stopped_job_and_rejects_completed(
             files=[("files", ("photo.png", fh, "image/png"))],
         )
     assert up.status_code == 200
+    client.patch(
+        f"/api/datasets/{ds_id}/items/{up.json()['items'][0]['id']}",
+        json={"caption": "sks, studio portrait"},
+    )
 
     # Start a dry-run job and stop it early
     started = client.post(

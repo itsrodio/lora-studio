@@ -5,6 +5,7 @@ import {
   ChevronUp,
   CloudDownload,
   ExternalLink,
+  FolderOpen,
   HardDrive,
   KeyRound,
   Lock,
@@ -58,6 +59,7 @@ export function TrainingPreflightCard({
     () =>
       JSON.stringify({
         dataset_id: config.dataset_id,
+        trigger_word: config.trigger_word ?? "",
         base_model: config.base_model,
         custom_model_path: config.custom_model_path ?? "",
         ai_toolkit_path: config.ai_toolkit_path ?? "",
@@ -78,6 +80,7 @@ export function TrainingPreflightCard({
       config.low_vram,
       config.quantize,
       config.resolution,
+      config.trigger_word,
       refreshSignal,
     ],
   );
@@ -270,6 +273,7 @@ export function TrainingPreflightCard({
                         variant={check.status === "blocker" ? "default" : "outline"}
                         onClick={() => handleCheckAction(check)}
                       >
+                        {check.action === "open_dataset" && <FolderOpen className="size-3" />}
                         {check.action === "open_hf_settings" && <KeyRound className="size-3" />}
                         {check.action === "open_models_settings" && (
                           <HardDrive className="size-3" />

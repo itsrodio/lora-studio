@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CreateDatasetDialog } from "@/features/dataset/CreateDatasetDialog";
 import { DatasetInspector, type InspectorTab } from "@/features/dataset/DatasetInspector";
 import { DatasetModalsHost } from "@/features/dataset/DatasetModalsHost";
 import { DatasetSidebar } from "@/features/dataset/DatasetSidebar";
@@ -139,6 +138,15 @@ export function DatasetStudio({
     onNavigateRoute({ tab: "datasets", datasetId: null, itemId: null, view: "gallery" });
   }, [data, onNavigateRoute, selection]);
 
+  const navigateDatasetView = useCallback(
+    (view: DatasetViewMode) => {
+      if (activeDatasetId) {
+        onNavigateRoute({ tab: "datasets", datasetId: activeDatasetId, itemId: null, view });
+      }
+    },
+    [activeDatasetId, onNavigateRoute],
+  );
+
   const navigateToPhoto = useCallback(
     (itemId: string, mode: PhotoOpenMode = "view") => {
       if (!activeDatasetId) return;
@@ -275,6 +283,7 @@ export function DatasetStudio({
         modalState.setExportOpen(true);
       }}
       onTrainDataset={onTrainDataset}
+      onRequestEditDataset={modalState.setEditDatasetTarget}
       onRequestDeleteDataset={modalState.setDeleteDatasetTarget}
     />
   );
@@ -342,16 +351,7 @@ export function DatasetStudio({
         onTrainDataset={onTrainDataset}
         onSearchChange={data.setSearch}
         onClearTagFilter={() => data.setActiveTagFilter(null)}
-        onViewModeChange={(next) => {
-          if (activeDatasetId) {
-            onNavigateRoute({
-              tab: "datasets",
-              datasetId: activeDatasetId,
-              itemId: null,
-              view: next,
-            });
-          }
-        }}
+        onViewModeChange={navigateDatasetView}
         onToggleInspector={() => {
           if (isXlUp) rightPanel.toggle();
           else setInspectorSheetOpen((v) => !v);
@@ -363,6 +363,7 @@ export function DatasetStudio({
           datasets={data.datasets}
           importing={importState.importing}
           onSelectDataset={(id) => navigateToDataset(id)}
+          onEditDataset={modalState.setEditDatasetTarget}
           onCreateDataset={() => modalState.setCreateOpen(true)}
           onImportCollectionArchive={() => importState.collectionArchiveInputRef.current?.click()}
           onImportCollectionFolder={() => importState.collectionFolderInputRef.current?.click()}
@@ -377,6 +378,7 @@ export function DatasetStudio({
             qualityFilter={data.qualityFilter}
             sortBy={data.sortBy}
             onCloseDataset={closeDataset}
+            onEditDataset={() => modalState.setEditDatasetTarget(data.activeDataset)}
             onToggleSelectAll={() =>
               selection.setSelectedIds(
                 selection.selectedIds.size === data.items.length
@@ -416,15 +418,7 @@ export function DatasetStudio({
               void data.loadDatasets();
               if (activeDatasetId) void data.loadDatasetContents(activeDatasetId);
             }}
-            onSwitchToBuckets={() => {
-              if (!activeDatasetId) return;
-              onNavigateRoute({
-                tab: "datasets",
-                datasetId: activeDatasetId,
-                itemId: null,
-                view: "buckets",
-              });
-            }}
+            onSwitchToBuckets={() => navigateDatasetView("buckets")}
             onPickFiles={() => importState.fileInputRef.current?.click()}
             onPickFolder={() => importState.folderInputRef.current?.click()}
             onOpenDuplicates={() => modalState.setDuplicatesOpen(true)}
@@ -440,14 +434,7 @@ export function DatasetStudio({
             onRescanQuality={() => void mutations.handleRescanQuality()}
             onFilterGallery={(filter) => {
               data.setQualityFilter(filter);
-              if (activeDatasetId) {
-                onNavigateRoute({
-                  tab: "datasets",
-                  datasetId: activeDatasetId,
-                  itemId: null,
-                  view: "gallery",
-                });
-              }
+              navigateDatasetView("gallery");
             }}
           />
         </>
@@ -470,29 +457,29 @@ export function DatasetStudio({
       workspaceMain={workspaceMain}
       inspectorPanelNode={inspectorPanelNode}
       dialogsAndModals={
-        <>
-          <CreateDatasetDialog
-            open={modalState.createOpen}
-            onOpenChange={modalState.setCreateOpen}
-            onCreate={mutations.handleCreateDataset}
-          />
-          <DatasetConfirmDialogs
-            activeDatasetName={data.activeDataset?.name ?? null}
-            deleteDatasetTarget={modalState.deleteDatasetTarget}
-            deleteItemTargets={modalState.deleteItemTargets}
-            fileInputRef={importState.fileInputRef}
-            folderInputRef={importState.folderInputRef}
-            collectionArchiveInputRef={importState.collectionArchiveInputRef}
-            collectionFolderInputRef={importState.collectionFolderInputRef}
-            onDismissDeleteDataset={() => modalState.setDeleteDatasetTarget(null)}
-            onConfirmDeleteDataset={mutations.handleConfirmDeleteDataset}
-            onDismissDeleteItems={() => modalState.setDeleteItemTargets(null)}
-            onConfirmDeleteItems={mutations.handleConfirmDeleteItems}
-            onUploadEntries={importState.handleUploadEntries}
-            onImportCollectionEntries={importState.handleImportCollectionEntries}
-          />
+        <DatasetConfirmDialogs
+          activeDatasetName={data.activeDataset?.name ?? null}
+          createOpen={modalState.createOpen}
+          onCreateOpenChange={modalState.setCreateOpen}
+          onCreateDataset={mutations.handleCreateDataset}
+          editDatasetTarget={modalState.editDatasetTarget}
+          onDismissEditDataset={() => modalState.setEditDatasetTarget(null)}
+          onUpdateDataset={mutations.handleUpdateDataset}
+          deleteDatasetTarget={modalState.deleteDatasetTarget}
+          deleteItemTargets={modalState.deleteItemTargets}
+          fileInputRef={importState.fileInputRef}
+          folderInputRef={importState.folderInputRef}
+          collectionArchiveInputRef={importState.collectionArchiveInputRef}
+          collectionFolderInputRef={importState.collectionFolderInputRef}
+          onDismissDeleteDataset={() => modalState.setDeleteDatasetTarget(null)}
+          onConfirmDeleteDataset={mutations.handleConfirmDeleteDataset}
+          onDismissDeleteItems={() => modalState.setDeleteItemTargets(null)}
+          onConfirmDeleteItems={mutations.handleConfirmDeleteItems}
+          onUploadEntries={importState.handleUploadEntries}
+          onImportCollectionEntries={importState.handleImportCollectionEntries}
+        >
           {modalsHostNode}
-        </>
+        </DatasetConfirmDialogs>
       }
     />
   );

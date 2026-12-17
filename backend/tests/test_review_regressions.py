@@ -205,9 +205,14 @@ def test_serve_spa_blocks_sibling_prefix_traversal(
 
 def test_training_sample_blocks_glob_and_non_images(api_client: TestClient) -> None:
     ds_id = api_client.post("/api/datasets", json={"name": "Sample Guard"}).json()["id"]
-    api_client.post(
+    up = api_client.post(
         f"/api/datasets/{ds_id}/upload",
         files=[("files", ("s.png", _png_bytes(), "image/png"))],
+    )
+    item_id = up.json()["items"][0]["id"]
+    api_client.patch(
+        f"/api/datasets/{ds_id}/items/{item_id}",
+        json={"caption": "sample portrait"},
     )
     job = api_client.post(
         "/api/training/jobs",

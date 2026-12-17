@@ -78,14 +78,14 @@ export function TrainingIdentityCard({
               <SelectTrigger id="train-dataset" className="w-full">
                 <SelectValue placeholder="Select dataset...">
                   {selectedDataset
-                    ? `${selectedDataset.name} (${selectedDataset.item_count} images)`
+                    ? `${selectedDataset.name} (${selectedDataset.item_count} img · ${selectedDataset.tagged_count} captioned)`
                     : "Select dataset..."}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {datasets.map((ds) => (
                   <SelectItem key={ds.id} value={ds.id}>
-                    {ds.name} ({ds.item_count} images)
+                    {ds.name} ({ds.item_count} img · {ds.tagged_count} captioned)
                   </SelectItem>
                 ))}
               </SelectContent>

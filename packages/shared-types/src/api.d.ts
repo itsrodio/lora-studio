@@ -2962,7 +2962,7 @@ export interface components {
             /** Detail */
             detail: string;
             /** Action */
-            action?: ("open_hf_settings" | "open_models_settings" | "open_hf_repo" | "install_engine" | "switch_sdxl" | "enable_low_vram") | null;
+            action?: ("open_dataset" | "open_hf_settings" | "open_models_settings" | "open_hf_repo" | "install_engine" | "switch_sdxl" | "enable_low_vram") | null;
             /** Action Label */
             action_label?: string | null;
             /** Action Url */
@@ -2978,6 +2978,11 @@ export interface components {
              * @default 0
              */
             active_dataset_images: number;
+            /**
+             * Captioned Dataset Images
+             * @default 0
+             */
+            captioned_dataset_images: number;
             /**
              * Free Disk Gb
              * @default 0

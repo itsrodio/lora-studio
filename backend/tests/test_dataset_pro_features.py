@@ -283,3 +283,80 @@ def test_autocrop_and_upscale_offline_workers(client: TestClient, tmp_path: Path
     assert after_items[0]["has_original_backup"] is True
     # Crop frame preserved across upscale
     assert after_items[0]["crop"] is not None
+
+
+def test_demo_dataset_archive_imports_manifest_metadata(client: TestClient) -> None:
+    demo_zip = Path(__file__).resolve().parents[2] / "examples" / "lora_studio_demo_dataset.zip"
+    assert demo_zip.is_file()
+
+    with demo_zip.open("rb") as fh:
+        res = client.post(
+            "/api/datasets/import-collection",
+            files=[("files", (demo_zip.name, fh, "application/zip"))],
+        )
+
+    assert res.status_code == 201
+    body = res.json()
+    assert body["from_manifest"] is True
+    assert body["inferred_source"] == "lora_studio_manifest"
+    assert body["dataset"]["name"] == "LoRA Studio Demo Dataset"
+    assert body["dataset"]["trigger_word"] == "demo_subject"
+    assert body["dataset"]["target_resolution"] == 1024
+    assert body["import_result"]["imported_count"] == 14
+
+
+def test_update_dataset_collection_metadata_and_resolution(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    created = client.post(
+        "/api/datasets",
+        json={"name": "Original Collection", "trigger_word": "orig_tw", "target_resolution": 1024},
+    )
+    assert created.status_code == 201
+    ds_id = created.json()["id"]
+
+    src = tmp_path / "edit_ds"
+    src.mkdir()
+    _make_textured_image(src / "shot.png", (768, 768), seed=5)
+    (src / "shot.txt").write_text("studio portrait without trigger", encoding="utf-8")
+    imp = client.post(f"/api/datasets/{ds_id}/import-folder", json={"folder_path": str(src)})
+    assert imp.status_code == 200
+
+    # Update name, trigger_word, target_resolution, and description
+    updated_res = client.patch(
+        f"/api/datasets/{ds_id}",
+        json={
+            "name": "Renamed Collection",
+            "trigger_word": "sks_person",
+            "target_resolution": 512,
+            "description": "Updated collection metadata",
+        },
+    )
+    assert updated_res.status_code == 200
+    updated = updated_res.json()
+    assert updated["name"] == "Renamed Collection"
+    assert updated["trigger_word"] == "sks_person"
+    assert updated["target_resolution"] == 512
+    assert updated["description"] == "Updated collection metadata"
+
+    fetched = client.get(f"/api/datasets/{ds_id}").json()
+    assert fetched["name"] == "Renamed Collection"
+    assert fetched["trigger_word"] == "sks_person"
+    assert fetched["target_resolution"] == 512
+
+    buckets = client.get(f"/api/datasets/{ds_id}/buckets").json()
+    assert buckets["target_resolution"] == 512
+
+    analytics = client.get(f"/api/datasets/{ds_id}/analytics").json()
+    assert analytics["resolution"]["target_resolution"] == 512
+    assert analytics["captions"]["missing_trigger_count"] == 1
+
+    # Clearing trigger_word to empty string works
+    cleared_res = client.patch(f"/api/datasets/{ds_id}", json={"trigger_word": ""})
+    assert cleared_res.status_code == 200
+    assert cleared_res.json()["trigger_word"] == ""
+
+    # Blank name is rejected with 422
+    blank_res = client.patch(f"/api/datasets/{ds_id}", json={"name": "   "})
+    assert blank_res.status_code == 422

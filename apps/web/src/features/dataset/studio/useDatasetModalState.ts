@@ -21,6 +21,7 @@ export function useDatasetModalState({
   loadDatasetContents,
 }: UseDatasetModalStateParams) {
   const [createOpen, setCreateOpen] = useState(false);
+  const [editDatasetTarget, setEditDatasetTarget] = useState<DatasetSummary | null>(null);
   const [deleteDatasetTarget, setDeleteDatasetTarget] = useState<DatasetSummary | null>(null);
   const [deleteItemTargets, setDeleteItemTargets] = useState<string[] | null>(null);
 
@@ -36,6 +37,7 @@ export function useDatasetModalState({
 
   const hasBlockingModal = Boolean(
     createOpen ||
+    editDatasetTarget ||
     exportOpen ||
     autotagOpen ||
     duplicatesOpen ||
@@ -110,6 +112,8 @@ export function useDatasetModalState({
   return {
     createOpen,
     setCreateOpen,
+    editDatasetTarget,
+    setEditDatasetTarget,
     deleteDatasetTarget,
     setDeleteDatasetTarget,
     deleteItemTargets,
