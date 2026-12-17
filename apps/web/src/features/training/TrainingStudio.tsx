@@ -54,6 +54,7 @@ export function TrainingStudio({
   const studio = useTrainingStudioState({
     initialDatasetId,
     routeJobId,
+    isActiveTab,
     onNavigateRoute,
     appliedSmartDefaultRef,
     onCloseMobileSidebar,
@@ -103,7 +104,11 @@ export function TrainingStudio({
         selectedJob={selectedJob}
         presetsData={studio.presetsData}
         starting={studio.starting}
-        canStart={studio.preflight === null || studio.preflight.can_start}
+        canStart={
+          studio.preflight !== null
+            ? studio.preflight.can_start
+            : Boolean(selectedDataset && selectedDataset.tagged_count > 0)
+        }
         onNewRun={studio.openConfigureMode}
         onPreviewYaml={() => void studio.handlePreviewYaml(caps.effectiveConfig)}
       />

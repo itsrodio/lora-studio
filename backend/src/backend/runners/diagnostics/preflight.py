@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from backend.config import get_jobs_dir
 from backend.dataset import service as dataset_service
+from backend.dataset.schemas import DatasetSummary
 from backend.path_safety import resolve_local_user_path
 from backend.runners.diagnostics.common import (
     _free_disk_gb_for_path,
@@ -26,9 +28,82 @@ from backend.system.models import get_effective_hf_home
 from backend.system.settings import get_app_settings
 
 
-def _append_dataset_check(checks: list[TrainingPreflightCheck], dataset_id: str) -> int:
-    active_images = 0
+@dataclass(frozen=True)
+class DatasetTrainingReadiness:
+    dataset: DatasetSummary | None
+    active_images: int
+    captioned_images: int
+    uncaptioned_images: int
+    missing_trigger_images: int
+
+
+def has_meaningful_caption(caption: str) -> bool:
+    """Return True when caption contains at least one alphanumeric character."""
+    stripped = caption.strip()
+    return bool(stripped) and any(ch.isalnum() for ch in stripped)
+
+
+def inspect_dataset_training_readiness(
+    dataset_id: str,
+    trigger_word: str = "",
+) -> DatasetTrainingReadiness:
+    """Inspect active dataset images on disk and summarize caption/trigger coverage."""
     ds = dataset_service.get_dataset(dataset_id) if dataset_id.strip() else None
+    if ds is None:
+        return DatasetTrainingReadiness(
+            dataset=None,
+            active_images=0,
+            captioned_images=0,
+            uncaptioned_images=0,
+            missing_trigger_images=0,
+        )
+
+    active_items = [
+        it
+        for it in dataset_service.list_items(ds.id)
+        if it.status != "excluded" and Path(it.source_path).is_file()
+    ]
+    active_images = len(active_items)
+    captioned_items = [it for it in active_items if has_meaningful_caption(it.caption)]
+    captioned_images = len(captioned_items)
+    uncaptioned_images = active_images - captioned_images
+
+    tw_low = trigger_word.strip().lower()
+    missing_trigger_images = (
+        sum(1 for it in captioned_items if tw_low not in it.caption.lower()) if tw_low else 0
+    )
+
+    return DatasetTrainingReadiness(
+        dataset=ds,
+        active_images=active_images,
+        captioned_images=captioned_images,
+        uncaptioned_images=uncaptioned_images,
+        missing_trigger_images=missing_trigger_images,
+    )
+
+
+def validate_dataset_ready_for_training(dataset_id: str) -> DatasetTrainingReadiness:
+    """Ensure a dataset exists, has active images on disk, and has at least one caption."""
+    readiness = inspect_dataset_training_readiness(dataset_id)
+    ds = readiness.dataset
+    if ds is None:
+        raise ValueError("Dataset not found")
+    if readiness.active_images == 0:
+        raise ValueError(f'Dataset "{ds.name}" has no active images on disk.')
+    if readiness.captioned_images == 0:
+        raise ValueError(
+            f'Dataset "{ds.name}" has no captions. '
+            "Add captions or run VLM Auto-Tag before starting training."
+        )
+    return readiness
+
+
+def _append_dataset_check(
+    checks: list[TrainingPreflightCheck],
+    config: TrainingConfig,
+) -> DatasetTrainingReadiness:
+    readiness = inspect_dataset_training_readiness(config.dataset_id, config.trigger_word)
+    ds = readiness.dataset
     if ds is None:
         checks.append(
             TrainingPreflightCheck(
@@ -38,10 +113,9 @@ def _append_dataset_check(checks: list[TrainingPreflightCheck], dataset_id: str)
                 detail="Select a dataset containing at least one active image before starting.",
             )
         )
-        return active_images
+        return readiness
 
-    items = [it for it in dataset_service.list_items(ds.id) if it.status != "excluded"]
-    active_images = sum(1 for it in items if Path(it.source_path).is_file())
+    active_images = readiness.active_images
     if active_images == 0:
         checks.append(
             TrainingPreflightCheck(
@@ -52,9 +126,13 @@ def _append_dataset_check(checks: list[TrainingPreflightCheck], dataset_id: str)
                     f'Dataset "{ds.name}" has no active image files on disk. '
                     "Import images or un-exclude existing items first."
                 ),
+                action="open_dataset",
+                action_label="Open Dataset",
             )
         )
-    elif active_images < 5:
+        return readiness
+
+    if active_images < 5:
         checks.append(
             TrainingPreflightCheck(
                 id="dataset",
@@ -72,10 +150,67 @@ def _append_dataset_check(checks: list[TrainingPreflightCheck], dataset_id: str)
                 id="dataset",
                 status="ok",
                 title=f"{active_images} active images ready",
-                detail=f'Dataset "{ds.name}" is ready for export and training.',
+                detail=f'Dataset "{ds.name}" has active image files ready for export.',
             )
         )
-    return active_images
+
+    if readiness.captioned_images == 0:
+        checks.append(
+            TrainingPreflightCheck(
+                id="captions",
+                status="blocker",
+                title="No captions in dataset",
+                detail=(
+                    f'None of the {active_images} active image(s) in "{ds.name}" have captions. '
+                    "Open Dataset Studio and run VLM Auto-Tag or add captions manually "
+                    "before training."
+                ),
+                action="open_dataset",
+                action_label="Open Dataset",
+            )
+        )
+    elif readiness.uncaptioned_images > 0:
+        checks.append(
+            TrainingPreflightCheck(
+                id="captions",
+                status="warning",
+                title=(
+                    f"{readiness.uncaptioned_images} of {active_images} "
+                    "active image(s) missing captions"
+                ),
+                detail=(
+                    f"{readiness.captioned_images} image(s) have captions. "
+                    "Uncaptioned images will train with empty (or trigger-only) text; "
+                    "captioning all active images improves LoRA quality."
+                ),
+                action="open_dataset",
+                action_label="Open Dataset",
+            )
+        )
+    else:
+        tw = config.trigger_word.strip()
+        if tw and readiness.missing_trigger_images > 0:
+            detail = (
+                f'Trigger word "{tw}" will be auto-prepended on export for '
+                f"{readiness.missing_trigger_images} caption(s) that do not contain it yet."
+            )
+        elif not tw and ds.trigger_word.strip():
+            detail = (
+                f'All active captions are ready (dataset trigger "{ds.trigger_word.strip()}" '
+                "is currently omitted in this run config)."
+            )
+        else:
+            detail = "Every active training image has a non-empty caption."
+        checks.append(
+            TrainingPreflightCheck(
+                id="captions",
+                status="ok",
+                title=f"All {readiness.captioned_images} active image(s) captioned",
+                detail=detail,
+            )
+        )
+
+    return readiness
 
 
 def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
@@ -114,7 +249,8 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
         hf_token_configured=hf_token_configured,
     )
 
-    active_images = _append_dataset_check(checks, config.dataset_id)
+    readiness = _append_dataset_check(checks, config)
+    active_images = readiness.active_images
 
     disk_probe_path = jobs_dir if (cached_locally or config.dry_run) else hf_home
     free_disk_gb = _free_disk_gb_for_path(disk_probe_path)
@@ -137,6 +273,7 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
             can_start=can_start,
             model_status=model_status,
             active_dataset_images=active_images,
+            captioned_dataset_images=readiness.captioned_images,
             free_disk_gb=free_disk_gb,
             checks=checks,
         )
@@ -217,6 +354,7 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
         can_start=can_start,
         model_status=model_status,
         active_dataset_images=active_images,
+        captioned_dataset_images=readiness.captioned_images,
         free_disk_gb=free_disk_gb,
         checks=checks,
     )

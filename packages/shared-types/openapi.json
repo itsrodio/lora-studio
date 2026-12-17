@@ -7395,6 +7395,7 @@
               {
                 "type": "string",
                 "enum": [
+                  "open_dataset",
                   "open_hf_settings",
                   "open_models_settings",
                   "open_hf_repo",
@@ -7453,6 +7454,11 @@
           "active_dataset_images": {
             "type": "integer",
             "title": "Active Dataset Images",
+            "default": 0
+          },
+          "captioned_dataset_images": {
+            "type": "integer",
+            "title": "Captioned Dataset Images",
             "default": 0
           },
           "free_disk_gb": {

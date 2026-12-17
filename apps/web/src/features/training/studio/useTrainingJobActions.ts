@@ -10,6 +10,7 @@ import {
   type VramPreset,
   type YamlPreviewResponse,
 } from "@/lib/api";
+import type { StudioRoute } from "@/lib/router";
 import { buildFinalTrainingConfig, buildQuickFixResult } from "./trainingConfigHelpers";
 
 interface UseTrainingJobActionsParams {
@@ -26,6 +27,7 @@ interface UseTrainingJobActionsParams {
   applyPreset: (preset: VramPreset) => void;
   openConfigureMode: () => void;
   openMonitorJob: (jobId: string) => void;
+  onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
 }
 
 export function useTrainingJobActions({
@@ -42,6 +44,7 @@ export function useTrainingJobActions({
   applyPreset,
   openConfigureMode,
   openMonitorJob,
+  onNavigateRoute,
 }: UseTrainingJobActionsParams) {
   const [yamlPreview, setYamlPreview] = useState<YamlPreviewResponse | null>(null);
   const [yamlOpen, setYamlOpen] = useState(false);
@@ -84,7 +87,14 @@ export function useTrainingJobActions({
 
   const handlePreflightAction = useCallback(
     (action: NonNullable<TrainingPreflightCheck["action"]>) => {
-      if (action === "switch_sdxl") {
+      if (action === "open_dataset") {
+        onNavigateRoute({
+          tab: "datasets",
+          datasetId: config.dataset_id || null,
+          itemId: null,
+          view: "gallery",
+        });
+      } else if (action === "switch_sdxl") {
         const sdxlMeta = (presetsData?.models ?? []).find((m) => m.id === "sdxl");
         setConfig((prev) => ({
           ...prev,
@@ -111,7 +121,7 @@ export function useTrainingJobActions({
         toast.info("Click 'Install ai-toolkit' in the Training Engine banner above");
       }
     },
-    [applyPreset, presetsData, setConfig],
+    [applyPreset, config.dataset_id, onNavigateRoute, presetsData, setConfig],
   );
 
   const handlePreviewYaml = async (effectiveConfig: TrainingConfig) => {

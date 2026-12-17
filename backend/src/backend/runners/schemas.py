@@ -167,6 +167,7 @@ class SampleImage(BaseModel):
 
 PreflightStatus = Literal["ok", "warning", "blocker"]
 PreflightActionKind = Literal[
+    "open_dataset",
     "open_hf_settings",
     "open_models_settings",
     "open_hf_repo",
@@ -199,6 +200,7 @@ class TrainingPreflightResponse(BaseModel):
     can_start: bool
     model_status: BaseModelCacheStatus
     active_dataset_images: int = 0
+    captioned_dataset_images: int = 0
     free_disk_gb: float = 0.0
     checks: list[TrainingPreflightCheck] = Field(default_factory=list)
 

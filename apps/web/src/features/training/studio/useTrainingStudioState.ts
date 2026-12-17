@@ -22,6 +22,7 @@ import { useTrainingJobActions } from "./useTrainingJobActions";
 interface UseTrainingStudioStateParams {
   initialDatasetId?: string | null;
   routeJobId: string | null;
+  isActiveTab: boolean;
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
   appliedSmartDefaultRef: RefObject<boolean>;
   onCloseMobileSidebar: () => void;
@@ -30,6 +31,7 @@ interface UseTrainingStudioStateParams {
 export function useTrainingStudioState({
   initialDatasetId,
   routeJobId,
+  isActiveTab,
   onNavigateRoute,
   appliedSmartDefaultRef,
   onCloseMobileSidebar,
@@ -62,10 +64,13 @@ export function useTrainingStudioState({
 
   const selectedJobIdRef = useRef(selectedJobId);
   const activePresetIdRef = useRef(activePresetId);
+  const datasetsRef = useRef(datasets);
+  const wasActiveTabRef = useRef(isActiveTab);
 
   useEffect(() => {
     selectedJobIdRef.current = selectedJobId;
     activePresetIdRef.current = activePresetId;
+    datasetsRef.current = datasets;
   });
 
   // Synchronize external routeJobId changes without calling setState in useEffect
@@ -181,6 +186,46 @@ export function useTrainingStudioState({
     return () => window.clearTimeout(id);
   }, [loadAll]);
 
+  // Refresh dataset list, synced trigger word, and preflight whenever user switches back to Training
+  useEffect(() => {
+    const wasActive = wasActiveTabRef.current;
+    wasActiveTabRef.current = isActiveTab;
+    if (!isActiveTab || wasActive) return;
+
+    let cancelled = false;
+    void api
+      .listDatasets()
+      .then((dsList) => {
+        if (cancelled) return;
+        const prevById = new Map(datasetsRef.current.map((d) => [d.id, d]));
+        setDatasets(dsList);
+        setConfig((prev) => {
+          const currentId = prev.dataset_id || dsList[0]?.id || "";
+          const freshDs = dsList.find((d) => d.id === currentId);
+          if (!freshDs) return prev;
+          const prevDs = prevById.get(currentId);
+          const currentTrigger = prev.trigger_word ?? "";
+          const prevTrigger = prevDs?.trigger_word ?? "";
+          const shouldSyncTrigger = currentTrigger === "" || currentTrigger === prevTrigger;
+          return {
+            ...prev,
+            dataset_id: currentId,
+            trigger_word: shouldSyncTrigger ? freshDs.trigger_word : prev.trigger_word,
+          };
+        });
+        setEngineRefreshNonce((n) => n + 1);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEngineRefreshNonce((n) => n + 1);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isActiveTab]);
+
   const openConfigureMode = useCallback(() => {
     setMode("configure");
     setSelectedJobId(null);
@@ -215,6 +260,7 @@ export function useTrainingStudioState({
     applyPreset,
     openConfigureMode,
     openMonitorJob,
+    onNavigateRoute,
   });
 
   return {

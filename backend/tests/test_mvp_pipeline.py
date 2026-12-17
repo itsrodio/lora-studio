@@ -153,6 +153,12 @@ def test_training_yaml_log_parser_and_dry_run(client: TestClient, tmp_path: Path
         )
     assert up.status_code == 200
     assert up.json()["imported_count"] == 1
+    item_id = up.json()["items"][0]["id"]
+    cap_res = client.patch(
+        f"/api/datasets/{ds_id}/items/{item_id}",
+        json={"caption": "sks, studio portrait"},
+    )
+    assert cap_res.status_code == 200
 
     # Preview generated ai-toolkit YAML
     cfg = {

@@ -386,9 +386,14 @@ def test_preflight_and_engine_inspection_for_amd_rocm(
     img_path = tmp_path / "img.png"
     Image.new("RGB", (512, 512), color=(80, 120, 160)).save(img_path)
     with img_path.open("rb") as fh:
-        client.post(
+        up = client.post(
             f"/api/datasets/{ds_id}/upload", files=[("files", ("img.png", fh, "image/png"))]
         )
+    item_id = up.json()["items"][0]["id"]
+    client.patch(
+        f"/api/datasets/{ds_id}/items/{item_id}",
+        json={"caption": "sks, studio portrait"},
+    )
 
     monkeypatch.setattr(
         shutil, "disk_usage", lambda _p: _DiskUsage(500 * 1024**3, 0, 400 * 1024**3)
