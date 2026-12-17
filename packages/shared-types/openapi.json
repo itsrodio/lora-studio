@@ -4098,6 +4098,11 @@
             "type": "string",
             "title": "Inferred Source",
             "default": "archive"
+          },
+          "needs_metadata_setup": {
+            "type": "boolean",
+            "title": "Needs Metadata Setup",
+            "default": false
           }
         },
         "type": "object",

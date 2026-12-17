@@ -11,7 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CreateDatasetDialog } from "@/features/dataset/CreateDatasetDialog";
-import { EditDatasetDialog } from "@/features/dataset/EditDatasetDialog";
+import { EditDatasetDialog, type PendingImportSetup } from "@/features/dataset/EditDatasetDialog";
 import type { DatasetSummary, DatasetUpdate } from "@/lib/api";
 import { ACCEPTED_MEDIA_TYPES, fromFileList, type UploadFileEntry } from "@/lib/file-drop";
 
@@ -43,10 +43,19 @@ interface DatasetConfirmDialogsProps {
     name: string;
     trigger_word: string;
     target_resolution: number;
+    description: string;
   }) => Promise<void>;
   editDatasetTarget: DatasetSummary | null;
   onDismissEditDataset: () => void;
   onUpdateDataset: (datasetId: string, payload: DatasetUpdate) => Promise<void>;
+  pendingImportSetup: PendingImportSetup | null;
+  onDismissPendingImportSetup: () => void;
+  onCompleteImportSetup: (
+    datasetId: string,
+    payload: DatasetUpdate,
+    importedCount: number,
+  ) => Promise<void>;
+  onDiscardImportSetup: (datasetId: string) => Promise<void>;
   deleteDatasetTarget: DatasetSummary | null;
   deleteItemTargets: string[] | null;
   fileInputRef: RefObject<HTMLInputElement | null>;
@@ -70,6 +79,10 @@ export function DatasetConfirmDialogs({
   editDatasetTarget,
   onDismissEditDataset,
   onUpdateDataset,
+  pendingImportSetup,
+  onDismissPendingImportSetup,
+  onCompleteImportSetup,
+  onDiscardImportSetup,
   deleteDatasetTarget,
   deleteItemTargets,
   fileInputRef,
@@ -95,9 +108,15 @@ export function DatasetConfirmDialogs({
       />
 
       <EditDatasetDialog
-        dataset={editDatasetTarget}
-        onClose={onDismissEditDataset}
-        onUpdate={onUpdateDataset}
+        dataset={pendingImportSetup ? pendingImportSetup.dataset : editDatasetTarget}
+        importSetup={pendingImportSetup}
+        onClose={pendingImportSetup ? onDismissPendingImportSetup : onDismissEditDataset}
+        onUpdate={
+          pendingImportSetup
+            ? (id, payload) => onCompleteImportSetup(id, payload, pendingImportSetup.importedCount)
+            : onUpdateDataset
+        }
+        onDiscardImport={pendingImportSetup ? onDiscardImportSetup : undefined}
       />
 
       <AlertDialog

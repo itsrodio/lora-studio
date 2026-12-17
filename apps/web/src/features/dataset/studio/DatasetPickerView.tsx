@@ -167,7 +167,12 @@ export function DatasetPickerView({
                     {ds.trigger_word}
                   </Badge>
                 ) : (
-                  <span className="text-[11px] italic text-muted-foreground">No trigger word</span>
+                  <Badge
+                    variant="outline"
+                    className="h-5 border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300"
+                  >
+                    Missing trigger word
+                  </Badge>
                 )}
                 <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground">
                   Open →

@@ -1589,6 +1589,11 @@ export interface components {
              * @default archive
              */
             inferred_source: string;
+            /**
+             * Needs Metadata Setup
+             * @default false
+             */
+            needs_metadata_setup: boolean;
         };
         /** CpuInfo */
         CpuInfo: {

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import json
+import tarfile
 import time
 import zipfile
 from collections.abc import Iterator
@@ -298,6 +300,7 @@ def test_demo_dataset_archive_imports_manifest_metadata(client: TestClient) -> N
     assert res.status_code == 201
     body = res.json()
     assert body["from_manifest"] is True
+    assert body["needs_metadata_setup"] is False
     assert body["inferred_source"] == "lora_studio_manifest"
     assert body["dataset"]["name"] == "LoRA Studio Demo Dataset"
     assert body["dataset"]["trigger_word"] == "demo_subject"
@@ -352,11 +355,103 @@ def test_update_dataset_collection_metadata_and_resolution(
     assert analytics["resolution"]["target_resolution"] == 512
     assert analytics["captions"]["missing_trigger_count"] == 1
 
-    # Clearing trigger_word to empty string works
-    cleared_res = client.patch(f"/api/datasets/{ds_id}", json={"trigger_word": ""})
-    assert cleared_res.status_code == 200
-    assert cleared_res.json()["trigger_word"] == ""
+    # Blank trigger_word is rejected with 422
+    for blank_tw in ("", "   "):
+        rejected_tw = client.patch(f"/api/datasets/{ds_id}", json={"trigger_word": blank_tw})
+        assert rejected_tw.status_code == 422
 
     # Blank name is rejected with 422
     blank_res = client.patch(f"/api/datasets/{ds_id}", json={"name": "   "})
     assert blank_res.status_code == 422
+
+
+def test_collection_import_without_manifest_flags_metadata_setup(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    img_path = tmp_path / "sample.png"
+    _make_textured_image(img_path, (512, 512), seed=1)
+    img_bytes = img_path.read_bytes()
+
+    # 1. Plain ZIP without manifest -> needs_metadata_setup=True
+    plain_zip = io.BytesIO()
+    with zipfile.ZipFile(plain_zip, "w") as zf:
+        zf.writestr("pack/img_01.png", img_bytes)
+    res_zip = client.post(
+        "/api/datasets/import-collection",
+        files=[("files", ("plain_pack.zip", plain_zip.getvalue(), "application/zip"))],
+    )
+    assert res_zip.status_code == 201
+    b_zip = res_zip.json()
+    assert b_zip["from_manifest"] is False
+    assert b_zip["needs_metadata_setup"] is True
+    assert b_zip["dataset"]["trigger_word"] == ""
+
+    # 2. Plain TAR.GZ without manifest -> needs_metadata_setup=True
+    plain_tar = io.BytesIO()
+    with tarfile.open(fileobj=plain_tar, mode="w:gz") as tf:
+        info = tarfile.TarInfo("pack/img_01.png")
+        info.size = len(img_bytes)
+        tf.addfile(info, io.BytesIO(img_bytes))
+    res_tar = client.post(
+        "/api/datasets/import-collection",
+        files=[("files", ("plain_pack.tar.gz", plain_tar.getvalue(), "application/gzip"))],
+    )
+    assert res_tar.status_code == 201
+    b_tar = res_tar.json()
+    assert b_tar["from_manifest"] is False
+    assert b_tar["needs_metadata_setup"] is True
+
+    # 3. Manifest with empty trigger_word -> needs_metadata_setup=True
+    partial_zip = io.BytesIO()
+    with zipfile.ZipFile(partial_zip, "w") as zf:
+        zf.writestr("img_01.png", img_bytes)
+        zf.writestr(
+            "lora_studio_manifest.json",
+            json.dumps(
+                {
+                    "app": "lora-studio",
+                    "dataset": {
+                        "name": "Partial Manifest",
+                        "trigger_word": "",
+                        "target_resolution": 1024,
+                    },
+                }
+            ),
+        )
+    res_partial = client.post(
+        "/api/datasets/import-collection",
+        files=[("files", ("partial.zip", partial_zip.getvalue(), "application/zip"))],
+    )
+    assert res_partial.status_code == 201
+    b_partial = res_partial.json()
+    assert b_partial["from_manifest"] is True
+    assert b_partial["needs_metadata_setup"] is True
+
+    # 4. Complete manifest -> needs_metadata_setup=False
+    full_zip = io.BytesIO()
+    with zipfile.ZipFile(full_zip, "w") as zf:
+        zf.writestr("img_01.png", img_bytes)
+        zf.writestr(
+            "lora_studio_manifest.json",
+            json.dumps(
+                {
+                    "app": "lora-studio",
+                    "dataset": {
+                        "name": "Complete Manifest",
+                        "trigger_word": "ohwx_style",
+                        "target_resolution": 768,
+                    },
+                }
+            ),
+        )
+    res_full = client.post(
+        "/api/datasets/import-collection",
+        files=[("files", ("full.zip", full_zip.getvalue(), "application/zip"))],
+    )
+    assert res_full.status_code == 201
+    b_full = res_full.json()
+    assert b_full["from_manifest"] is True
+    assert b_full["needs_metadata_setup"] is False
+    assert b_full["dataset"]["trigger_word"] == "ohwx_style"
+    assert b_full["dataset"]["target_resolution"] == 768

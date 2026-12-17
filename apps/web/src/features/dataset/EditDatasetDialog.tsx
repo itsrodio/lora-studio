@@ -27,24 +27,45 @@ const BASE_RESOLUTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> =
   { value: "1024", label: "1024px (SDXL / Flux)" },
 ];
 
+export interface PendingImportSetup {
+  dataset: DatasetSummary;
+  importedCount: number;
+  inferredSource: string;
+  fromManifest: boolean;
+}
+
 interface EditDatasetDialogProps {
   dataset: DatasetSummary | null;
+  importSetup?: PendingImportSetup | null;
   onClose: () => void;
   onUpdate: (datasetId: string, payload: DatasetUpdate) => Promise<void>;
+  onDiscardImport?: (datasetId: string) => Promise<void>;
 }
 
 interface EditDatasetFormProps {
   dataset: DatasetSummary;
+  isImportSetup: boolean;
   onClose: () => void;
   onUpdate: (datasetId: string, payload: DatasetUpdate) => Promise<void>;
+  onDiscard?: () => Promise<void>;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
 }
 
-function EditDatasetForm({ dataset, onClose, onUpdate }: EditDatasetFormProps) {
+function EditDatasetForm({
+  dataset,
+  isImportSetup,
+  onClose,
+  onUpdate,
+  onDiscard,
+  busy,
+  setBusy,
+}: EditDatasetFormProps) {
   const [name, setName] = useState(dataset.name);
   const [triggerWord, setTriggerWord] = useState(dataset.trigger_word);
   const [targetResolution, setTargetResolution] = useState(dataset.target_resolution);
   const [description, setDescription] = useState(dataset.description);
-  const [submitting, setSubmitting] = useState(false);
+  const [actionKind, setActionKind] = useState<"save" | "discard" | null>(null);
 
   const resolutionOptions = useMemo(() => {
     const cur = String(dataset.target_resolution);
@@ -63,10 +84,16 @@ function EditDatasetForm({ dataset, onClose, onUpdate }: EditDatasetFormProps) {
     targetResolution !== dataset.target_resolution ||
     trimmedDescription !== dataset.description;
 
+  const canSave = Boolean(trimmedName && trimmedTrigger) && !busy && (isImportSetup || hasChanges);
+
+  const focusTriggerFirst =
+    isImportSetup && Boolean(dataset.name.trim()) && !dataset.trigger_word.trim();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trimmedName || !hasChanges || submitting) return;
-    setSubmitting(true);
+    if (!canSave) return;
+    setBusy(true);
+    setActionKind("save");
     try {
       await onUpdate(dataset.id, {
         name: trimmedName,
@@ -78,8 +105,28 @@ function EditDatasetForm({ dataset, onClose, onUpdate }: EditDatasetFormProps) {
     } catch {
       // toast handled by mutation
     } finally {
-      setSubmitting(false);
+      setBusy(false);
+      setActionKind(null);
     }
+  };
+
+  const handleCancelOrDiscard = async () => {
+    if (busy) return;
+    if (isImportSetup && onDiscard) {
+      setBusy(true);
+      setActionKind("discard");
+      try {
+        await onDiscard();
+        onClose();
+      } catch {
+        // toast handled by mutation
+      } finally {
+        setBusy(false);
+        setActionKind(null);
+      }
+      return;
+    }
+    onClose();
   };
 
   return (
@@ -95,7 +142,7 @@ function EditDatasetForm({ dataset, onClose, onUpdate }: EditDatasetFormProps) {
             type="text"
             required
             maxLength={120}
-            autoFocus
+            autoFocus={!focusTriggerFirst}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Portrait Style v1"
@@ -111,14 +158,16 @@ function EditDatasetForm({ dataset, onClose, onUpdate }: EditDatasetFormProps) {
               id="edit-dataset-trigger"
               name="trigger_word"
               type="text"
+              required
               maxLength={120}
+              autoFocus={focusTriggerFirst}
               spellCheck={false}
               value={triggerWord}
               onChange={(e) => setTriggerWord(e.target.value)}
               placeholder="e.g. ohwx person"
             />
             <FieldDescription className="text-[11px]">
-              Default token synced to VLM Auto-Tag and Training Studio.
+              Default token synced to VLM Auto-Tag, Batch Edit, Export, and Training Studio.
             </FieldDescription>
           </Field>
 
@@ -169,12 +218,19 @@ function EditDatasetForm({ dataset, onClose, onUpdate }: EditDatasetFormProps) {
         </Field>
 
         <DialogFooter>
-          <Button type="button" variant="ghost" size="sm" disabled={submitting} onClick={onClose}>
-            Cancel
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => void handleCancelOrDiscard()}
+          >
+            {actionKind === "discard" && <Spinner className="size-3.5" />}
+            {isImportSetup ? "Discard Import" : "Cancel"}
           </Button>
-          <Button type="submit" size="sm" disabled={submitting || !trimmedName || !hasChanges}>
-            {submitting && <Spinner className="size-3.5" />}
-            Save Changes
+          <Button type="submit" size="sm" disabled={!canSave}>
+            {actionKind === "save" && <Spinner className="size-3.5" />}
+            {isImportSetup ? "Save & Open Dataset" : "Save Changes"}
           </Button>
         </DialogFooter>
       </FieldGroup>
@@ -182,27 +238,58 @@ function EditDatasetForm({ dataset, onClose, onUpdate }: EditDatasetFormProps) {
   );
 }
 
-export function EditDatasetDialog({ dataset, onClose, onUpdate }: EditDatasetDialogProps) {
+export function EditDatasetDialog({
+  dataset,
+  importSetup,
+  onClose,
+  onUpdate,
+  onDiscardImport,
+}: EditDatasetDialogProps) {
+  const [busy, setBusy] = useState(false);
+  const isImportSetup = Boolean(importSetup);
+
+  const handleOpenChange = (open: boolean) => {
+    if (open || busy) return;
+    if (isImportSetup && dataset && onDiscardImport) {
+      setBusy(true);
+      void onDiscardImport(dataset.id)
+        .then(() => {
+          onClose();
+        })
+        .catch(() => {})
+        .finally(() => {
+          setBusy(false);
+        });
+      return;
+    }
+    onClose();
+  };
+
   return (
-    <Dialog
-      open={Boolean(dataset)}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
+    <Dialog open={Boolean(dataset)} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Edit Dataset Collection</DialogTitle>
+          <DialogTitle>
+            {isImportSetup ? "Complete Collection Setup" : "Edit Dataset Collection"}
+          </DialogTitle>
           <DialogDescription>
-            Update the collection name, trigger word, target resolution, or notes.
+            {importSetup
+              ? `Imported ${importSetup.importedCount} image(s) without complete collection metadata. Confirm the name, trigger word, and target base resolution before opening.`
+              : "Update the collection name, trigger word, target resolution, or notes."}
           </DialogDescription>
         </DialogHeader>
         {dataset && (
           <EditDatasetForm
-            key={dataset.id}
+            key={`${dataset.id}:${isImportSetup ? "import" : "edit"}`}
             dataset={dataset}
+            isImportSetup={isImportSetup}
             onClose={onClose}
             onUpdate={onUpdate}
+            onDiscard={
+              isImportSetup && onDiscardImport ? () => onDiscardImport(dataset.id) : undefined
+            }
+            busy={busy}
+            setBusy={setBusy}
           />
         )}
       </DialogContent>

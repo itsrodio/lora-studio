@@ -1,4 +1,5 @@
 import { ArrowUpDown, CheckSquare, ChevronDown, Filter, Pencil, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -26,6 +27,7 @@ import type { DatasetViewMode } from "@/lib/router";
 
 interface DatasetSubbarProps {
   datasetName: string;
+  triggerWord: string;
   itemCount: number;
   selectedCount: number;
   viewMode: DatasetViewMode;
@@ -41,6 +43,7 @@ interface DatasetSubbarProps {
 
 export function DatasetSubbar({
   datasetName,
+  triggerWord,
   itemCount,
   selectedCount,
   viewMode,
@@ -94,6 +97,15 @@ export function DatasetSubbar({
           </TooltipTrigger>
           <TooltipContent>Edit dataset settings</TooltipContent>
         </Tooltip>
+        {!triggerWord.trim() && (
+          <Badge
+            variant="outline"
+            render={<button type="button" onClick={onEditDataset} />}
+            className="h-5 cursor-pointer border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+          >
+            Set trigger word
+          </Badge>
+        )}
         <span className="text-border">·</span>
         <span className="shrink-0 tabular-nums">
           {itemCount} item(s) · {selectedCount} selected

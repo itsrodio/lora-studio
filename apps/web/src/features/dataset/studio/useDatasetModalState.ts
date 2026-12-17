@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import type { PendingImportSetup } from "@/features/dataset/EditDatasetDialog";
 import type { PhotoOpenMode } from "@/features/dataset/VirtualGallery";
 import type { DatasetItem, DatasetSummary } from "@/lib/api";
 
@@ -22,6 +23,7 @@ export function useDatasetModalState({
 }: UseDatasetModalStateParams) {
   const [createOpen, setCreateOpen] = useState(false);
   const [editDatasetTarget, setEditDatasetTarget] = useState<DatasetSummary | null>(null);
+  const [pendingImportSetup, setPendingImportSetup] = useState<PendingImportSetup | null>(null);
   const [deleteDatasetTarget, setDeleteDatasetTarget] = useState<DatasetSummary | null>(null);
   const [deleteItemTargets, setDeleteItemTargets] = useState<string[] | null>(null);
 
@@ -38,6 +40,7 @@ export function useDatasetModalState({
   const hasBlockingModal = Boolean(
     createOpen ||
     editDatasetTarget ||
+    pendingImportSetup ||
     exportOpen ||
     autotagOpen ||
     duplicatesOpen ||
@@ -114,6 +117,8 @@ export function useDatasetModalState({
     setCreateOpen,
     editDatasetTarget,
     setEditDatasetTarget,
+    pendingImportSetup,
+    setPendingImportSetup,
     deleteDatasetTarget,
     setDeleteDatasetTarget,
     deleteItemTargets,

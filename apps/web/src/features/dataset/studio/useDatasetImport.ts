@@ -1,7 +1,8 @@
 import type { DragEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { api, type ImportResult } from "@/lib/api";
+import type { PendingImportSetup } from "@/features/dataset/EditDatasetDialog";
+import { api, type CollectionImportResult, type ImportResult } from "@/lib/api";
 import { extractDroppedFiles, isTauriRuntime, type UploadFileEntry } from "@/lib/file-drop";
 
 interface UseDatasetImportParams {
@@ -11,6 +12,7 @@ interface UseDatasetImportParams {
   loadDatasets: () => Promise<void>;
   loadDatasetContents: (datasetId: string) => Promise<void>;
   navigateToDataset: (datasetId: string) => void;
+  onRequireImportSetup: (setup: PendingImportSetup) => void;
 }
 
 /**
@@ -23,6 +25,7 @@ export function useDatasetImport({
   loadDatasets,
   loadDatasetContents,
   navigateToDataset,
+  onRequireImportSetup,
 }: UseDatasetImportParams) {
   const [importing, setImporting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -81,25 +84,45 @@ export function useDatasetImport({
     [activeDatasetId, loadDatasets, loadDatasetContents, reportImportResult],
   );
 
+  const finalizeCollectionImport = useCallback(
+    async (res: CollectionImportResult) => {
+      const needsSetup =
+        Boolean(res.needs_metadata_setup) ||
+        !res.from_manifest ||
+        !res.dataset.trigger_word.trim() ||
+        !res.dataset.name.trim();
+      if (needsSetup) {
+        onRequireImportSetup({
+          dataset: res.dataset,
+          importedCount: res.import_result.imported_count,
+          inferredSource: res.inferred_source ?? "archive",
+          fromManifest: Boolean(res.from_manifest),
+        });
+        return;
+      }
+      await loadDatasets();
+      navigateToDataset(res.dataset.id);
+      toast.success(
+        `Imported "${res.dataset.name}" · ${res.import_result.imported_count} image(s) (manifest restored)`,
+      );
+    },
+    [loadDatasets, navigateToDataset, onRequireImportSetup],
+  );
+
   const handleImportCollectionEntries = useCallback(
     async (entries: UploadFileEntry[]) => {
       if (entries.length === 0) return;
       setImporting(true);
       try {
         const res = await api.importCollection(entries);
-        await loadDatasets();
-        navigateToDataset(res.dataset.id);
-        const sourceTag = res.from_manifest ? " (manifest restored)" : "";
-        toast.success(
-          `Imported "${res.dataset.name}" · ${res.import_result.imported_count} image(s)${sourceTag}`,
-        );
+        await finalizeCollectionImport(res);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Collection import failed");
       } finally {
         setImporting(false);
       }
     },
-    [loadDatasets, navigateToDataset],
+    [finalizeCollectionImport],
   );
 
   const handleImportCollectionPaths = useCallback(
@@ -108,19 +131,14 @@ export function useDatasetImport({
       setImporting(true);
       try {
         const res = await api.importCollectionPaths(paths);
-        await loadDatasets();
-        navigateToDataset(res.dataset.id);
-        const sourceTag = res.from_manifest ? " (manifest restored)" : "";
-        toast.success(
-          `Imported "${res.dataset.name}" · ${res.import_result.imported_count} image(s)${sourceTag}`,
-        );
+        await finalizeCollectionImport(res);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Collection import failed");
       } finally {
         setImporting(false);
       }
     },
-    [loadDatasets, navigateToDataset],
+    [finalizeCollectionImport],
   );
 
   // Native Tauri OS drag-and-drop (handles files, folders, and archives directly from disk)
