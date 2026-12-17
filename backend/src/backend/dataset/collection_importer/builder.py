@@ -52,26 +52,39 @@ def _resolve_collection_metadata(
     *,
     fallback_name: str,
     explicit_name: str | None,
-) -> tuple[str, str, str, int, str, bool]:
+) -> tuple[str, str, str, int, str, bool, bool]:
     if manifest_data is not None:
         raw_ds_meta = manifest_data.get("dataset")
         ds_meta = raw_ds_meta if isinstance(raw_ds_meta, dict) else {}
         raw_name = explicit_name or str(ds_meta.get("name") or fallback_name)
         description = str(ds_meta.get("description") or "")[:500]
         trigger_word = str(ds_meta.get("trigger_word") or "")[:120]
+        raw_res = ds_meta.get("target_resolution")
         try:
-            target_res_raw = int(ds_meta.get("target_resolution") or 1024)
+            target_res_raw = int(raw_res or 1024)
         except TypeError, ValueError:
             target_res_raw = 1024
         target_resolution = max(256, min(2048, target_res_raw))
-        return raw_name, description, trigger_word, target_resolution, "lora_studio_manifest", True
+        has_name = bool(str(explicit_name or ds_meta.get("name") or "").strip())
+        has_trigger = bool(trigger_word.strip())
+        has_res = raw_res is not None
+        needs_metadata_setup = not (has_name and has_trigger and has_res)
+        return (
+            raw_name,
+            description,
+            trigger_word,
+            target_resolution,
+            "lora_studio_manifest",
+            True,
+            needs_metadata_setup,
+        )
 
     raw_name = explicit_name or _pretty_dataset_name(fallback_name)
     trigger_word = _infer_kohya_trigger(root)
     inferred_source = (
         "huggingface" if hf_captions else ("kohya" if trigger_word else "folder_or_archive")
     )
-    return raw_name, "", trigger_word, 1024, inferred_source, False
+    return raw_name, "", trigger_word, 1024, inferred_source, False, True
 
 
 def _collect_image_paths(root: Path) -> list[Path]:
@@ -159,14 +172,20 @@ def _build_collection_from_root(
         manifest_by_rel, manifest_by_name = _build_manifest_index(manifest_data)
 
     hf_captions = _load_hf_metadata_captions(root)
-    raw_name, description, trigger_word, target_resolution, inferred_source, from_manifest = (
-        _resolve_collection_metadata(
-            root,
-            manifest_data,
-            hf_captions,
-            fallback_name=fallback_name,
-            explicit_name=explicit_name,
-        )
+    (
+        raw_name,
+        description,
+        trigger_word,
+        target_resolution,
+        inferred_source,
+        from_manifest,
+        needs_metadata_setup,
+    ) = _resolve_collection_metadata(
+        root,
+        manifest_data,
+        hf_captions,
+        fallback_name=fallback_name,
+        explicit_name=explicit_name,
     )
 
     image_paths = _collect_image_paths(root)
@@ -248,6 +267,7 @@ def _build_collection_from_root(
             ),
             from_manifest=from_manifest,
             inferred_source=inferred_source,
+            needs_metadata_setup=needs_metadata_setup,
         )
     except Exception:
         service.delete_dataset(created_ds.id)

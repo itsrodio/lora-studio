@@ -60,6 +60,16 @@ class DatasetUpdate(BaseModel):
             raise ValueError("Dataset name cannot be blank")
         return stripped
 
+    @field_validator("trigger_word")
+    @classmethod
+    def _non_blank_trigger_word(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("Trigger word cannot be blank")
+        return stripped
+
 
 class DatasetSummary(BaseModel):
     id: str
@@ -144,6 +154,7 @@ class CollectionImportResult(BaseModel):
     import_result: ImportResult
     from_manifest: bool = False
     inferred_source: str = "archive"
+    needs_metadata_setup: bool = False
 
 
 class DeleteItemsRequest(BaseModel):

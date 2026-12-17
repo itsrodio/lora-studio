@@ -171,6 +171,7 @@ export function DatasetStudio({
     loadDatasets: data.loadDatasets,
     loadDatasetContents: data.loadDatasetContents,
     navigateToDataset,
+    onRequireImportSetup: modalState.setPendingImportSetup,
   });
 
   const mutations = useDatasetMutations({
@@ -372,6 +373,7 @@ export function DatasetStudio({
         <>
           <DatasetSubbar
             datasetName={data.activeDataset.name}
+            triggerWord={data.activeDataset.trigger_word}
             itemCount={data.items.length}
             selectedCount={selection.selectedIds.size}
             viewMode={viewMode}
@@ -465,6 +467,10 @@ export function DatasetStudio({
           editDatasetTarget={modalState.editDatasetTarget}
           onDismissEditDataset={() => modalState.setEditDatasetTarget(null)}
           onUpdateDataset={mutations.handleUpdateDataset}
+          pendingImportSetup={modalState.pendingImportSetup}
+          onDismissPendingImportSetup={() => modalState.setPendingImportSetup(null)}
+          onCompleteImportSetup={mutations.handleCompleteImportSetup}
+          onDiscardImportSetup={mutations.handleDiscardImportSetup}
           deleteDatasetTarget={modalState.deleteDatasetTarget}
           deleteItemTargets={modalState.deleteItemTargets}
           fileInputRef={importState.fileInputRef}

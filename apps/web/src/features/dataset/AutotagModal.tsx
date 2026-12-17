@@ -100,8 +100,10 @@ export function AutotagModal({
   });
 
   const [prevOpen, setPrevOpen] = useState(open);
-  if (open !== prevOpen) {
+  const [prevDefaultTriggerWord, setPrevDefaultTriggerWord] = useState(defaultTriggerWord);
+  if (open !== prevOpen || defaultTriggerWord !== prevDefaultTriggerWord) {
     setPrevOpen(open);
+    setPrevDefaultTriggerWord(defaultTriggerWord);
     if (open) {
       setOnlySelected(defaultOnlySelected && selectedIds.length > 0);
       setTriggerWord(defaultTriggerWord);

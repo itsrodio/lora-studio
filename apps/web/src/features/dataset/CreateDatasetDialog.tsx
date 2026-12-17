@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
 
 const RESOLUTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "512", label: "512px" },
@@ -32,6 +33,7 @@ interface CreateDatasetDialogProps {
     name: string;
     trigger_word: string;
     target_resolution: number;
+    description: string;
   }) => Promise<void>;
 }
 
@@ -39,21 +41,26 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
   const [name, setName] = useState("");
   const [trigger, setTrigger] = useState("");
   const [resolution, setResolution] = useState(1024);
+  const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  const canSubmit = Boolean(name.trim() && trigger.trim()) && !submitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || submitting) return;
+    if (!canSubmit) return;
     setSubmitting(true);
     try {
       await onCreate({
         name: name.trim(),
         trigger_word: trigger.trim(),
         target_resolution: resolution,
+        description: description.trim(),
       });
       setName("");
       setTrigger("");
       setResolution(1024);
+      setDescription("");
       onOpenChange(false);
     } finally {
       setSubmitting(false);
@@ -77,8 +84,10 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
               </FieldLabel>
               <Input
                 id="new-dataset-name"
+                name="name"
                 type="text"
                 required
+                maxLength={120}
                 autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -89,15 +98,22 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
             <div className="grid gap-4 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="new-dataset-trigger" className="text-xs">
-                  Trigger Word (optional)
+                  Trigger Word
                 </FieldLabel>
                 <Input
                   id="new-dataset-trigger"
+                  name="trigger_word"
                   type="text"
+                  required
+                  maxLength={120}
+                  spellCheck={false}
                   value={trigger}
                   onChange={(e) => setTrigger(e.target.value)}
                   placeholder="e.g. ohwx person"
                 />
+                <FieldDescription className="text-[11px]">
+                  Default token synced to VLM Auto-Tag, Batch Edit, Export, and Training Studio.
+                </FieldDescription>
               </Field>
 
               <Field>
@@ -124,8 +140,27 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
                     ))}
                   </SelectContent>
                 </Select>
+                <FieldDescription className="text-[11px]">
+                  Controls aspect-ratio buckets and low-resolution checks.
+                </FieldDescription>
               </Field>
             </div>
+
+            <Field>
+              <FieldLabel htmlFor="new-dataset-description" className="text-xs">
+                Description (optional)
+              </FieldLabel>
+              <Textarea
+                id="new-dataset-description"
+                name="description"
+                rows={2}
+                maxLength={500}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Notes about subject, curation rules, or training intent..."
+                className="text-xs"
+              />
+            </Field>
 
             <DialogFooter>
               <Button
@@ -137,7 +172,7 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
               >
                 Cancel
               </Button>
-              <Button type="submit" size="sm" disabled={submitting || !name.trim()}>
+              <Button type="submit" size="sm" disabled={!canSubmit}>
                 {submitting && <Spinner className="size-3.5" />}
                 Create Dataset
               </Button>

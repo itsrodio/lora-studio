@@ -160,6 +160,7 @@ def import_collection_from_paths(
         import_result=imp_result,
         from_manifest=False,
         inferred_source="paths",
+        needs_metadata_setup=True,
     )
 
 

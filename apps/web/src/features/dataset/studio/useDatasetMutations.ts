@@ -69,17 +69,45 @@ export function useDatasetMutations({
     name: string;
     trigger_word: string;
     target_resolution: number;
+    description?: string;
   }) => {
     try {
       const created = await api.createDataset({
         ...payload,
-        description: "",
+        description: payload.description ?? "",
       });
       await loadDatasets();
       navigateToDataset(created.id);
       toast.success(`Created dataset "${created.name}"`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create dataset");
+      throw err;
+    }
+  };
+
+  const handleCompleteImportSetup = async (
+    datasetId: string,
+    payload: DatasetUpdate,
+    importedCount: number,
+  ) => {
+    try {
+      const updated = await api.updateDataset(datasetId, payload);
+      await loadDatasets();
+      navigateToDataset(updated.id);
+      toast.success(`Imported "${updated.name}" · ${importedCount} image(s)`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save collection metadata");
+      throw err;
+    }
+  };
+
+  const handleDiscardImportSetup = async (datasetId: string) => {
+    try {
+      await api.deleteDataset(datasetId);
+      await loadDatasets();
+      toast.info("Discarded collection import");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to discard collection import");
       throw err;
     }
   };
@@ -357,6 +385,8 @@ export function useDatasetMutations({
   return {
     handleCreateDataset,
     handleUpdateDataset,
+    handleCompleteImportSetup,
+    handleDiscardImportSetup,
     handleConfirmDeleteDataset,
     handleSaveItemCaption,
     handleToggleExclude,
