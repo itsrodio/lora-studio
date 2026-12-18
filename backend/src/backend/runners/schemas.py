@@ -1,12 +1,16 @@
 from __future__ import annotations
 
-from typing import Literal
+import re
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from backend.system.schemas import GpuVendor
 
-BaseModelId = Literal["flux-dev", "flux-schnell", "sdxl", "sd35-large"]
+BaseModelId = str
+BaseModelGroup = Literal["flux", "sdxl", "sd35", "sd15", "custom"]
+BaseModelDomain = Literal["general", "photorealism", "anime", "custom"]
+RecommendedCaptioner = Literal["vlm", "wd14"]
 OptimizerType = Literal["adamw8bit", "prodigy", "adamw"]
 PrecisionType = Literal["bf16", "fp16"]
 TrainingJobStatus = Literal["pending", "exporting", "running", "completed", "stopped", "failed"]
@@ -21,12 +25,32 @@ TrainingPhase = Literal[
     "saving",
 ]
 
+_CUSTOM_ARCH_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+
+
+class ToolkitModelTemplate(BaseModel):
+    model_kwargs: dict[str, Any] = Field(default_factory=dict)
+    qtype: str | None = None
+    quantize_te: bool = False
+    qtype_te: str | None = None
+    noise_scheduler: Literal["flowmatch", "ddpm"] = "ddpm"
+    sampler: Literal["flowmatch", "euler_a"] = "euler_a"
+    guidance_scale: float = 7.0
+    sample_steps: int = 20
+    supports_layer_offloading: bool = False
+    supports_text_embedding_cache: bool = True
+    default_sample_prompts: list[str] = Field(default_factory=list)
+
 
 class BaseModelOption(BaseModel):
-    id: BaseModelId
+    id: str
     name: str
-    hf_repo: str
+    hf_repo: str = ""
     arch: str
+    group: BaseModelGroup = "sdxl"
+    domain: BaseModelDomain = "general"
+    recommended_captioner: RecommendedCaptioner = "vlm"
+    captioner_hint: str = ""
     min_vram_gb: int
     min_ram_gb: int = 16
     approx_size_gb: float = 0.0
@@ -35,6 +59,7 @@ class BaseModelOption(BaseModel):
     default_lr: float
     default_resolution: list[int]
     description: str
+    toolkit: ToolkitModelTemplate = Field(default_factory=ToolkitModelTemplate)
 
 
 class TrainingConfig(BaseModel):
@@ -42,6 +67,7 @@ class TrainingConfig(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     base_model: BaseModelId = "flux-dev"
     custom_model_path: str | None = None
+    custom_model_arch: str | None = Field(default=None, max_length=64)
     trigger_word: str = ""
     lora_rank: int = Field(default=16, ge=4, le=128)
     lora_alpha: int = Field(default=16, ge=4, le=128)
@@ -67,6 +93,30 @@ class TrainingConfig(BaseModel):
     seed: int = 42
     ai_toolkit_path: str | None = None
     dry_run: bool = False
+
+    @field_validator("base_model")
+    @classmethod
+    def _validate_base_model(cls, value: str) -> str:
+        from backend.runners.registry import BASE_MODELS
+
+        if value not in BASE_MODELS:
+            known = ", ".join(BASE_MODELS)
+            raise ValueError(f"Unsupported base_model '{value}'. Expected one of: {known}.")
+        return value
+
+    @field_validator("custom_model_arch")
+    @classmethod
+    def _validate_custom_model_arch(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if not _CUSTOM_ARCH_RE.match(cleaned):
+            raise ValueError(
+                "custom_model_arch may only contain letters, digits, underscores, and hyphens."
+            )
+        return cleaned
 
 
 class VramPresetOverrides(BaseModel):

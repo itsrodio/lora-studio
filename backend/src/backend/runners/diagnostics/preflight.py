@@ -10,6 +10,7 @@ from backend.path_safety import resolve_local_user_path
 from backend.runners.diagnostics.common import (
     _free_disk_gb_for_path,
     find_cached_base_model,
+    is_hf_repo_id,
 )
 from backend.runners.diagnostics.preflight_hardware import (
     append_gpu_checks,
@@ -227,22 +228,32 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
 
     local_model_path: str | None = None
     custom_path_invalid = False
-    if config.custom_model_path and config.custom_model_path.strip():
-        try:
-            resolved_custom = resolve_local_user_path(config.custom_model_path)
-            if resolved_custom.exists():
-                local_model_path = str(resolved_custom)
-            else:
+    custom_path_missing = False
+    effective_hf_repo = model_meta.hf_repo
+    raw_custom = (config.custom_model_path or "").strip()
+
+    if raw_custom:
+        if is_hf_repo_id(raw_custom):
+            effective_hf_repo = raw_custom
+            local_model_path = find_cached_base_model(raw_custom)
+        else:
+            try:
+                resolved_custom = resolve_local_user_path(raw_custom)
+                if resolved_custom.exists():
+                    local_model_path = str(resolved_custom)
+                else:
+                    custom_path_invalid = True
+            except ValueError:
                 custom_path_invalid = True
-        except ValueError:
-            custom_path_invalid = True
+    elif config.base_model == "custom" or not model_meta.hf_repo:
+        custom_path_missing = True
     else:
         local_model_path = find_cached_base_model(model_meta.hf_repo)
 
     cached_locally = local_model_path is not None
     model_status = BaseModelCacheStatus(
-        hf_repo=model_meta.hf_repo,
-        gated=model_meta.gated,
+        hf_repo=effective_hf_repo,
+        gated=model_meta.gated and effective_hf_repo == model_meta.hf_repo,
         approx_size_gb=model_meta.approx_size_gb,
         local_path=local_model_path,
         cached_locally=cached_locally,
@@ -332,6 +343,8 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
         config,
         model_meta,
         custom_path_invalid=custom_path_invalid,
+        custom_path_missing=custom_path_missing,
+        effective_hf_repo=effective_hf_repo,
         cached_locally=cached_locally,
         local_model_path=local_model_path,
         hf_token_configured=hf_token_configured,

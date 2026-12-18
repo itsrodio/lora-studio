@@ -1363,17 +1363,40 @@ export interface components {
         };
         /** BaseModelOption */
         BaseModelOption: {
-            /**
-             * Id
-             * @enum {string}
-             */
-            id: "flux-dev" | "flux-schnell" | "sdxl" | "sd35-large";
+            /** Id */
+            id: string;
             /** Name */
             name: string;
-            /** Hf Repo */
+            /**
+             * Hf Repo
+             * @default
+             */
             hf_repo: string;
             /** Arch */
             arch: string;
+            /**
+             * Group
+             * @default sdxl
+             * @enum {string}
+             */
+            group: "flux" | "sdxl" | "sd35" | "sd15" | "custom";
+            /**
+             * Domain
+             * @default general
+             * @enum {string}
+             */
+            domain: "general" | "photorealism" | "anime" | "custom";
+            /**
+             * Recommended Captioner
+             * @default vlm
+             * @enum {string}
+             */
+            recommended_captioner: "vlm" | "wd14";
+            /**
+             * Captioner Hint
+             * @default
+             */
+            captioner_hint: string;
             /** Min Vram Gb */
             min_vram_gb: number;
             /**
@@ -1399,6 +1422,7 @@ export interface components {
             default_resolution: number[];
             /** Description */
             description: string;
+            toolkit?: components["schemas"]["ToolkitModelTemplate"];
         };
         /** BatchCleanRequest */
         BatchCleanRequest: {
@@ -2631,6 +2655,56 @@ export interface components {
             /** Percentage */
             percentage: number;
         };
+        /** ToolkitModelTemplate */
+        ToolkitModelTemplate: {
+            /** Model Kwargs */
+            model_kwargs?: {
+                [key: string]: unknown;
+            };
+            /** Qtype */
+            qtype?: string | null;
+            /**
+             * Quantize Te
+             * @default false
+             */
+            quantize_te: boolean;
+            /** Qtype Te */
+            qtype_te?: string | null;
+            /**
+             * Noise Scheduler
+             * @default ddpm
+             * @enum {string}
+             */
+            noise_scheduler: "flowmatch" | "ddpm";
+            /**
+             * Sampler
+             * @default euler_a
+             * @enum {string}
+             */
+            sampler: "flowmatch" | "euler_a";
+            /**
+             * Guidance Scale
+             * @default 7
+             */
+            guidance_scale: number;
+            /**
+             * Sample Steps
+             * @default 20
+             */
+            sample_steps: number;
+            /**
+             * Supports Layer Offloading
+             * @default false
+             */
+            supports_layer_offloading: boolean;
+            /**
+             * Supports Text Embedding Cache
+             * @default true
+             */
+            supports_text_embedding_cache: boolean;
+            /** Default Sample Prompts */
+            default_sample_prompts?: string[];
+        };
         /** TrainingCapabilities */
         TrainingCapabilities: {
             /** Base Models */
@@ -2653,11 +2727,12 @@ export interface components {
             /**
              * Base Model
              * @default flux-dev
-             * @enum {string}
              */
-            base_model: "flux-dev" | "flux-schnell" | "sdxl" | "sd35-large";
+            base_model: string;
             /** Custom Model Path */
             custom_model_path?: string | null;
+            /** Custom Model Arch */
+            custom_model_arch?: string | null;
             /**
              * Trigger Word
              * @default

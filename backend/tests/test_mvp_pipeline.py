@@ -136,7 +136,8 @@ def test_training_yaml_log_parser_and_dry_run(client: TestClient, tmp_path: Path
     presets = client.get("/api/training/presets")
     assert presets.status_code == 200
     assert len(presets.json()["presets"]) == 4
-    assert len(presets.json()["models"]) == 4
+    model_ids = {m["id"] for m in presets.json()["models"]}
+    assert {"flux-dev", "flux-schnell", "sdxl", "sd35-large"}.issubset(model_ids)
 
     # Create dataset & upload 1 photo
     ds_id = client.post(

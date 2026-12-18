@@ -8,9 +8,10 @@ import yaml
 from PIL import Image, ImageOps
 
 from backend.dataset import service as dataset_service
-from backend.runners.diagnostics import find_cached_base_model
+from backend.path_safety import resolve_local_user_path
+from backend.runners.diagnostics import find_cached_base_model, is_hf_repo_id
 from backend.runners.engine_installer import resolve_ai_toolkit_dir
-from backend.runners.presets import BASE_MODELS
+from backend.runners.registry import BASE_MODELS, resolve_toolkit_template
 from backend.runners.schemas import TrainingConfig, YamlPreviewResponse
 from backend.system.profiler import collect_system_info
 
@@ -20,6 +21,20 @@ def _slugify(name: str) -> str:
     return slug[:60] or "lora_run"
 
 
+def _resolve_model_name_or_path(config: TrainingConfig, default_hf_repo: str) -> str:
+    raw_custom = (config.custom_model_path or "").strip()
+    if raw_custom:
+        if is_hf_repo_id(raw_custom):
+            return find_cached_base_model(raw_custom) or raw_custom
+        return str(resolve_local_user_path(raw_custom))
+    if default_hf_repo:
+        return find_cached_base_model(default_hf_repo) or default_hf_repo
+    raise ValueError(
+        "Custom base model requires custom_model_path "
+        "(local .safetensors/Diffusers path or HF repo ID)."
+    )
+
+
 def build_ai_toolkit_yaml(
     config: TrainingConfig,
     dataset_export_dir: str,
@@ -27,9 +42,8 @@ def build_ai_toolkit_yaml(
 ) -> YamlPreviewResponse:
     """Translate clean Pydantic TrainingConfig into a valid ostris/ai-toolkit YAML."""
     model_meta = BASE_MODELS[config.base_model]
-    model_path = (
-        config.custom_model_path or find_cached_base_model(model_meta.hf_repo) or model_meta.hf_repo
-    )
+    effective_arch, tpl = resolve_toolkit_template(model_meta, config.custom_model_arch)
+    model_path = _resolve_model_name_or_path(config, model_meta.hf_repo)
     job_slug = _slugify(config.name)
     warnings: list[str] = []
 
@@ -42,13 +56,18 @@ def build_ai_toolkit_yaml(
         )
     if sys_info.gpus and config.dtype == "bf16" and not sys_info.gpus[0].supports_bf16:
         warnings.append("Detected GPU does not support native bf16; consider switching to fp16.")
-    if config.base_model.startswith("flux") and not config.quantize and vram_gb < 22:
+    if effective_arch == "flux" and not config.quantize and vram_gb < 22:
         warnings.append("FLUX.1 without quantization usually exceeds 16 GB VRAM.")
-    if config.base_model.startswith("flux") and sys_info.memory.total_mb < 22_000:
+    if (
+        effective_arch == "flux"
+        and model_meta.min_ram_gb > 16
+        and sys_info.memory.total_mb < (model_meta.min_ram_gb * 1024 - 2048)
+    ):
         ram_gb = sys_info.memory.total_mb / 1024.0
         warnings.append(
-            f"FLUX.1 needs ~24 GB system RAM to load & quantize its 23.8 GB transformer "
-            f"(detected {ram_gb:.1f} GB RAM). Use SDXL 1.0 Base or increase pagefile size."
+            f"FLUX.1 needs ~{model_meta.min_ram_gb} GB system RAM to load & quantize its "
+            f"transformer (detected {ram_gb:.1f} GB RAM). Use FLUX.1-dev (Low-RAM FP8), "
+            "SDXL 1.0 Base, or increase pagefile size."
         )
 
     prompts = [p.strip() for p in config.sample_prompts if p.strip()]
@@ -60,19 +79,17 @@ def build_ai_toolkit_yaml(
         "name_or_path": model_path,
         "quantize": config.quantize,
         "low_vram": config.low_vram,
+        **tpl.model_kwargs,
     }
-    if model_meta.arch == "flux":
-        model_section["is_flux"] = True
-        if config.low_vram:
-            model_section["layer_offloading"] = True
-        if config.base_model == "flux-schnell":
-            model_section["assistant_lora_path"] = "ostris/FLUX.1-schnell-training-adapter"
-    elif model_meta.arch == "sdxl":
-        model_section["is_xl"] = True
-    elif model_meta.arch == "sd35":
-        model_section["is_v3"] = True
-        if config.low_vram:
-            model_section["layer_offloading"] = True
+    if config.quantize:
+        if tpl.qtype:
+            model_section["qtype"] = tpl.qtype
+        if tpl.quantize_te:
+            model_section["quantize_te"] = True
+        if tpl.qtype_te:
+            model_section["qtype_te"] = tpl.qtype_te
+    if config.low_vram and tpl.supports_layer_offloading:
+        model_section["layer_offloading"] = True
 
     train_section: dict[str, Any] = {
         "batch_size": config.batch_size,
@@ -81,7 +98,7 @@ def build_ai_toolkit_yaml(
         "train_unet": True,
         "train_text_encoder": False,
         "gradient_checkpointing": config.gradient_checkpointing,
-        "noise_scheduler": "flowmatch" if model_meta.arch in ("flux", "sd35") else "ddpm",
+        "noise_scheduler": tpl.noise_scheduler,
         "optimizer": config.optimizer,
         "lr": config.learning_rate,
         "ema_config": {"use_ema": not config.low_vram, "ema_decay": 0.99},
@@ -91,7 +108,7 @@ def build_ai_toolkit_yaml(
         train_section["skip_first_sample"] = True
     # ai-toolkit replaces unloaded text encoders with FakeTextEncoder, which breaks
     # StableDiffusionXLPipeline sampling (missing text_encoder_2.config.projection_dim).
-    if config.cache_text_embeddings and model_meta.arch != "sdxl":
+    if config.cache_text_embeddings and tpl.supports_text_embedding_cache:
         train_section["cache_text_embeddings"] = True
 
     if config.resolution:
@@ -99,6 +116,9 @@ def build_ai_toolkit_yaml(
     else:
         sample_height = 512 if config.low_vram else 1024
     sample_width = sample_height
+    guidance_scale: int | float = (
+        int(tpl.guidance_scale) if float(tpl.guidance_scale).is_integer() else tpl.guidance_scale
+    )
 
     payload = {
         "job": "extension",
@@ -133,9 +153,7 @@ def build_ai_toolkit_yaml(
                     "train": train_section,
                     "model": model_section,
                     "sample": {
-                        "sampler": (
-                            "flowmatch" if model_meta.arch in ("flux", "sd35") else "euler_a"
-                        ),
+                        "sampler": tpl.sampler,
                         "sample_every": config.sample_every,
                         "width": sample_width,
                         "height": sample_height,
@@ -143,8 +161,8 @@ def build_ai_toolkit_yaml(
                         "neg": "",
                         "seed": config.seed,
                         "walk_seed": True,
-                        "guidance_scale": 4 if model_meta.arch == "flux" else 7,
-                        "sample_steps": 4 if config.base_model == "flux-schnell" else 20,
+                        "guidance_scale": guidance_scale,
+                        "sample_steps": tpl.sample_steps,
                     },
                 }
             ],

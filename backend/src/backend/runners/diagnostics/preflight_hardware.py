@@ -155,13 +155,30 @@ def append_model_weight_checks(
     model_meta: BaseModelOption,
     *,
     custom_path_invalid: bool,
+    custom_path_missing: bool = False,
+    effective_hf_repo: str | None = None,
     cached_locally: bool,
     local_model_path: str | None,
     hf_token_configured: bool,
     hf_home: Path,
 ) -> None:
     """Evaluate local base model cache, custom path, and gated HF repository access."""
-    if custom_path_invalid:
+    hf_repo = effective_hf_repo if effective_hf_repo is not None else model_meta.hf_repo
+    is_gated = model_meta.gated and hf_repo == model_meta.hf_repo
+
+    if custom_path_missing:
+        checks.append(
+            TrainingPreflightCheck(
+                id="model_weights",
+                status="blocker",
+                title="Custom model path or Hugging Face repo required",
+                detail=(
+                    "Select a local .safetensors checkpoint / Diffusers folder or enter a "
+                    "Hugging Face repo ID (org/repo)."
+                ),
+            )
+        )
+    elif custom_path_invalid:
         checks.append(
             TrainingPreflightCheck(
                 id="model_weights",
@@ -179,22 +196,22 @@ def append_model_weight_checks(
                 detail=f"Will load directly from {local_model_path} without downloading.",
             )
         )
-    elif model_meta.gated and not hf_token_configured:
+    elif is_gated and not hf_token_configured:
         checks.append(
             TrainingPreflightCheck(
                 id="hf_auth",
                 status="blocker",
                 title=f"{model_meta.name} requires a Hugging Face token",
                 detail=(
-                    f"{model_meta.hf_repo} is a gated repo (~{model_meta.approx_size_gb} GB). "
+                    f"{hf_repo} is a gated repo (~{model_meta.approx_size_gb} GB). "
                     "Accept its license on Hugging Face and save your HF_TOKEN in Settings."
                 ),
                 action="open_hf_settings",
                 action_label="Configure HF Token",
-                action_url=_hf_repo_url(model_meta.hf_repo),
+                action_url=_hf_repo_url(hf_repo),
             )
         )
-    elif model_meta.gated:
+    elif is_gated:
         checks.append(
             TrainingPreflightCheck(
                 id="model_weights",
@@ -202,20 +219,23 @@ def append_model_weight_checks(
                 title=f"Will download ~{model_meta.approx_size_gb} GB (gated repo)",
                 detail=(
                     f"HF_TOKEN is configured. Ensure you accepted the license for "
-                    f"{model_meta.hf_repo} before starting."
+                    f"{hf_repo} before starting."
                 ),
                 action="open_hf_repo",
                 action_label="License Page",
-                action_url=_hf_repo_url(model_meta.hf_repo),
+                action_url=_hf_repo_url(hf_repo),
             )
         )
     else:
+        size_hint = (
+            f"~{model_meta.approx_size_gb} GB" if model_meta.approx_size_gb > 0 else "weights"
+        )
         checks.append(
             TrainingPreflightCheck(
                 id="model_weights",
                 status="warning",
-                title=f"Will download ~{model_meta.approx_size_gb} GB on first run",
-                detail=f"{model_meta.hf_repo} is not cached yet and will download to {hf_home}.",
+                title=f"Will download {size_hint} on first run",
+                detail=f"{hf_repo} is not cached yet and will download to {hf_home}.",
                 action="open_models_settings",
                 action_label="Storage Settings",
             )
@@ -236,7 +256,7 @@ def append_vram_ram_and_disk_checks(
 ) -> None:
     """Evaluate VRAM/RAM headroom and available disk space for weights + checkpoints."""
     if has_gpu:
-        if model_meta.arch == "flux" and ram_gb < model_meta.min_ram_gb:
+        if model_meta.arch == "flux" and ram_gb < (model_meta.min_ram_gb - 1.0):
             checks.append(
                 TrainingPreflightCheck(
                     id="vram_ram",
