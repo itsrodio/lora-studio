@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.4.0](https://github.com/itsrodio/lora-studio/compare/v1.3.0...v1.4.0) (2026-12-18)
+
+
+### 🚀 Features
+
+* **dataset:** add multi-upscaler preview and before/after image comparison ([#59](https://github.com/itsrodio/lora-studio/issues/59)) ([e8cb0e9](https://github.com/itsrodio/lora-studio/commit/e8cb0e9885a8e883222f1672cb48e9be9e1b76fd))
+* **dataset:** add Nomos8k, LSDIR, AnimeSharp, HAT, and DAT upscalers with tile padding ([#56](https://github.com/itsrodio/lora-studio/issues/56)) ([2723e33](https://github.com/itsrodio/lora-studio/commit/2723e3307e7a66c41544dabbef5b2f3627b46707))
+* **dataset:** add ONNX YOLO face/person detectors and framing presets for auto-crop ([#57](https://github.com/itsrodio/lora-studio/issues/57)) ([579e153](https://github.com/itsrodio/lora-studio/commit/579e1536a319d7cd2e656cf74bc5cc52eacf0608))
+* **dataset:** add WD14 v3 taggers and JoyCaption Beta One captioning ([#53](https://github.com/itsrodio/lora-studio/issues/53)) ([84ba47f](https://github.com/itsrodio/lora-studio/commit/84ba47f6cef3b0e22a289f74ca803df8449e34d9))
+* **training:** add declarative base models registry, SDXL finetunes, FP8 Flux, and custom model mode ([#55](https://github.com/itsrodio/lora-studio/issues/55)) ([a49c8c4](https://github.com/itsrodio/lora-studio/commit/a49c8c48c283a12bb5eab5bd8590291b843dbf1e))
+
+
+### 🎨 UI
+
+* **dataset:** improve Dataset Studio navigation, photo viewer filmstrip, and action flows ([#60](https://github.com/itsrodio/lora-studio/issues/60)) ([75fdc75](https://github.com/itsrodio/lora-studio/commit/75fdc75629a24b0bb0b93cd9e31c31c8441a7210))
+* **dataset:** style photo AI Tools button primary and add context submenu ([#58](https://github.com/itsrodio/lora-studio/issues/58)) ([88902b2](https://github.com/itsrodio/lora-studio/commit/88902b2f465c64e1b57aff0b62ac137f4f5c7bb3))
+* **hardware:** style GPU vendor accents and unify VRAM load colors ([#61](https://github.com/itsrodio/lora-studio/issues/61)) ([34c941b](https://github.com/itsrodio/lora-studio/commit/34c941bf43381acafc4e6057f57734c4a08aa0da))
+
 ## [1.3.0](https://github.com/itsrodio/lora-studio/compare/v1.2.1...v1.3.0) (2026-12-17)
 
 
