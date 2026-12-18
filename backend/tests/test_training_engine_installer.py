@@ -65,12 +65,12 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
 
 
 def test_select_pytorch_cuda_index() -> None:
-    assert select_pytorch_cuda_index("12.8", "8.9")[0].endswith("/cu128")
-    assert select_pytorch_cuda_index("13.0", "8.9")[0].endswith("/cu128")
-    assert select_pytorch_cuda_index("12.4", "12.0")[0].endswith("/cu128")
-    assert select_pytorch_cuda_index("12.6", "8.9")[0].endswith("/cu126")
-    assert select_pytorch_cuda_index("12.4", "8.6")[0].endswith("/cu124")
-    assert select_pytorch_cuda_index(None, None)[0].endswith("/cu124")
+    assert select_pytorch_cuda_index("12.8", "8.9", machine="x86_64")[0].endswith("/cu128")
+    assert select_pytorch_cuda_index("13.0", "8.9", machine="x86_64")[0].endswith("/cu128")
+    assert select_pytorch_cuda_index("12.4", "12.0", machine="x86_64")[0].endswith("/cu128")
+    assert select_pytorch_cuda_index("12.6", "8.9", machine="x86_64")[0].endswith("/cu126")
+    assert select_pytorch_cuda_index("12.4", "8.6", machine="x86_64")[0].endswith("/cu124")
+    assert select_pytorch_cuda_index(None, None, machine="x86_64")[0].endswith("/cu124")
 
 
 def test_engine_health_inspection_and_endpoints(

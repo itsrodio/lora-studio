@@ -54,14 +54,15 @@
 
 Pre-built desktop installers are published on the [GitHub Releases](https://github.com/itsrodio/lora-studio/releases) page:
 
-| Platform    | Packages               |
-| :---------- | :--------------------- |
-| **Windows** | `.exe` (NSIS) · `.msi` |
-| **Linux**   | `.deb` · `.AppImage`   |
+| Platform             | Packages                                                       |
+| :------------------- | :------------------------------------------------------------- |
+| **Windows**          | `.exe` (NSIS) · `.msi`                                         |
+| **Linux (Desktop)**  | `.deb` · `.AppImage`                                           |
+| **Linux (Headless)** | `x86_64` · `aarch64` (incl. NVIDIA DGX Spark) via `install.sh` |
 
 ### System Requirements
 
-- **OS:** Windows 10/11 (64-bit) or Linux (64-bit)
+- **OS:** Windows 10/11 (64-bit) or Linux (`x86_64` / `aarch64` headless)
 - **GPU:** NVIDIA (CUDA) or AMD (ROCm) with **8 GB+ VRAM** recommended (12 GB+ for larger models and higher resolutions)
 - **Memory & Storage:** 16 GB+ system RAM and 20 GB+ free SSD space for base models, caches, and isolated Python environments
 - **Verified Hardware:** Tested end-to-end on **NVIDIA GeForce RTX 3070 (8 GB)** and **AMD Radeon RX 6700 XT (12 GB)**

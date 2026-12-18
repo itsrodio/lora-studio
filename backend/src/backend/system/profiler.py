@@ -138,10 +138,17 @@ def _collect_nvidia_gpus() -> tuple[list[GpuInfo], str | None]:
             for idx in range(count):
                 handle = pynvml.nvmlDeviceGetHandleByIndex(idx)
                 name = _decode_str(pynvml.nvmlDeviceGetName(handle))
-                mem = pynvml.nvmlDeviceGetMemoryInfo(handle)
-                vram_total_mb = int(mem.total // (1024 * 1024))
-                vram_used_mb = int(mem.used // (1024 * 1024))
-                vram_free_mb = int(mem.free // (1024 * 1024))
+                try:
+                    mem = pynvml.nvmlDeviceGetMemoryInfo(handle)
+                    vram_total_mb = int(mem.total // (1024 * 1024))
+                    vram_used_mb = int(mem.used // (1024 * 1024))
+                    vram_free_mb = int(mem.free // (1024 * 1024))
+                except Exception:
+                    # Unified-memory NVIDIA GPUs (e.g. DGX Spark GB10) raise NotSupported in NVML
+                    vm = psutil.virtual_memory()
+                    vram_total_mb = int(vm.total // (1024 * 1024))
+                    vram_free_mb = int(vm.available // (1024 * 1024))
+                    vram_used_mb = max(0, vram_total_mb - vram_free_mb)
 
                 util_pct: int | None = None
                 try:

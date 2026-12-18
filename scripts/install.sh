@@ -6,13 +6,34 @@ INSTALL_DIR="${LORA_STUDIO_DIR:-$HOME/.local/share/lora-studio}"
 BIN_DIR="${LORA_STUDIO_BIN_DIR:-$HOME/.local/bin}"
 VERSION="${LORA_STUDIO_VERSION:-latest}"
 
-if [ "$VERSION" = "latest" ]; then
-  ARCHIVE_URL="https://github.com/${REPO}/releases/latest/download/lora-studio-headless-linux-x86_64.tar.gz"
-else
-  ARCHIVE_URL="https://github.com/${REPO}/releases/download/${VERSION}/lora-studio-headless-linux-x86_64.tar.gz"
+RAW_OS="$(uname -s)"
+if [ "$RAW_OS" != "Linux" ]; then
+  echo "Error: headless installer only supports Linux (detected: ${RAW_OS})." >&2
+  exit 1
 fi
 
-echo "==> Installing LoRA Studio (${VERSION}) into ${INSTALL_DIR}..."
+RAW_ARCH="$(uname -m)"
+case "$RAW_ARCH" in
+  x86_64|amd64)
+    ARCH="x86_64"
+    ;;
+  aarch64|arm64)
+    ARCH="aarch64"
+    ;;
+  *)
+    echo "Error: unsupported Linux architecture: ${RAW_ARCH} (supported: x86_64, aarch64)." >&2
+    exit 1
+    ;;
+esac
+
+ARCHIVE_NAME="lora-studio-headless-linux-${ARCH}.tar.gz"
+if [ "$VERSION" = "latest" ]; then
+  ARCHIVE_URL="https://github.com/${REPO}/releases/latest/download/${ARCHIVE_NAME}"
+else
+  ARCHIVE_URL="https://github.com/${REPO}/releases/download/${VERSION}/${ARCHIVE_NAME}"
+fi
+
+echo "==> Installing LoRA Studio (${VERSION}, linux-${ARCH}) into ${INSTALL_DIR}..."
 mkdir -p "$INSTALL_DIR" "$BIN_DIR"
 
 curl -fsSL "$ARCHIVE_URL" | tar -xz -C "$INSTALL_DIR"
