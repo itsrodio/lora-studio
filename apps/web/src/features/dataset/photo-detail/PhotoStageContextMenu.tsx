@@ -45,6 +45,8 @@ interface PhotoStageContextMenuProps {
   onAdjustZoom: (delta: number) => void;
   onResetZoom: () => void;
   onRunTransform: (req: ImageTransformRequest) => Promise<void>;
+  onOpenAutoCropSingle?: (itemId: string) => void;
+  onOpenUpscaleSingle?: (itemId: string) => void;
   onOpenAutotagSingle: (itemId: string) => void;
   onToggleExclude: (item: DatasetItem) => Promise<void>;
   onRequestDelete: () => void;
@@ -65,6 +67,8 @@ export function PhotoStageContextMenu({
   onAdjustZoom,
   onResetZoom,
   onRunTransform,
+  onOpenAutoCropSingle,
+  onOpenUpscaleSingle,
   onOpenAutotagSingle,
   onToggleExclude,
   onRequestDelete,
@@ -151,10 +155,30 @@ export function PhotoStageContextMenu({
             </ContextMenuItem>
           </ContextMenuSubContent>
         </ContextMenuSub>
-        <ContextMenuItem onClick={() => onOpenAutotagSingle(item.id)}>
-          <Sparkles />
-          VLM Auto-Tag Photo
-        </ContextMenuItem>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
+            <Sparkles />
+            AI Tools
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="w-52">
+            {onOpenAutoCropSingle && (
+              <ContextMenuItem onClick={() => onOpenAutoCropSingle(item.id)}>
+                <Crop />
+                Smart Auto-Crop
+              </ContextMenuItem>
+            )}
+            {onOpenUpscaleSingle && (
+              <ContextMenuItem onClick={() => onOpenUpscaleSingle(item.id)}>
+                <Maximize2 />
+                Upscale Photo
+              </ContextMenuItem>
+            )}
+            <ContextMenuItem onClick={() => onOpenAutotagSingle(item.id)}>
+              <Sparkles />
+              VLM Auto-Tag
+            </ContextMenuItem>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
         <ContextMenuSeparator />
         <ContextMenuItem
           disabled={!captionDraft.trim()}

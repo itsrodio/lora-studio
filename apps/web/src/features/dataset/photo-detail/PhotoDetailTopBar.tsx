@@ -148,10 +148,11 @@ export function PhotoDetailTopBar({
         </ButtonGroup>
 
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button" size="xs" variant="outline" />}>
+          <DropdownMenuTrigger render={<Button type="button" size="xs" />}>
             <Sparkles className="size-3" />
             <span className="hidden sm:inline">AI Tools</span>
-            <ChevronDown className="size-3 opacity-75" />
+            <span className="sm:hidden">AI</span>
+            <ChevronDown className="size-3 opacity-80" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={6} className="w-56">
             <DropdownMenuGroup>
