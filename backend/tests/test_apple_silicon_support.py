@@ -390,3 +390,9 @@ def test_release_workflow_builds_macos_apple_silicon() -> None:
     )
     steps_text = "\n".join(str(step.get("run", "")) for step in desktop_job["steps"])
     assert "uv-aarch64-apple-darwin.tar.gz" in steps_text
+
+
+def test_tauri_config_enables_macos_adhoc_signing() -> None:
+    tauri_conf = _REPO_ROOT / "apps" / "desktop" / "tauri.conf.json"
+    cfg = json.loads(tauri_conf.read_text(encoding="utf-8"))
+    assert cfg["bundle"]["macOS"]["signingIdentity"] == "-"

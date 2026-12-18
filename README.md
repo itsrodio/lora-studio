@@ -59,9 +59,15 @@ Pre-built desktop installers are published on the [GitHub Releases](https://gith
 | **Windows**               | `.exe` (NSIS) · `.msi`                                         |
 | **Linux (Desktop)**       | `.deb` · `.AppImage`                                           |
 | **Linux (Headless)**      | `x86_64` · `aarch64` (incl. NVIDIA DGX Spark) via `install.sh` |
-| **macOS (Apple Silicon)** | `.dmg` (unsigned; Dataset Studio + MLX FLUX training)          |
+| **macOS (Apple Silicon)** | `.dmg` (ad-hoc signed; Dataset Studio + MLX FLUX training)     |
 
-> **macOS Gatekeeper note:** The `.dmg` is currently unsigned. After dragging **LoRA Studio** into `/Applications`, run `xattr -rd com.apple.quarantine "/Applications/LoRA Studio.app"` before launching.
+> **macOS Gatekeeper note:** The `.dmg` is ad-hoc signed (`codesign -s -`, not Apple-notarized). After dragging **LoRA Studio** into `/Applications`, open it using either method:
+>
+> - **Option 1 — Terminal (fastest):**
+>   `xattr -rd com.apple.quarantine "/Applications/LoRA Studio.app"`
+> - **Option 2 — System Settings (macOS Sequoia 15+, no terminal):**
+>   1. Try opening **LoRA Studio** once, then click **Done** / **Cancel** on the Gatekeeper dialog (do **not** choose _Move to Trash_).
+>   2. Open **System Settings → Privacy & Security**, scroll down to **Security**, click **Open Anyway**, and confirm with your password or Touch ID.
 
 ### System Requirements
 
