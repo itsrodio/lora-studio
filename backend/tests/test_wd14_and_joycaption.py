@@ -45,29 +45,27 @@ def _make_sys_info(
     vendor: str = "nvidia",
     tier: VramTier = "cpu",
 ) -> SystemInfoResponse:
-    gpus = (
-        [
-            GpuInfo(
-                index=0,
-                name=gpu_name,
-                vendor="amd" if vendor == "amd" else "nvidia",
-                vram_total_mb=vram_mb,
-                vram_used_mb=256,
-                vram_free_mb=max(0, vram_mb - 256),
-                compute_capability="8.9" if supports_bf16 else "7.5",
-                supports_bf16=supports_bf16,
-                supports_fp8=supports_fp8,
-                driver_version="566.03",
-                cuda_version="12.6" if vendor == "nvidia" else None,
-                rocm_version="6.2" if vendor == "amd" else None,
-            )
-        ]
+    gpu = (
+        GpuInfo(
+            index=0,
+            name=gpu_name,
+            vendor="amd" if vendor == "amd" else "nvidia",
+            vram_total_mb=vram_mb,
+            vram_used_mb=256,
+            vram_free_mb=max(0, vram_mb - 256),
+            compute_capability="8.9" if supports_bf16 else "7.5",
+            supports_bf16=supports_bf16,
+            supports_fp8=supports_fp8,
+            driver_version="566.03",
+            cuda_version="12.6" if vendor == "nvidia" else None,
+            rocm_version="6.2" if vendor == "amd" else None,
+        )
         if gpu_name
-        else []
+        else None
     )
     return SystemInfoResponse(
-        gpus=gpus,
-        gpu_error=None if gpus else "No GPU",
+        gpus=[gpu] if gpu else [],
+        gpu_error=None if gpu else "No GPU",
         cpu=CpuInfo(physical_cores=8, logical_cores=16, usage_pct=10.0),
         memory=MemoryInfo(
             total_mb=ram_mb,
@@ -75,11 +73,7 @@ def _make_sys_info(
             available_mb=max(0, ram_mb - 4096),
             usage_pct=25.0,
         ),
-        environment=EnvironmentInfo(
-            os_name=os_name,
-            os_version="11",
-            python_version="3.14.0",
-        ),
+        environment=EnvironmentInfo(os_name=os_name, os_version="11", python_version="3.14.0"),
         recommended_vram_tier=tier,
         timestamp="2026-12-18T00:00:00Z",
     )
@@ -119,92 +113,63 @@ def test_prepare_wd14_image_pads_non_square_and_composites_alpha_on_white() -> N
 def test_image_to_wd14_array_flips_rgb_to_bgr(monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.workers._autotag_wd14 import image_to_wd14_array
 
-    # Minimal pure-Python nested-list ndarray supporting image_to_wd14_array ops
-    class _MiniArray:
+    def _op(a: Any, b: Any, fn: Any) -> Any:
+        if isinstance(a, list) and isinstance(b, list):
+            if len(b) == 1 and len(a) > 1:
+                return [_op(ai, b[0], fn) for ai in a]
+            return [_op(ai, bi, fn) for ai, bi in zip(a, b, strict=True)]
+        if isinstance(a, list):
+            return [_op(ai, b, fn) for ai in a]
+        return fn(float(a), float(b))
+
+    class _Arr:
         def __init__(self, data: Any) -> None:
             self.data = data
 
         @property
         def shape(self) -> tuple[int, ...]:
-            cur = self.data
-            dims: list[int] = []
+            cur, dims = self.data, []
             while isinstance(cur, list):
                 dims.append(len(cur))
                 cur = cur[0] if cur else []
             return tuple(dims)
 
-        def copy(self) -> _MiniArray:
-            return _MiniArray(_deep_copy(self.data))
+        def copy(self) -> _Arr:
+            return _Arr(_op(self.data, 0, lambda a, _: a))
 
-        def __getitem__(self, key: Any) -> _MiniArray:
-            # Expect (slice(None), slice(None), slice(None, None, -1))
-            if isinstance(key, tuple) and len(key) == 3 and key[2] == slice(None, None, -1):
-                flipped = [[list(reversed(px)) for px in row] for row in self.data]
-                return _MiniArray(flipped)
-            raise NotImplementedError(key)
+        def __getitem__(self, key: Any) -> _Arr:
+            assert isinstance(key, tuple) and len(key) == 3 and key[2] == slice(None, None, -1)
+            return _Arr([[list(reversed(px)) for px in row] for row in self.data])
 
-        def __truediv__(self, other: Any) -> _MiniArray:
-            if isinstance(other, _MiniArray):
-                return _MiniArray(_broadcast_op(self.data, other.data, lambda a, b: a / b))
-            return _MiniArray(_scalar_op(self.data, lambda a: a / float(other)))
+        def __truediv__(self, other: Any) -> _Arr:
+            val = other.data if isinstance(other, _Arr) else float(other)
+            return _Arr(_op(self.data, val, lambda a, b: a / b))
 
-        def __sub__(self, other: Any) -> _MiniArray:
-            return _MiniArray(_broadcast_op(self.data, other.data, lambda a, b: a - b))
+        def __sub__(self, other: Any) -> _Arr:
+            return _Arr(_op(self.data, other.data, lambda a, b: a - b))
 
-        def reshape(self, *shape: int) -> _MiniArray:
-            flat = _flatten(self.data)
-            if shape == (1, 1, 3):
-                return _MiniArray([[flat]])
-            raise NotImplementedError(shape)
+        def reshape(self, *shape: int) -> _Arr:
+            assert shape == (1, 1, 3)
+            return _Arr([[self.data]])
 
-    def _deep_copy(x: Any) -> Any:
-        return [_deep_copy(v) for v in x] if isinstance(x, list) else float(x)
-
-    def _flatten(x: Any) -> list[float]:
-        if isinstance(x, list):
-            out: list[float] = []
-            for v in x:
-                out.extend(_flatten(v))
-            return out
-        return [float(x)]
-
-    def _scalar_op(x: Any, fn: Any) -> Any:
-        return [_scalar_op(v, fn) for v in x] if isinstance(x, list) else fn(float(x))
-
-    def _broadcast_op(a: Any, b: Any, fn: Any) -> Any:
-        if isinstance(a, list) and isinstance(b, list):
-            if len(b) == 1 and len(a) > 1:
-                return [_broadcast_op(ai, b[0], fn) for ai in a]
-            return [_broadcast_op(ai, bi, fn) for ai, bi in zip(a, b, strict=True)]
-        return fn(float(a), float(b))
-
-    def _asarray(obj: Any, dtype: Any = None) -> _MiniArray:
+    def _asarray(obj: Any, dtype: Any = None) -> _Arr:
         if isinstance(obj, Image.Image):
             w, h = obj.size
-            get_flat = getattr(obj, "get_flattened_data", obj.getdata)
-            pixels = list(get_flat())
-            rows = [[list(pixels[y * w + x]) for x in range(w)] for y in range(h)]
-            return _MiniArray(rows)
-        return _MiniArray(list(obj))
+            pixels = list(getattr(obj, "get_flattened_data", obj.getdata)())
+            return _Arr([[list(pixels[y * w + x]) for x in range(w)] for y in range(h)])
+        return _Arr(list(obj))
 
-    def _transpose(arr: _MiniArray, axes: tuple[int, int, int]) -> _MiniArray:
+    def _transpose(arr: _Arr, axes: tuple[int, int, int]) -> _Arr:
         assert axes == (2, 0, 1)
-        h = len(arr.data)
-        w = len(arr.data[0])
-        c = len(arr.data[0][0])
-        return _MiniArray(
-            [[[arr.data[y][x][ch] for x in range(w)] for y in range(h)] for ch in range(c)]
-        )
+        h, w, c = len(arr.data), len(arr.data[0]), len(arr.data[0][0])
+        return _Arr([[[arr.data[y][x][ch] for x in range(w)] for y in range(h)] for ch in range(c)])
 
-    def _expand_dims(arr: _MiniArray, axis: int) -> _MiniArray:
-        assert axis == 0
-        return _MiniArray([arr.data])
-
-    fake_np = types.ModuleType("numpy")
-    fake_np.float32 = float  # type: ignore[attr-defined]
-    fake_np.asarray = _asarray  # type: ignore[attr-defined]
-    fake_np.transpose = _transpose  # type: ignore[attr-defined]
-    fake_np.expand_dims = _expand_dims  # type: ignore[attr-defined]
+    fake_np = types.SimpleNamespace(
+        float32=float,
+        asarray=_asarray,
+        transpose=_transpose,
+        expand_dims=lambda arr, axis: _Arr([arr.data]),
+    )
     monkeypatch.setitem(sys.modules, "numpy", fake_np)
 
     red_img = Image.new("RGB", (8, 8), (255, 0, 0))
@@ -430,20 +395,22 @@ def test_joycaption_prompt_style_selection_with_mocked_transformers(
         def __exit__(self, *args: Any) -> None:
             return None
 
-    fake_torch = types.ModuleType("torch")
-    fake_torch.bfloat16 = "bf16"  # type: ignore[attr-defined]
-    fake_torch.float16 = "fp16"  # type: ignore[attr-defined]
-    fake_torch.cuda = types.SimpleNamespace(  # type: ignore[attr-defined]
-        is_available=lambda: False,
-        is_bf16_supported=lambda: False,
+    fake_torch = types.SimpleNamespace(
+        bfloat16="bf16",
+        float16="fp16",
+        cuda=types.SimpleNamespace(
+            is_available=lambda: False,
+            is_bf16_supported=lambda: False,
+        ),
+        inference_mode=_FakeCtx,
     )
-    fake_torch.inference_mode = _FakeCtx  # type: ignore[attr-defined]
 
-    fake_transformers = types.ModuleType("transformers")
-    fake_transformers.__version__ = "5.0.0"  # type: ignore[attr-defined]
-    fake_transformers.AutoProcessor = _FakeProcessor  # type: ignore[attr-defined]
-    fake_transformers.LlavaForConditionalGeneration = _FakeModel  # type: ignore[attr-defined]
-    fake_transformers.BitsAndBytesConfig = lambda **kw: kw  # type: ignore[attr-defined]
+    fake_transformers = types.SimpleNamespace(
+        __version__="5.0.0",
+        AutoProcessor=_FakeProcessor,
+        LlavaForConditionalGeneration=_FakeModel,
+        BitsAndBytesConfig=lambda **kw: kw,
+    )
 
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
