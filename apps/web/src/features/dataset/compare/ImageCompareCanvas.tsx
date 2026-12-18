@@ -245,8 +245,8 @@ export function ImageCompareCanvas({
           { key: "left", source: left, ref: leftPaneRef, outerRef: leftPaneOuterRef },
           { key: "right", source: right, ref: rightPaneRef, outerRef: rightPaneOuterRef },
         ].map(({ key, source, ref, outerRef }) => {
-          const outerW = outerRef.current?.clientWidth || sidePaneOuterSize.width;
-          const outerH = outerRef.current?.clientHeight || sidePaneOuterSize.height;
+          const outerW = hoverMetrics?.containerWidth ?? sidePaneOuterSize.width;
+          const outerH = hoverMetrics?.containerHeight ?? sidePaneOuterSize.height;
           const loupeImgW = hoverMetrics?.imgWidth ?? (sidePaneDimensions?.width ?? 0) * zoom;
           const loupeImgH = hoverMetrics?.imgHeight ?? (sidePaneDimensions?.height ?? 0) * zoom;
           const syncedAnchorX = hoverMetrics
