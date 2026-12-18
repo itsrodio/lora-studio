@@ -40,19 +40,59 @@ def append_gpu_checks(
             )
         )
     elif primary_gpu.vendor == "apple":
+        from backend.runners.mflux import supports_mflux_base_model
+
+        if not supports_mflux_base_model(config.base_model):
+            checks.append(
+                TrainingPreflightCheck(
+                    id="gpu",
+                    status="blocker",
+                    title="mflux on Apple Silicon supports FLUX models only",
+                    detail=(
+                        f"{config.base_model} is not supported by mflux-train. Select FLUX.1-dev "
+                        "or FLUX.1-schnell, or enable Dry-Run Verification."
+                    ),
+                )
+            )
+            return False, vram_gb, ram_gb
+        if ram_gb < 24.0:
+            checks.append(
+                TrainingPreflightCheck(
+                    id="gpu",
+                    status="blocker",
+                    title=(
+                        f"FLUX training via mflux requires ≥24 GB Unified Memory "
+                        f"(detected {ram_gb:.1f} GB)"
+                    ),
+                    detail=(
+                        f"{primary_gpu.name} does not have enough Unified Memory for local FLUX "
+                        "LoRA training. Use Dataset Studio locally or enable Dry-Run Verification."
+                    ),
+                )
+            )
+            return False, vram_gb, ram_gb
+        if ram_gb < 32.0:
+            checks.append(
+                TrainingPreflightCheck(
+                    id="gpu",
+                    status="warning",
+                    title=f"{primary_gpu.name} ({ram_gb:.1f} GB Unified Memory — tight fit)",
+                    detail=(
+                        "Metal MLX (mflux) · 32+ GB Unified Memory is recommended for FLUX. "
+                        "Use 4-bit quantization and 512px resolution."
+                    ),
+                )
+            )
+            return True, vram_gb, ram_gb
         checks.append(
             TrainingPreflightCheck(
                 id="gpu",
-                status="blocker",
-                title=f"Apple Silicon ({primary_gpu.name}) is accelerated for Dataset Studio",
-                detail=(
-                    "Local LoRA training via ostris/ai-toolkit currently requires an NVIDIA CUDA "
-                    "or AMD ROCm GPU. You can prepare datasets locally and enable Dry-Run "
-                    "Verification to validate the training pipeline."
-                ),
+                status="ok",
+                title=f"{primary_gpu.name} ({vram_gb:.1f} GB Unified Budget)",
+                detail=f"Metal MLX (mflux) · System RAM {ram_gb:.1f} GB",
             )
         )
-        return False, vram_gb, ram_gb
+        return True, vram_gb, ram_gb
     elif primary_gpu.vendor == "amd":
         arch = (primary_gpu.architecture or "").lower()
         is_windows = sys_info.environment.os_name.lower() == "windows"

@@ -99,6 +99,29 @@ def get_ai_toolkit_python(engine_dir: Path | None = None) -> Path | None:
     return None
 
 
+def get_mflux_dir() -> Path:
+    return get_engines_dir() / "mflux"
+
+
+def get_mflux_venv_dir(engine_dir: Path | None = None) -> Path:
+    base = engine_dir if engine_dir is not None else get_mflux_dir()
+    return base / ".venv"
+
+
+def get_mflux_python(engine_dir: Path | None = None) -> Path | None:
+    return get_venv_python(get_mflux_venv_dir(engine_dir))
+
+
+def get_mflux_train_bin(engine_dir: Path | None = None) -> Path | None:
+    venv_dir = get_mflux_venv_dir(engine_dir)
+    candidate = (
+        venv_dir / "Scripts" / "mflux-train.exe"
+        if sys.platform == "win32"
+        else venv_dir / "bin" / "mflux-train"
+    )
+    return candidate if candidate.is_file() else None
+
+
 def get_ml_venv_dir() -> Path:
     return get_data_dir() / "ml-venv"
 

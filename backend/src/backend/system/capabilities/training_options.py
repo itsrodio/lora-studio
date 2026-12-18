@@ -8,11 +8,62 @@ def _build_training_base_models(
     has_gpu: bool,
     vram_gb: float,
     ram_gb: float,
+    is_apple_mflux: bool = False,
 ) -> list[OptionCapability]:
+    from backend.runners.mflux import supports_mflux_base_model
     from backend.runners.presets import BASE_MODELS
 
     training_base_models: list[OptionCapability] = []
     for model_id, meta in BASE_MODELS.items():
+        if is_apple_mflux:
+            if not supports_mflux_base_model(model_id):
+                training_base_models.append(
+                    OptionCapability(
+                        id=model_id,
+                        support="unsupported",
+                        reason_code="no_gpu",
+                        reason=(
+                            "mflux on Apple Silicon supports FLUX.1-dev and FLUX.1-schnell only."
+                        ),
+                    )
+                )
+                continue
+            if ram_gb < 24.0:
+                training_base_models.append(
+                    OptionCapability(
+                        id=model_id,
+                        support="unsupported",
+                        reason_code="insufficient_ram",
+                        reason=(
+                            f"FLUX training via mflux requires ≥24 GB Unified Memory "
+                            f"(detected {ram_gb:.1f} GB)."
+                        ),
+                    )
+                )
+                continue
+            if ram_gb < 32.0:
+                training_base_models.append(
+                    OptionCapability(
+                        id=model_id,
+                        support="warning",
+                        reason_code="insufficient_ram",
+                        reason=(
+                            f"Tight Unified Memory ({ram_gb:.1f} GB) for {meta.name} via mflux; "
+                            "32+ GB is recommended. Use 4-bit quantization and 512px resolution."
+                        ),
+                        recommended=(model_id == "flux-dev"),
+                    )
+                )
+                continue
+            training_base_models.append(
+                OptionCapability(
+                    id=model_id,
+                    support="supported",
+                    recommended=(model_id == "flux-dev"),
+                )
+            )
+            continue
+
         if not has_gpu:
             training_base_models.append(
                 OptionCapability(
@@ -177,7 +228,29 @@ def _build_training_optimizers(
     has_gpu: bool,
     vram_gb: float,
     supports_bnb: bool = True,
+    is_apple_mflux: bool = False,
 ) -> list[OptionCapability]:
+    if is_apple_mflux:
+        return [
+            OptionCapability(
+                id="adamw8bit",
+                support="unsupported",
+                reason_code="no_cuda_quantization",
+                reason="8-bit AdamW (bitsandbytes) is not supported on Apple Silicon (uses AdamW).",
+            ),
+            OptionCapability(
+                id="prodigy",
+                support="unsupported",
+                reason_code="irrational",
+                reason="mflux on Apple Silicon uses AdamW optimizer.",
+            ),
+            OptionCapability(
+                id="adamw",
+                support="supported",
+                recommended=True,
+            ),
+        ]
+
     bnb_ok = has_gpu and supports_bnb
     bnb_reason = (
         "8-bit AdamW (bitsandbytes) is currently supported on NVIDIA CUDA and Linux AMD ROCm."

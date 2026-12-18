@@ -185,7 +185,10 @@ def test_apple_silicon_hardware_capabilities() -> None:
     assert quants_16["bf16"].support == "supported"
 
     train_16 = _by_id(caps_16.training.base_models)
-    assert all(m.support == "unsupported" and m.reason_code == "no_gpu" for m in train_16.values())
+    assert train_16["flux-dev"].support == "unsupported"
+    assert train_16["flux-dev"].reason_code == "insufficient_ram"
+    assert train_16["sdxl"].support == "unsupported"
+    assert train_16["sdxl"].reason_code == "no_gpu"
 
     caps_36 = build_hardware_capabilities(
         _make_apple_sys_info(name="Apple M3 Max", vram_mb=27648, ram_mb=36864, tier="24gb_plus"),
@@ -217,7 +220,8 @@ def test_apple_silicon_preflight_and_diagnostics_formatting(
     assert checks[0].id == "gpu"
     assert checks[0].status == "blocker"
     assert "Apple Silicon" in checks[0].title
-    assert "CUDA" in checks[0].detail
+    assert "FLUX" in checks[0].title
+    assert "mflux" in checks[0].detail
 
     gpu_label = format_issue_gpu_label(sys_info)
     assert "Metal MPS" in gpu_label

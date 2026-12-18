@@ -87,8 +87,10 @@ def _collect_environment() -> EnvironmentInfo:
         onnxruntime_installed = importlib.util.find_spec("onnxruntime") is not None
 
     from backend.runners.engine_installer import inspect_ai_toolkit_engine
+    from backend.runners.mflux import inspect_mflux_engine
 
     engine_health = inspect_ai_toolkit_engine()
+    mflux_health = inspect_mflux_engine()
 
     env_info = EnvironmentInfo(
         os_name=platform.system(),
@@ -108,6 +110,9 @@ def _collect_environment() -> EnvironmentInfo:
         ai_toolkit_installed=engine_health.installed,
         ai_toolkit_ready=engine_health.ready,
         ai_toolkit_path=engine_health.engine_path,
+        mflux_installed=mflux_health.installed,
+        mflux_ready=mflux_health.ready,
+        mflux_path=mflux_health.engine_path,
     )
     with _ENV_CACHE_LOCK:
         _ENV_CACHE = (now, env_info)

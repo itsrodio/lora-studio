@@ -13,6 +13,7 @@ BaseModelDomain = Literal["general", "photorealism", "anime", "custom"]
 RecommendedCaptioner = Literal["vlm", "wd14"]
 OptimizerType = Literal["adamw8bit", "prodigy", "adamw"]
 PrecisionType = Literal["bf16", "fp16"]
+TrainingEngineKind = Literal["ai-toolkit", "mflux"]
 TrainingJobStatus = Literal["pending", "exporting", "running", "completed", "stopped", "failed"]
 TrainingPhase = Literal[
     "exporting",
@@ -91,6 +92,7 @@ class TrainingConfig(BaseModel):
         ]
     )
     seed: int = 42
+    engine: TrainingEngineKind | None = None
     ai_toolkit_path: str | None = None
     dry_run: bool = False
 
@@ -143,6 +145,7 @@ class VramPreset(BaseModel):
 
 
 class TrainingEngineHealth(BaseModel):
+    engine: TrainingEngineKind = "ai-toolkit"
     installed: bool = False
     ready: bool = False
     is_managed: bool = False
@@ -161,6 +164,7 @@ class TrainingEngineHealth(BaseModel):
     peft_installed: bool = False
     accelerate_installed: bool = False
     bitsandbytes_installed: bool = False
+    mflux_version: str | None = None
     missing_packages: list[str] = Field(default_factory=list)
 
 

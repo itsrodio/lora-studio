@@ -10,7 +10,72 @@ def _build_training_profiles(
     ram_gb: float,
     supports_bf16: bool,
     supports_bnb: bool = True,
+    is_apple_mflux: bool = False,
 ) -> list[TrainingProfilePreset]:
+    if is_apple_mflux and ram_gb >= 24.0:
+        apple_dtype = "bf16" if supports_bf16 else "fp16"
+        return [
+            TrainingProfilePreset(
+                tier="fast",
+                label="Speed",
+                description="FLUX.1-schnell (mflux 4-bit) · Rank 8 · 512px · fast Apple MLX draft.",
+                base_model="flux-schnell",
+                preset_id="12gb",
+                lora_rank=8,
+                lora_alpha=8,
+                steps=500,
+                batch_size=1,
+                gradient_accumulation=1,
+                resolution=[512],
+                optimizer="adamw",
+                dtype=apple_dtype,
+                quantize=True,
+                low_vram=True,
+                gradient_checkpointing=True,
+                cache_text_embeddings=False,
+            ),
+            TrainingProfilePreset(
+                tier="balanced",
+                label="Balanced",
+                description="FLUX.1-dev (mflux 4-bit) · Rank 16 · 512px · balanced Apple MLX run.",
+                base_model="flux-dev",
+                preset_id="16gb",
+                lora_rank=16,
+                lora_alpha=16,
+                steps=800,
+                batch_size=1,
+                gradient_accumulation=1,
+                resolution=[512],
+                optimizer="adamw",
+                dtype=apple_dtype,
+                quantize=True,
+                low_vram=True,
+                gradient_checkpointing=True,
+                cache_text_embeddings=False,
+            ),
+            TrainingProfilePreset(
+                tier="quality",
+                label="Max Quality",
+                description=(
+                    "FLUX.1-dev (mflux) · Rank 16 · 768px · high-detail Apple Silicon run."
+                ),
+                base_model="flux-dev",
+                preset_id="24gb_plus" if ram_gb >= 32.0 else "16gb",
+                lora_rank=16,
+                lora_alpha=16,
+                steps=1000,
+                batch_size=1,
+                gradient_accumulation=1,
+                resolution=[768] if ram_gb >= 32.0 else [512],
+                optimizer="adamw",
+                dtype=apple_dtype,
+                quantize=ram_gb < 48.0,
+                low_vram=ram_gb < 48.0,
+                gradient_checkpointing=True,
+                cache_text_embeddings=False,
+            ),
+        ]
+
     dtype = "bf16" if (has_gpu and supports_bf16) else "fp16"
     optimizer = "adamw8bit" if (has_gpu and supports_bnb) else "adamw"
 

@@ -65,6 +65,9 @@ class EnvironmentInfo(BaseModel):
     ai_toolkit_installed: bool = False
     ai_toolkit_ready: bool = False
     ai_toolkit_path: str | None = None
+    mflux_installed: bool = False
+    mflux_ready: bool = False
+    mflux_path: str | None = None
 
 
 class RuntimeInstallStatus(BaseModel):
