@@ -24,6 +24,7 @@ from backend.db import init_db
 from backend.runners.ai_toolkit import training_manager
 from backend.runners.engine_installer import training_engine_manager
 from backend.runners.router import router as training_router
+from backend.system.auth import ApiTokenAuthMiddleware
 from backend.system.ml_runtime import ml_runtime_manager
 from backend.system.models import ensure_initial_model_discovery
 from backend.system.router import router as system_router
@@ -75,6 +76,8 @@ def create_app() -> FastAPI:
         description="Local-first studio for Photo LoRA dataset preparation and training.",
         lifespan=lifespan,
     )
+
+    app.add_middleware(ApiTokenAuthMiddleware)
 
     app.add_middleware(
         CORSMiddleware,

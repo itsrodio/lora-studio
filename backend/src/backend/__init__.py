@@ -7,6 +7,7 @@ import sys
 import uvicorn
 
 from backend.app import app, create_app
+from backend.system.auth import API_TOKEN_ENV_VAR
 from backend.system.updater import RESTART_EXIT_CODE, is_restart_requested, run_cli_update
 
 DEFAULT_HOST = "127.0.0.1"
@@ -42,12 +43,23 @@ def parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help=f"Bind port (default: LORA_STUDIO_PORT or {DEFAULT_PORT})",
     )
+    parser.add_argument(
+        "--token",
+        default=None,
+        help=f"Bearer API token for remote access (default: {API_TOKEN_ENV_VAR})",
+    )
     parser.add_argument("--reload", action="store_true", help="Enable auto-reload (dev only)")
     args = parser.parse_args(args_list)
     args.command = "serve"
 
     if args.host is None:
         args.host = os.environ.get("LORA_STUDIO_HOST", "").strip() or DEFAULT_HOST
+
+    if args.token is not None:
+        cleaned_token = args.token.strip()
+        args.token = cleaned_token or None
+    else:
+        args.token = os.environ.get(API_TOKEN_ENV_VAR, "").strip() or None
 
     if args.port is None:
         raw_port = os.environ.get("LORA_STUDIO_PORT", "").strip()
@@ -71,6 +83,16 @@ def main(argv: list[str] | None = None) -> None:
         result = run_cli_update(check_only=bool(args.check_only))
         print(result.message)
         raise SystemExit(result.exit_code)
+
+    if args.token:
+        os.environ[API_TOKEN_ENV_VAR] = args.token
+
+    if args.host not in {"127.0.0.1", "localhost", "::1"} and not args.token:
+        print(
+            f"[LoRA Studio] Warning: listening on {args.host} without --token / "
+            f"{API_TOKEN_ENV_VAR}. Anyone who can reach port {args.port} can access the API.",
+            file=sys.stderr,
+        )
 
     uvicorn.run(
         "backend.app:app" if args.reload else app,

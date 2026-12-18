@@ -13,6 +13,7 @@ class HealthResponse(BaseModel):
     version: str
     uptime_seconds: float
     data_dir: str
+    auth_required: bool = False
 
 
 class GpuInfo(BaseModel):

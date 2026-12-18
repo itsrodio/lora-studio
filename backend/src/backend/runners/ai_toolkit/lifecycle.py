@@ -130,7 +130,9 @@ async def resume_training_job(manager: TrainingManager, job_id: str) -> Training
     if not has_exported_images:
         await asyncio.to_thread(validate_dataset_ready_for_training, job.dataset_id)
 
-    engine_kind: TrainingEngineKind = "mflux" if job.engine == "mflux" else "ai-toolkit"
+    engine_kind: TrainingEngineKind = (
+        "mflux" if job.engine == "mflux" else ("remote" if job.engine == "remote" else "ai-toolkit")
+    )
     has_checkpoint = (await asyncio.to_thread(_find_latest_safetensors, work_dir)) is not None
     backend = get_training_backend(engine_kind)
     preview = await asyncio.to_thread(

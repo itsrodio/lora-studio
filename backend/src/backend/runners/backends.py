@@ -78,9 +78,41 @@ class MfluxBackend:
         return build_mflux_config(config, dataset_export_dir, output_dir)
 
 
+class RemoteBackend:
+    kind: TrainingEngineKind = "remote"
+    config_filename: str = "config.yaml"
+
+    def supports_base_model(self, base_model: str) -> bool:
+        _ = base_model
+        return True
+
+    def inspect_engine(self, custom_path: str | None = None) -> TrainingEngineHealth:
+        _ = custom_path
+        from backend.runners.remote.client import probe_remote_server
+
+        try:
+            probe = probe_remote_server()
+            if probe.engine_health is not None:
+                return probe.engine_health
+        except Exception:
+            pass
+        return TrainingEngineHealth(engine="remote")
+
+    def build_config_preview(
+        self,
+        config: TrainingConfig,
+        dataset_export_dir: str,
+        output_dir: str,
+    ) -> YamlPreviewResponse:
+        from backend.runners.ai_toolkit.config_builder import build_ai_toolkit_yaml
+
+        return build_ai_toolkit_yaml(config, dataset_export_dir, output_dir)
+
+
 _BACKENDS: dict[TrainingEngineKind, TrainingBackend] = {
     "ai-toolkit": AiToolkitBackend(),
     "mflux": MfluxBackend(),
+    "remote": RemoteBackend(),
 }
 
 
@@ -104,6 +136,7 @@ def get_training_backend(kind: TrainingEngineKind) -> TrainingBackend:
 __all__ = [
     "AiToolkitBackend",
     "MfluxBackend",
+    "RemoteBackend",
     "TrainingBackend",
     "get_training_backend",
     "resolve_training_engine",
