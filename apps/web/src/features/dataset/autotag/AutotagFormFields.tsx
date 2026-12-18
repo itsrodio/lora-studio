@@ -4,20 +4,33 @@ import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import type { AutotagStartRequest, OptionCapability } from "@/lib/api";
-import { MODEL_OPTIONS, QUANT_OPTIONS, STYLE_OPTIONS } from "./autotagOptions";
+import {
+  AUTOTAG_GROUP_LABELS,
+  type AutotagModelGroup,
+  type AutotagModelOption,
+  MODEL_OPTIONS,
+  QUANT_OPTIONS,
+  STYLE_OPTIONS,
+} from "./autotagOptions";
+import { Wd14OptionsFields } from "./Wd14OptionsFields";
+
+const GROUP_ORDER: AutotagModelGroup[] = ["vlm", "booru", "offline"];
 
 interface AutotagFormFieldsProps {
   isRunning: boolean;
   hideUnsupported: boolean;
   showQuantField: boolean;
+  isWd14: boolean;
   effectiveModel: NonNullable<AutotagStartRequest["model"]>;
   effectiveQuant: NonNullable<AutotagStartRequest["quantization"]>;
-  visibleModels: Array<{ value: NonNullable<AutotagStartRequest["model"]>; label: string }>;
+  visibleModels: AutotagModelOption[];
   visibleQuants: Array<{ value: NonNullable<AutotagStartRequest["quantization"]>; label: string }>;
   modelCapMap: Map<string, OptionCapability>;
   quantCapMap: Map<string, OptionCapability>;
@@ -31,6 +44,11 @@ interface AutotagFormFieldsProps {
   overwriteExisting: boolean;
   onlySelected: boolean;
   selectedCount: number;
+  wd14GeneralThreshold: number;
+  wd14CharacterThreshold: number;
+  wd14ReplaceUnderscores: boolean;
+  wd14IncludeCharacterTags: boolean;
+  wd14IncludeRatingTags: boolean;
   onModelChange: (model: AutotagStartRequest["model"]) => void;
   onQuantChange: (quant: AutotagStartRequest["quantization"]) => void;
   onPromptStyleChange: (style: AutotagStartRequest["prompt_style"]) => void;
@@ -40,12 +58,18 @@ interface AutotagFormFieldsProps {
   onCleanVlmFillerChange: (checked: boolean) => void;
   onOverwriteExistingChange: (checked: boolean) => void;
   onOnlySelectedChange: (checked: boolean) => void;
+  onWd14GeneralThresholdChange: (value: number) => void;
+  onWd14CharacterThresholdChange: (value: number) => void;
+  onWd14ReplaceUnderscoresChange: (checked: boolean) => void;
+  onWd14IncludeCharacterTagsChange: (checked: boolean) => void;
+  onWd14IncludeRatingTagsChange: (checked: boolean) => void;
 }
 
 export function AutotagFormFields({
   isRunning,
   hideUnsupported,
   showQuantField,
+  isWd14,
   effectiveModel,
   effectiveQuant,
   visibleModels,
@@ -62,6 +86,11 @@ export function AutotagFormFields({
   overwriteExisting,
   onlySelected,
   selectedCount,
+  wd14GeneralThreshold,
+  wd14CharacterThreshold,
+  wd14ReplaceUnderscores,
+  wd14IncludeCharacterTags,
+  wd14IncludeRatingTags,
   onModelChange,
   onQuantChange,
   onPromptStyleChange,
@@ -71,13 +100,18 @@ export function AutotagFormFields({
   onCleanVlmFillerChange,
   onOverwriteExistingChange,
   onOnlySelectedChange,
+  onWd14GeneralThresholdChange,
+  onWd14CharacterThresholdChange,
+  onWd14ReplaceUnderscoresChange,
+  onWd14IncludeCharacterTagsChange,
+  onWd14IncludeRatingTagsChange,
 }: AutotagFormFieldsProps) {
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field className={showQuantField ? undefined : "sm:col-span-2"}>
           <FieldLabel htmlFor="autotag-model" className="text-xs text-muted-foreground">
-            Vision-Language Model
+            Captioning / Tagging Model
           </FieldLabel>
           <Select
             value={effectiveModel}
@@ -92,19 +126,28 @@ export function AutotagFormFields({
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {visibleModels.map((opt) => {
-                const cap = modelCapMap.get(opt.value);
-                const tag =
-                  cap?.support === "unsupported"
-                    ? " · Unsupported"
-                    : cap?.support === "warning"
-                      ? " · Tight fit"
-                      : "";
+              {GROUP_ORDER.map((group) => {
+                const items = visibleModels.filter((opt) => opt.group === group);
+                if (items.length === 0) return null;
                 return (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                    {tag}
-                  </SelectItem>
+                  <SelectGroup key={group}>
+                    <SelectLabel>{AUTOTAG_GROUP_LABELS[group]}</SelectLabel>
+                    {items.map((opt) => {
+                      const cap = modelCapMap.get(opt.value);
+                      const tag =
+                        cap?.support === "unsupported"
+                          ? " · Unsupported"
+                          : cap?.support === "warning"
+                            ? " · Tight fit"
+                            : "";
+                      return (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                          {tag}
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectGroup>
                 );
               })}
             </SelectContent>
@@ -114,7 +157,9 @@ export function AutotagFormFields({
               className={`text-[11px] leading-snug ${
                 selectedModelCap.support === "unsupported"
                   ? "text-destructive"
-                  : "text-amber-600 dark:text-amber-400"
+                  : selectedModelCap.support === "warning"
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-muted-foreground"
               }`}
             >
               {selectedModelCap.reason}
@@ -170,31 +215,33 @@ export function AutotagFormFields({
           </Field>
         )}
 
-        <Field>
-          <FieldLabel htmlFor="autotag-style" className="text-xs text-muted-foreground">
-            Caption Style
-          </FieldLabel>
-          <Select
-            value={promptStyle}
-            onValueChange={(v) => {
-              if (v) onPromptStyleChange(v as AutotagStartRequest["prompt_style"]);
-            }}
-            disabled={isRunning}
-          >
-            <SelectTrigger id="autotag-style" className="w-full">
-              <SelectValue>
-                {STYLE_OPTIONS.find((o) => o.value === promptStyle)?.label ?? promptStyle}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {STYLE_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+        {!isWd14 && (
+          <Field>
+            <FieldLabel htmlFor="autotag-style" className="text-xs text-muted-foreground">
+              Caption Style
+            </FieldLabel>
+            <Select
+              value={promptStyle}
+              onValueChange={(v) => {
+                if (v) onPromptStyleChange(v as AutotagStartRequest["prompt_style"]);
+              }}
+              disabled={isRunning}
+            >
+              <SelectTrigger id="autotag-style" className="w-full">
+                <SelectValue>
+                  {STYLE_OPTIONS.find((o) => o.value === promptStyle)?.label ?? promptStyle}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {STYLE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
 
         <Field>
           <FieldLabel htmlFor="autotag-trigger" className="text-xs text-muted-foreground">
@@ -209,50 +256,89 @@ export function AutotagFormFields({
             disabled={isRunning}
           />
         </Field>
+
+        {isWd14 && (
+          <Field>
+            <FieldLabel htmlFor="autotag-ignore" className="text-xs text-muted-foreground">
+              Exclude Tags (comma-separated)
+            </FieldLabel>
+            <Input
+              id="autotag-ignore"
+              type="text"
+              value={ignoreTraits}
+              onChange={(e) => onIgnoreTraitsChange(e.target.value)}
+              placeholder="e.g. blue eyes, blonde hair, watermark"
+              disabled={isRunning}
+            />
+          </Field>
+        )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor="autotag-ignore" className="text-xs text-muted-foreground">
-            Ignore Intrinsic Traits (bake into trigger)
-          </FieldLabel>
-          <Input
-            id="autotag-ignore"
-            type="text"
-            value={ignoreTraits}
-            onChange={(e) => onIgnoreTraitsChange(e.target.value)}
-            placeholder="e.g. blue eyes, blonde hair, freckles"
-            disabled={isRunning || effectiveModel === "heuristic"}
-          />
-        </Field>
+      {isWd14 ? (
+        <Wd14OptionsFields
+          isRunning={isRunning}
+          generalThreshold={wd14GeneralThreshold}
+          characterThreshold={wd14CharacterThreshold}
+          replaceUnderscores={wd14ReplaceUnderscores}
+          includeCharacterTags={wd14IncludeCharacterTags}
+          includeRatingTags={wd14IncludeRatingTags}
+          onGeneralThresholdChange={onWd14GeneralThresholdChange}
+          onCharacterThresholdChange={onWd14CharacterThresholdChange}
+          onReplaceUnderscoresChange={onWd14ReplaceUnderscoresChange}
+          onIncludeCharacterTagsChange={onWd14IncludeCharacterTagsChange}
+          onIncludeRatingTagsChange={onWd14IncludeRatingTagsChange}
+        />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="autotag-ignore" className="text-xs text-muted-foreground">
+              Ignore Intrinsic Traits (bake into trigger)
+            </FieldLabel>
+            <Input
+              id="autotag-ignore"
+              type="text"
+              value={ignoreTraits}
+              onChange={(e) => onIgnoreTraitsChange(e.target.value)}
+              placeholder="e.g. blue eyes, blonde hair, freckles"
+              disabled={isRunning || effectiveModel === "heuristic"}
+            />
+          </Field>
 
-        <Field>
-          <FieldLabel htmlFor="autotag-custom" className="text-xs text-muted-foreground">
-            Custom Prompt Override (optional)
-          </FieldLabel>
-          <Input
-            id="autotag-custom"
-            type="text"
-            value={customPrompt}
-            onChange={(e) => onCustomPromptChange(e.target.value)}
-            placeholder="Leave blank for default LoRA prompt"
-            disabled={isRunning || effectiveModel === "heuristic" || effectiveModel === "florence2"}
-          />
-        </Field>
-      </div>
+          <Field>
+            <FieldLabel htmlFor="autotag-custom" className="text-xs text-muted-foreground">
+              Custom Prompt Override (optional)
+            </FieldLabel>
+            <Input
+              id="autotag-custom"
+              type="text"
+              value={customPrompt}
+              onChange={(e) => onCustomPromptChange(e.target.value)}
+              placeholder="Leave blank for default LoRA prompt"
+              disabled={
+                isRunning || effectiveModel === "heuristic" || effectiveModel === "florence2"
+              }
+            />
+          </Field>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-4 text-xs">
-        <Field orientation="horizontal" className="w-auto">
-          <Checkbox
-            id="autotag-clean-filler"
-            checked={cleanVlmFiller}
-            onCheckedChange={(checked) => onCleanVlmFillerChange(checked === true)}
-            disabled={isRunning}
-          />
-          <FieldLabel htmlFor="autotag-clean-filler" className="cursor-pointer text-xs font-normal">
-            Auto-strip VLM filler phrases (&ldquo;In this image...&rdquo;)
-          </FieldLabel>
-        </Field>
+        {!isWd14 && (
+          <Field orientation="horizontal" className="w-auto">
+            <Checkbox
+              id="autotag-clean-filler"
+              checked={cleanVlmFiller}
+              onCheckedChange={(checked) => onCleanVlmFillerChange(checked === true)}
+              disabled={isRunning}
+            />
+            <FieldLabel
+              htmlFor="autotag-clean-filler"
+              className="cursor-pointer text-xs font-normal"
+            >
+              Auto-strip VLM filler phrases (&ldquo;In this image...&rdquo;)
+            </FieldLabel>
+          </Field>
+        )}
         <Field orientation="horizontal" className="w-auto">
           <Checkbox
             id="autotag-overwrite"
