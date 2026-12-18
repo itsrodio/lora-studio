@@ -38,6 +38,7 @@ import {
   type UpscalePreviewSessionStatus,
 } from "@/lib/api";
 import { ACTIVE_JOBS_CHANGED_EVENT } from "@/lib/jobs-events";
+import type { DatasetViewMode } from "@/lib/router";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 
 interface PhotoDetailViewProps {
@@ -50,9 +51,12 @@ interface PhotoDetailViewProps {
   isActiveTab: boolean;
   isExternalModalOpen?: boolean;
   initialToolMode?: "view" | "crop";
+  returnView?: DatasetViewMode;
   onBack: () => void;
+  onBackToGallery: () => void;
+  onCloseDataset: () => void;
   onSelectPhoto: (itemId: string) => void;
-  onSaveCaption: (itemId: string, caption: string) => Promise<void>;
+  onSaveCaption: (itemId: string, caption: string) => Promise<boolean>;
   onSaveCrop: (itemId: string, crop: CropBox | null) => Promise<void>;
   onTransformImage: (itemId: string, req: ImageTransformRequest) => Promise<void>;
   onToggleExclude: (item: DatasetItem) => Promise<void>;
@@ -72,7 +76,10 @@ export function PhotoDetailView({
   isActiveTab,
   isExternalModalOpen = false,
   initialToolMode = "view",
+  returnView = "gallery",
   onBack,
+  onBackToGallery,
+  onCloseDataset,
   onSelectPhoto,
   onSaveCaption,
   onSaveCrop,
@@ -87,6 +94,7 @@ export function PhotoDetailView({
   const [inspectorSheetOpen, setInspectorSheetOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [confirmApplyCropOpen, setConfirmApplyCropOpen] = useState(false);
+  const [pendingNavAction, setPendingNavAction] = useState<(() => void) | null>(null);
 
   const rightPanel = useSyncedResizablePanel({
     side: "right",
@@ -199,37 +207,57 @@ export function PhotoDetailView({
 
   const isCaptionDirty = captionDraft !== item.caption;
 
-  const handleSaveCaption = useCallback(async () => {
-    if (!isCaptionDirty || savingCaption) return;
+  const saveCaptionIfDirty = useCallback(async (): Promise<boolean> => {
+    if (!isCaptionDirty) return true;
+    if (savingCaption) return false;
     setSavingCaption(true);
     try {
-      await onSaveCaption(item.id, captionDraft);
+      return await onSaveCaption(item.id, captionDraft);
     } finally {
       setSavingCaption(false);
     }
   }, [captionDraft, isCaptionDirty, item.id, onSaveCaption, savingCaption]);
 
+  const handleSaveCaption = useCallback(async () => {
+    await saveCaptionIfDirty();
+  }, [saveCaptionIfDirty]);
+
   const handleSaveAndNext = useCallback(async () => {
-    if (isCaptionDirty && !savingCaption) {
-      setSavingCaption(true);
-      try {
-        await onSaveCaption(item.id, captionDraft);
-      } finally {
-        setSavingCaption(false);
+    if (!(await saveCaptionIfDirty())) return;
+    if (nextItem) onSelectPhoto(nextItem.id);
+  }, [nextItem, onSelectPhoto, saveCaptionIfDirty]);
+
+  const guardNavigation = useCallback(
+    (action: () => void) => {
+      if (isCaptionDirty) {
+        setPendingNavAction(() => action);
+        return;
       }
-    }
-    if (nextItem) {
-      onSelectPhoto(nextItem.id);
-    }
-  }, [
-    captionDraft,
-    isCaptionDirty,
-    item.id,
-    nextItem,
-    onSaveCaption,
-    onSelectPhoto,
-    savingCaption,
-  ]);
+      action();
+    },
+    [isCaptionDirty],
+  );
+
+  const guardedBack = useCallback(() => guardNavigation(onBack), [guardNavigation, onBack]);
+  const guardedBackToGallery = useCallback(
+    () => guardNavigation(onBackToGallery),
+    [guardNavigation, onBackToGallery],
+  );
+  const guardedCloseDataset = useCallback(
+    () => guardNavigation(onCloseDataset),
+    [guardNavigation, onCloseDataset],
+  );
+  const guardedSelectPhoto = useCallback(
+    (id: string) => guardNavigation(() => onSelectPhoto(id)),
+    [guardNavigation, onSelectPhoto],
+  );
+
+  const handleSaveAndContinueNav = useCallback(async () => {
+    const action = pendingNavAction;
+    if (!action || !(await saveCaptionIfDirty())) return;
+    setPendingNavAction(null);
+    action();
+  }, [pendingNavAction, saveCaptionIfDirty]);
 
   const runTransform = useCallback(
     async (req: ImageTransformRequest) => {
@@ -249,7 +277,8 @@ export function PhotoDetailView({
 
   usePhotoDetailShortcuts({
     isActiveTab,
-    isModalOpen: confirmDeleteOpen || confirmApplyCropOpen || isExternalModalOpen,
+    isModalOpen:
+      confirmDeleteOpen || confirmApplyCropOpen || Boolean(pendingNavAction) || isExternalModalOpen,
     toolMode: effectiveToolMode,
     cropOrientation,
     item,
@@ -257,8 +286,8 @@ export function PhotoDetailView({
     nextItemId: nextItem?.id ?? null,
     onSaveCaption: handleSaveCaption,
     onSaveAndNext: handleSaveAndNext,
-    onSelectPhoto,
-    onBack,
+    onSelectPhoto: guardedSelectPhoto,
+    onBack: guardedBack,
     onToggleToolMode: () => setToolMode((m) => (m === "view" ? "crop" : "view")),
     onExitCropMode: () => setToolMode("view"),
     onOpenDeleteConfirm: () => setConfirmDeleteOpen(true),
@@ -376,6 +405,9 @@ export function PhotoDetailView({
             zoom={zoom}
             pan={pan}
             showCropOverlay={showCropOverlay}
+            prevItemId={prevItem?.id ?? null}
+            nextItemId={nextItem?.id ?? null}
+            onSelectPhoto={guardedSelectPhoto}
             onWheel={onStageWheel}
             onPointerDown={onStagePointerDown}
             onPointerMove={onStagePointerMove}
@@ -437,7 +469,7 @@ export function PhotoDetailView({
           items={items}
           activeItemId={item.id}
           imageRevisions={imageRevisions}
-          onSelectPhoto={onSelectPhoto}
+          onSelectPhoto={guardedSelectPhoto}
         />
       )}
     </section>
@@ -481,8 +513,11 @@ export function PhotoDetailView({
         prevItemId={prevItem?.id ?? null}
         nextItemId={nextItem?.id ?? null}
         isInspectorOpen={isLgUp ? rightPanel.isOpen : inspectorSheetOpen}
-        onBack={onBack}
-        onSelectPhoto={onSelectPhoto}
+        returnView={returnView}
+        onBack={guardedBack}
+        onBackToGallery={guardedBackToGallery}
+        onCloseDataset={guardedCloseDataset}
+        onSelectPhoto={guardedSelectPhoto}
         onOpenAutoCropSingle={onOpenAutoCropSingle}
         onOpenUpscaleSingle={onOpenUpscaleSingle}
         onOpenAutotagSingle={onOpenAutotagSingle}
@@ -537,8 +572,17 @@ export function PhotoDetailView({
         cropPxH={cropPxH}
         confirmApplyCropOpen={confirmApplyCropOpen}
         confirmDeleteOpen={confirmDeleteOpen}
+        unsavedCaptionOpen={Boolean(pendingNavAction)}
+        savingCaption={savingCaption}
         onConfirmApplyCropOpenChange={setConfirmApplyCropOpen}
         onConfirmDeleteOpenChange={setConfirmDeleteOpen}
+        onCancelUnsavedNav={() => setPendingNavAction(null)}
+        onDiscardUnsavedNav={() => {
+          const action = pendingNavAction;
+          setPendingNavAction(null);
+          action?.();
+        }}
+        onSaveAndContinueNav={() => void handleSaveAndContinueNav()}
         onConfirmApplyCrop={() => {
           setConfirmApplyCropOpen(false);
           void runTransform({ operation: "apply_crop", crop });

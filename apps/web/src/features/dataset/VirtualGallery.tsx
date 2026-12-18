@@ -2,7 +2,11 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import type { DatasetItem, ImageTransformRequest } from "@/lib/api";
-import { GalleryBackgroundMenuContent, GalleryEmptyState } from "./gallery/GalleryBackgroundMenu";
+import {
+  GalleryBackgroundMenuContent,
+  GalleryEmptyState,
+  GalleryFilteredEmptyState,
+} from "./gallery/GalleryBackgroundMenu";
 import { GalleryPhotoCard } from "./gallery/GalleryPhotoCard";
 
 export type PhotoOpenMode = "view" | "crop";
@@ -28,6 +32,8 @@ interface VirtualGalleryProps {
   onPickFiles?: () => void;
   onPickFolder?: () => void;
   importing?: boolean;
+  hasActiveFilters?: boolean;
+  onClearFilters?: () => void;
 }
 
 const GRID_GAP = 12;
@@ -62,6 +68,8 @@ export function VirtualGallery({
   onPickFiles,
   onPickFolder,
   importing = false,
+  hasActiveFilters = false,
+  onClearFilters,
 }: VirtualGalleryProps) {
   "use no memo";
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -117,6 +125,9 @@ export function VirtualGallery({
   };
 
   if (items.length === 0) {
+    if (hasActiveFilters) {
+      return <GalleryFilteredEmptyState {...bgMenuProps} onClearFilters={onClearFilters} />;
+    }
     return <GalleryEmptyState {...bgMenuProps} />;
   }
 

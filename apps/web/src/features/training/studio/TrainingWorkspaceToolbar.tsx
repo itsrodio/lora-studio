@@ -1,7 +1,8 @@
-import { FileCode2, Flame, PanelLeft, Play, Plus } from "lucide-react";
+import { ArrowLeft, FileCode2, Flame, PanelLeft, Play, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { TrainingJob, TrainingPresetsResponse } from "@/lib/api";
@@ -54,6 +55,28 @@ export function TrainingWorkspaceToolbar({
             <Kbd>Ctrl+B</Kbd>
           </TooltipContent>
         </Tooltip>
+
+        {isMonitorMode && (
+          <>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="Back to training configuration"
+                    onClick={onNewRun}
+                  />
+                }
+              >
+                <ArrowLeft className="size-3.5" />
+              </TooltipTrigger>
+              <TooltipContent>Back to New Run</TooltipContent>
+            </Tooltip>
+            <Separator orientation="vertical" className="h-4" />
+          </>
+        )}
 
         <Flame className="size-4 shrink-0 text-amber-500" />
         <h1 className="truncate text-sm font-semibold tracking-tight">

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DatasetTaskAction } from "@/components/active-jobs/task-dock-helpers";
+import { Spinner } from "@/components/ui/spinner";
 import { DatasetInspector, type InspectorTab } from "@/features/dataset/DatasetInspector";
 import { DatasetModalsHost } from "@/features/dataset/DatasetModalsHost";
 import { DatasetSidebar } from "@/features/dataset/DatasetSidebar";
@@ -30,6 +32,8 @@ interface DatasetStudioProps {
   routeItemId: string | null;
   routeViewMode: DatasetViewMode;
   isActiveTab: boolean;
+  pendingTaskAction?: DatasetTaskAction | null;
+  onConsumeTaskAction?: () => void;
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
   onTrainDataset: (datasetId: string) => void;
   onOpenSettings?: (scope?: SettingsScope) => void;
@@ -40,6 +44,8 @@ export function DatasetStudio({
   routeItemId,
   routeViewMode,
   isActiveTab,
+  pendingTaskAction,
+  onConsumeTaskAction,
   onNavigateRoute,
   onTrainDataset,
   onOpenSettings,
@@ -83,15 +89,19 @@ export function DatasetStudio({
 
   const modalState = useDatasetModalState({
     activeDatasetId,
+    routeItemId,
+    loadedDatasetId: data.loadedDatasetId,
+    detailItem: data.detailItem,
+    allItemsById: data.allItemsById,
+    pendingTaskAction,
+    onConsumeTaskAction,
     applyLiveItemUpdate: data.applyLiveItemUpdate,
     bumpImageRevision: data.bumpImageRevision,
     loadDatasets: data.loadDatasets,
     loadDatasetContents: data.loadDatasetContents,
   });
 
-  const handleSingleSelect = useCallback(() => {
-    setInspectorTab("item");
-  }, []);
+  const { requestDatasetModal } = modalState;
 
   const selection = useDatasetSelection({
     activeDatasetId,
@@ -100,7 +110,6 @@ export function DatasetStudio({
     isGalleryView,
     viewMode,
     hasBlockingModal: modalState.hasBlockingModal,
-    onSingleSelect: handleSingleSelect,
   });
 
   useEffect(() => {
@@ -122,12 +131,15 @@ export function DatasetStudio({
 
   const navigateToDataset = useCallback(
     (datasetId: string, nextView: DatasetViewMode = "gallery") => {
-      selection.clearSelection();
-      data.resetFilters(false);
+      if (datasetId !== activeDatasetId) {
+        data.clearDatasetContents();
+        selection.clearSelection();
+        data.resetFilters(true);
+      }
       setMobileSidebarOpen(false);
       onNavigateRoute({ tab: "datasets", datasetId, itemId: null, view: nextView });
     },
-    [data, onNavigateRoute, selection],
+    [activeDatasetId, data, onNavigateRoute, selection],
   );
 
   const closeDataset = useCallback(() => {
@@ -148,20 +160,37 @@ export function DatasetStudio({
   );
 
   const navigateToPhoto = useCallback(
-    (itemId: string, mode: PhotoOpenMode = "view") => {
+    (
+      itemId: string,
+      mode: PhotoOpenMode = "view",
+      opts?: { returnView?: DatasetViewMode; replace?: boolean },
+    ) => {
       if (!activeDatasetId) return;
       modalState.setPhotoInitialToolMode(mode);
+      modalState.setPhotoReturnView(opts?.returnView ?? viewMode);
       selection.setActiveItemId(itemId);
       selection.setSelectedIds(new Set([itemId]));
       setInspectorSheetOpen(false);
-      onNavigateRoute({
-        tab: "datasets",
-        datasetId: activeDatasetId,
-        itemId,
-        view: "gallery",
-      });
+      onNavigateRoute(
+        { tab: "datasets", datasetId: activeDatasetId, itemId, view: "gallery" },
+        { replace: opts?.replace },
+      );
     },
-    [activeDatasetId, modalState, onNavigateRoute, selection],
+    [activeDatasetId, modalState, onNavigateRoute, selection, viewMode],
+  );
+
+  const handleToggleTagFilter = useCallback(
+    (tag: string | null) => {
+      data.setActiveTagFilter(tag);
+      if (tag !== null && viewMode !== "gallery") {
+        navigateDatasetView("gallery");
+      }
+    },
+    [data, navigateDatasetView, viewMode],
+  );
+
+  const hasActiveFilters = Boolean(
+    data.search.trim() || data.activeTagFilter || data.qualityFilter !== "all",
   );
 
   const importState = useDatasetImport({
@@ -174,9 +203,11 @@ export function DatasetStudio({
     onRequireImportSetup: modalState.setPendingImportSetup,
   });
 
+  const photoRouteItems = modalState.photoReturnView === "buckets" ? data.allItems : data.items;
+
   const mutations = useDatasetMutations({
     activeDatasetId,
-    items: data.items,
+    items: routeItemId ? photoRouteItems : data.items,
     selectedIds: selection.selectedIds,
     activeItemId: selection.activeItemId,
     tagMode: data.tagMode,
@@ -206,7 +237,7 @@ export function DatasetStudio({
   const modalsHostNode = data.activeDataset ? (
     <DatasetModalsHost
       dataset={data.activeDataset}
-      items={data.items}
+      items={data.allItems}
       detailItem={data.detailItem}
       imageRevisions={data.imageRevisions}
       analytics={data.analytics}
@@ -233,28 +264,45 @@ export function DatasetStudio({
     />
   ) : null;
 
+  if (routeDatasetId && !data.datasetsLoaded) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner className="size-7 text-primary" />
+      </div>
+    );
+  }
+
   if (routeItemId && data.activeDataset) {
+    const dsId = data.activeDataset.id;
     return (
       <DatasetPhotoRouteView
         dataset={data.activeDataset}
         detailItem={data.detailItem}
         loadingDirectItem={data.loadingDirectItem}
-        items={data.items}
+        items={photoRouteItems}
         tags={data.tags}
         imageRevisions={data.imageRevisions}
         isActiveTab={isActiveTab}
         isExternalModalOpen={modalState.hasBlockingModal}
         initialToolMode={modalState.photoInitialToolMode}
+        returnView={modalState.photoReturnView}
         onBack={() => {
           modalState.setPhotoInitialToolMode("view");
           onNavigateRoute({
             tab: "datasets",
-            datasetId: data.activeDataset!.id,
+            datasetId: dsId,
             itemId: null,
-            view: "gallery",
+            view: modalState.photoReturnView,
           });
         }}
-        onSelectPhoto={(id) => navigateToPhoto(id, modalState.photoInitialToolMode)}
+        onBackToGallery={() => {
+          modalState.setPhotoInitialToolMode("view");
+          onNavigateRoute({ tab: "datasets", datasetId: dsId, itemId: null, view: "gallery" });
+        }}
+        onCloseDataset={closeDataset}
+        onSelectPhoto={(id) =>
+          navigateToPhoto(id, "view", { returnView: modalState.photoReturnView, replace: true })
+        }
         onSaveCaption={mutations.handleSaveItemCaption}
         onSaveCrop={mutations.handleSaveCrop}
         onTransformImage={mutations.handleTransformImage}
@@ -280,12 +328,20 @@ export function DatasetStudio({
       onImportCollectionArchive={() => importState.collectionArchiveInputRef.current?.click()}
       onImportCollectionFolder={() => importState.collectionFolderInputRef.current?.click()}
       onOpenAutotag={(id) => {
-        if (id !== activeDatasetId) navigateToDataset(id);
-        modalState.openAutotag(null);
+        if (id !== activeDatasetId) {
+          navigateToDataset(id);
+          requestDatasetModal({ datasetId: id, modal: "autotag" });
+        } else {
+          modalState.openAutotag(null);
+        }
       }}
       onOpenExport={(id) => {
-        if (id !== activeDatasetId) navigateToDataset(id);
-        modalState.setExportOpen(true);
+        if (id !== activeDatasetId) {
+          navigateToDataset(id);
+          requestDatasetModal({ datasetId: id, modal: "export" });
+        } else {
+          modalState.setExportOpen(true);
+        }
       }}
       onTrainDataset={onTrainDataset}
       onRequestEditDataset={modalState.setEditDatasetTarget}
@@ -299,14 +355,14 @@ export function DatasetStudio({
       onInspectorTabChange={setInspectorTab}
       activeItem={activeItem}
       imageRevision={activeItem ? (data.imageRevisions[activeItem.id] ?? 0) : 0}
-      totalItemsCount={data.items.length}
+      totalItemsCount={data.activeDataset.item_count}
       selectedCount={selection.selectedIds.size}
       defaultTriggerWord={data.activeDataset.trigger_word}
       tags={data.tags}
       tagMode={data.tagMode}
       onTagModeChange={data.setTagMode}
       activeTagFilter={data.activeTagFilter}
-      onToggleTagFilter={data.setActiveTagFilter}
+      onToggleTagFilter={handleToggleTagFilter}
       undoStatus={data.undoStatus}
       onUndoBatch={mutations.handleUndoBatch}
       onOpenPhoto={navigateToPhoto}
@@ -345,7 +401,8 @@ export function DatasetStudio({
           if (isMdUp) leftPanel.toggle();
           else setMobileSidebarOpen((v) => !v);
         }}
-        onCloseDataset={closeDataset}
+        onBack={() => (viewMode === "buckets" ? navigateDatasetView("gallery") : closeDataset())}
+        backLabel={viewMode === "buckets" ? "Back to Gallery" : "Back to all datasets"}
         onPickFiles={() => importState.fileInputRef.current?.click()}
         onPickFolder={() => importState.folderInputRef.current?.click()}
         onOpenExport={() => modalState.setExportOpen(true)}
@@ -380,11 +437,15 @@ export function DatasetStudio({
             datasetName={data.activeDataset.name}
             triggerWord={data.activeDataset.trigger_word}
             itemCount={data.items.length}
+            totalDatasetCount={data.activeDataset.item_count}
             selectedCount={selection.selectedIds.size}
             viewMode={viewMode}
             qualityFilter={data.qualityFilter}
+            activeTagFilter={data.activeTagFilter}
+            hasActiveFilters={hasActiveFilters}
             sortBy={data.sortBy}
             onCloseDataset={closeDataset}
+            onBackToGallery={() => navigateDatasetView("gallery")}
             onEditDataset={() => modalState.setEditDatasetTarget(data.activeDataset)}
             onToggleSelectAll={() =>
               selection.setSelectedIds(
@@ -397,19 +458,24 @@ export function DatasetStudio({
               modalState.setDeleteItemTargets(Array.from(selection.selectedIds))
             }
             onQualityFilterChange={data.setQualityFilter}
+            onClearTagFilter={() => data.setActiveTagFilter(null)}
+            onClearAllFilters={() => data.resetFilters(true)}
             onSortByChange={data.setSortBy}
           />
 
           <DatasetViewport
             viewMode={viewMode}
             items={data.items}
-            itemsById={data.itemsById}
+            allItemsById={data.allItemsById}
             selectedIds={selection.selectedIds}
             activeItemId={selection.activeItemId}
             imageRevisions={data.imageRevisions}
             buckets={data.buckets}
             analytics={data.analytics}
             importing={importState.importing}
+            loadingItems={data.loadingItems}
+            hasActiveFilters={hasActiveFilters}
+            onClearFilters={() => data.resetFilters(true)}
             onSelect={selection.handleSelect}
             onOpenPhoto={(item, mode) => navigateToPhoto(item.id, mode)}
             onToggleExclude={(item) => void mutations.handleToggleExclude(item)}
@@ -440,6 +506,8 @@ export function DatasetStudio({
             }
             onRescanQuality={() => void mutations.handleRescanQuality()}
             onFilterGallery={(filter) => {
+              data.setSearch("");
+              data.setActiveTagFilter(null);
               data.setQualityFilter(filter);
               navigateDatasetView("gallery");
             }}

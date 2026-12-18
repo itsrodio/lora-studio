@@ -150,8 +150,8 @@ export function useDatasetMutations({
   };
 
   const handleSaveItemCaption = useCallback(
-    async (itemId: string, caption: string) => {
-      if (!activeDatasetId) return;
+    async (itemId: string, caption: string): Promise<boolean> => {
+      if (!activeDatasetId) return false;
       try {
         const updated = await api.updateItem(activeDatasetId, itemId, {
           caption,
@@ -164,8 +164,10 @@ export function useDatasetMutations({
           loadDatasets(),
         ]).catch(() => {});
         toast.success("Caption saved");
+        return true;
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to save caption");
+        return false;
       }
     },
     [activeDatasetId, loadDatasets, replaceUpdatedItem, setAnalytics, setTags, tagMode],

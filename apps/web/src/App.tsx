@@ -1,6 +1,7 @@
 import { Activity, Flame, FolderKanban, RefreshCw, Settings, WifiOff } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ActiveJobsDock } from "@/components/ActiveJobsDock";
+import type { DatasetTaskAction } from "@/components/active-jobs/task-dock-helpers";
 import { BrandMark } from "@/components/BrandMark";
 import { CloseGuardDialog } from "@/components/CloseGuardDialog";
 import { HardwareBar } from "@/components/HardwareBar";
@@ -60,6 +61,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsScope, setSettingsScope] = useState<SettingsScope>("general");
   const [settingsVersion, setSettingsVersion] = useState(0);
+  const [datasetTaskAction, setDatasetTaskAction] = useState<DatasetTaskAction | null>(null);
   const [visitedTabs, setVisitedTabs] = useState<Set<StudioTab>>(() => new Set([tab]));
 
   if (!visitedTabs.has(tab)) {
@@ -67,6 +69,18 @@ export default function App() {
     next.add(tab);
     setVisitedTabs(next);
   }
+
+  useEffect(() => {
+    if (tab === "system") {
+      document.title = "System & Hardware — LoRA Studio";
+    } else if (tab === "training") {
+      document.title = "Training Studio — LoRA Studio";
+    }
+  }, [tab]);
+
+  const clearDatasetTaskAction = useCallback(() => {
+    setDatasetTaskAction(null);
+  }, []);
 
   const openSettings = useCallback((scope: SettingsScope = "general") => {
     setSettingsScope(scope);
@@ -324,6 +338,8 @@ export default function App() {
                       routeItemId={route.tab === "datasets" ? route.itemId : null}
                       routeViewMode={route.tab === "datasets" ? route.view : "gallery"}
                       isActiveTab={tab === "datasets"}
+                      pendingTaskAction={datasetTaskAction}
+                      onConsumeTaskAction={clearDatasetTaskAction}
                       onNavigateRoute={navigate}
                       onTrainDataset={handleTrainDataset}
                       onOpenSettings={(scope) => openSettings(scope ?? "huggingface")}
@@ -371,7 +387,11 @@ export default function App() {
           />
         </Suspense>
       )}
-      <ActiveJobsDock connected={backendStatus.state === "ready"} onNavigateRoute={navigate} />
+      <ActiveJobsDock
+        connected={backendStatus.state === "ready"}
+        onNavigateRoute={navigate}
+        onOpenDatasetTaskAction={(action) => setDatasetTaskAction({ ...action, nonce: Date.now() })}
+      />
       <CloseGuardDialog backendStatus={backendStatus} />
       <Toaster theme={resolvedTheme} position="top-right" offset={{ top: 56, right: 16 }} />
     </TooltipProvider>

@@ -20,7 +20,7 @@ function ItemCaptionEditor({
   onSaveCaption,
 }: {
   item: DatasetItem;
-  onSaveCaption: (itemId: string, caption: string) => Promise<void>;
+  onSaveCaption: (itemId: string, caption: string) => Promise<boolean | void>;
 }) {
   const [captionDraft, setCaptionDraft] = useState(item.caption);
   const [saving, setSaving] = useState(false);
@@ -67,7 +67,7 @@ interface InspectorItemTabProps {
   onUpscaleItem?: (itemId: string) => void;
   onToggleExclude: (item: DatasetItem) => Promise<void>;
   onRevertOriginal: (itemId: string) => Promise<void>;
-  onSaveCaption: (itemId: string, caption: string) => Promise<void>;
+  onSaveCaption: (itemId: string, caption: string) => Promise<boolean | void>;
 }
 
 export function InspectorItemTab({

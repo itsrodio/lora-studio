@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,8 +18,13 @@ interface PhotoConfirmDialogsProps {
   cropPxH: number;
   confirmApplyCropOpen: boolean;
   confirmDeleteOpen: boolean;
+  unsavedCaptionOpen: boolean;
+  savingCaption: boolean;
   onConfirmApplyCropOpenChange: (open: boolean) => void;
   onConfirmDeleteOpenChange: (open: boolean) => void;
+  onCancelUnsavedNav: () => void;
+  onDiscardUnsavedNav: () => void;
+  onSaveAndContinueNav: () => void;
   onConfirmApplyCrop: () => void;
   onConfirmDelete: () => void;
 }
@@ -29,8 +36,13 @@ export function PhotoConfirmDialogs({
   cropPxH,
   confirmApplyCropOpen,
   confirmDeleteOpen,
+  unsavedCaptionOpen,
+  savingCaption,
   onConfirmApplyCropOpenChange,
   onConfirmDeleteOpenChange,
+  onCancelUnsavedNav,
+  onDiscardUnsavedNav,
+  onSaveAndContinueNav,
   onConfirmApplyCrop,
   onConfirmDelete,
 }: PhotoConfirmDialogsProps) {
@@ -71,6 +83,47 @@ export function PhotoConfirmDialogs({
             <AlertDialogCancel size="sm">Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" size="sm" onClick={onConfirmDelete}>
               Remove Photo
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={unsavedCaptionOpen}
+        onOpenChange={(open) => {
+          if (!open && !savingCaption) onCancelUnsavedNav();
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Unsaved caption changes</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have edited the caption for &ldquo;{filename}&rdquo;. Save changes before leaving
+              this photo?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel size="sm" disabled={savingCaption} onClick={onCancelUnsavedNav}>
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={savingCaption}
+              onClick={onDiscardUnsavedNav}
+            >
+              Discard
+            </Button>
+            <AlertDialogAction
+              size="sm"
+              disabled={savingCaption}
+              onClick={(e) => {
+                e.preventDefault();
+                onSaveAndContinueNav();
+              }}
+            >
+              {savingCaption && <Spinner className="size-3.5" />}
+              Save &amp; Continue
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

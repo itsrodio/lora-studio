@@ -33,6 +33,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { DatasetItem } from "@/lib/api";
+import type { DatasetViewMode } from "@/lib/router";
 
 interface PhotoDetailTopBarProps {
   datasetName: string;
@@ -42,7 +43,10 @@ interface PhotoDetailTopBarProps {
   prevItemId: string | null;
   nextItemId: string | null;
   isInspectorOpen: boolean;
+  returnView: DatasetViewMode;
   onBack: () => void;
+  onBackToGallery: () => void;
+  onCloseDataset: () => void;
   onSelectPhoto: (itemId: string) => void;
   onOpenAutoCropSingle?: (itemId: string) => void;
   onOpenUpscaleSingle?: (itemId: string) => void;
@@ -60,7 +64,10 @@ export function PhotoDetailTopBar({
   prevItemId,
   nextItemId,
   isInspectorOpen,
+  returnView,
   onBack,
+  onBackToGallery,
+  onCloseDataset,
   onSelectPhoto,
   onOpenAutoCropSingle,
   onOpenUpscaleSingle,
@@ -69,24 +76,66 @@ export function PhotoDetailTopBar({
   onRequestDelete,
   onToggleInspector,
 }: PhotoDetailTopBarProps) {
+  const backLabel = returnView === "buckets" ? "Health" : "Gallery";
+  const backTooltip = returnView === "buckets" ? "Back to Health" : "Back to Gallery";
+
   return (
     <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/80 px-3 sm:px-4">
       <div className="flex min-w-0 items-center gap-2">
-        <Button type="button" variant="ghost" size="xs" onClick={onBack} className="shrink-0">
-          <ArrowLeft className="size-3.5" />
-          <span className="hidden sm:inline">Back</span>
-        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label={backTooltip}
+                onClick={onBack}
+                className="shrink-0"
+              />
+            }
+          >
+            <ArrowLeft className="size-3.5" />
+            <span className="hidden sm:inline">{backLabel}</span>
+          </TooltipTrigger>
+          <TooltipContent className="flex items-center gap-2">
+            <span>{backTooltip}</span>
+            <Kbd>Esc</Kbd>
+          </TooltipContent>
+        </Tooltip>
         <Separator orientation="vertical" className="h-4" />
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap text-xs">
+            <BreadcrumbItem className="hidden shrink-0 md:inline-flex">
+              <BreadcrumbLink
+                render={<button type="button" onClick={onCloseDataset} />}
+                className="cursor-pointer"
+              >
+                Datasets
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="hidden md:inline-flex" />
             <BreadcrumbItem className="min-w-0">
               <BreadcrumbLink
-                render={<button type="button" onClick={onBack} />}
+                render={<button type="button" onClick={onBackToGallery} />}
                 className="max-w-32 cursor-pointer truncate sm:max-w-44"
               >
                 {datasetName}
               </BreadcrumbLink>
             </BreadcrumbItem>
+            {returnView === "buckets" && (
+              <>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem className="shrink-0">
+                  <BreadcrumbLink
+                    render={<button type="button" onClick={onBack} />}
+                    className="cursor-pointer"
+                  >
+                    Health
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+              </>
+            )}
             <BreadcrumbSeparator />
             <BreadcrumbItem className="min-w-0">
               <BreadcrumbPage

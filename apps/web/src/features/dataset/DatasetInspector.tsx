@@ -34,7 +34,7 @@ interface DatasetInspectorProps {
   onUpscaleItem?: (itemId: string) => void;
   onToggleExclude: (item: DatasetItem) => Promise<void>;
   onRevertOriginal: (itemId: string) => Promise<void>;
-  onSaveCaption: (itemId: string, caption: string) => Promise<void>;
+  onSaveCaption: (itemId: string, caption: string) => Promise<boolean | void>;
   onBatchTrigger: (
     action: "prepend" | "append" | "remove",
     triggerWord: string,

@@ -1,4 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Carousel,
+  type CarouselApi,
+  CarouselContent,
+  CarouselItem,
+} from "@/components/ui/carousel";
 import { type DatasetItem, resolveApiUrl } from "@/lib/api";
 
 interface PhotoFilmstripProps {
@@ -14,58 +20,127 @@ export function PhotoFilmstrip({
   imageRevisions,
   onSelectPhoto,
 }: PhotoFilmstripProps) {
-  const activeThumbRef = useRef<HTMLButtonElement>(null);
+  const [api, setApi] = useState<CarouselApi>();
+  const hasInitializedRef = useRef(false);
+
+  const [prevActiveItemId, setPrevActiveItemId] = useState(activeItemId);
+  const [hasChangedPhoto, setHasChangedPhoto] = useState(false);
+  if (activeItemId !== prevActiveItemId) {
+    setPrevActiveItemId(activeItemId);
+    setHasChangedPhoto(true);
+  }
+
+  const carouselOpts = useMemo(
+    () => ({
+      align: "center" as const,
+      containScroll: false as const,
+      dragFree: true,
+      duration: 22,
+    }),
+    [],
+  );
+
+  const activeIndex = useMemo(
+    () => items.findIndex((entry) => entry.id === activeItemId),
+    [items, activeItemId],
+  );
+  const activeIndexRef = useRef(activeIndex);
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
+  const activeItem = activeIndex >= 0 ? items[activeIndex] : null;
 
   useEffect(() => {
-    activeThumbRef.current?.scrollIntoView({
-      block: "nearest",
-      inline: "center",
-      behavior: "smooth",
-    });
-  }, [activeItemId]);
+    if (!api || activeIndex < 0) return;
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    api.scrollTo(activeIndex, !hasInitializedRef.current || prefersReducedMotion);
+    hasInitializedRef.current = true;
+  }, [api, activeIndex]);
+
+  useEffect(() => {
+    if (!api) return;
+    const onReInit = () => {
+      if (activeIndexRef.current >= 0) {
+        api.scrollTo(activeIndexRef.current, true);
+      }
+    };
+    api.on("reInit", onReInit);
+    return () => {
+      api.off("reInit", onReInit);
+    };
+  }, [api]);
 
   if (items.length <= 1) return null;
 
   return (
-    <div
-      aria-label="Dataset filmstrip"
-      className="flex h-16 shrink-0 items-center gap-1.5 overflow-x-auto border-t border-border/70 bg-background/80 px-3 py-1.5 [scroll-snap-type:x_proximity]"
-    >
-      {items.map((entry) => {
-        const isCurrent = entry.id === activeItemId;
-        const rev = imageRevisions?.[entry.id] ?? 0;
-        const src = `${resolveApiUrl(entry.thumb_url)}${rev > 0 ? `?v=${rev}` : ""}`;
-        return (
-          <button
-            key={entry.id}
-            ref={isCurrent ? activeThumbRef : undefined}
-            type="button"
-            aria-label={`Open ${entry.filename}`}
-            aria-current={isCurrent ? "true" : undefined}
-            onClick={() => onSelectPhoto(entry.id)}
-            className={`relative size-11 shrink-0 cursor-pointer overflow-hidden rounded-md bg-muted transition-[box-shadow,opacity,transform] duration-150 outline-none [scroll-snap-align:center] focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
-              isCurrent
-                ? "ring-2 ring-primary opacity-100"
-                : "ring-1 ring-border/70 opacity-65 hover:opacity-100 hover:ring-foreground/40"
-            } ${entry.status === "excluded" ? "grayscale" : ""}`}
-          >
-            <img
-              src={src}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-              className="block size-full object-cover"
-            />
-            {entry.crop && (
-              <span
-                aria-hidden="true"
-                className="absolute right-0.5 bottom-0.5 size-1.5 rounded-full bg-primary shadow"
-              />
-            )}
-          </button>
-        );
-      })}
+    <div className="relative flex h-16 shrink-0 items-center border-t border-border/70 bg-background/85 px-2 select-none">
+      <Carousel
+        opts={carouselOpts}
+        setApi={setApi}
+        onKeyDownCapture={() => {}}
+        aria-label="Dataset filmstrip"
+        className="w-full"
+      >
+        <div className="relative overflow-hidden">
+          <CarouselContent className="-ml-1 items-center py-2">
+            {items.map((entry, idx) => {
+              const isCurrent = entry.id === activeItemId;
+              const rev = imageRevisions?.[entry.id] ?? 0;
+              const src = `${resolveApiUrl(entry.thumb_url)}${rev > 0 ? `?v=${rev}` : ""}`;
+              return (
+                <CarouselItem
+                  key={entry.id}
+                  aria-label={`${idx + 1} of ${items.length}`}
+                  className="basis-auto pl-1"
+                >
+                  <button
+                    type="button"
+                    aria-label={`Open ${entry.filename} (${idx + 1} of ${items.length})`}
+                    aria-current={isCurrent ? "true" : undefined}
+                    onClick={() => onSelectPhoto(entry.id)}
+                    className={`relative block shrink-0 cursor-pointer overflow-hidden bg-muted transition-[opacity,box-shadow,transform] duration-150 ease-out outline-none motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
+                      isCurrent
+                        ? "mx-2 size-11 rounded-md opacity-100 shadow-md ring-2 ring-primary ring-offset-1 ring-offset-background"
+                        : "h-10 w-9 rounded-[4px] opacity-65 ring-1 ring-border/60 hover:opacity-100 hover:ring-foreground/40"
+                    } ${entry.status === "excluded" ? "grayscale" : ""}`}
+                  >
+                    <img
+                      src={src}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      draggable={false}
+                      className="block size-full object-cover"
+                    />
+                    {entry.crop && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-0.5 bottom-0.5 size-1.5 rounded-full bg-primary shadow"
+                      />
+                    )}
+                  </button>
+                </CarouselItem>
+              );
+            })}
+          </CarouselContent>
+
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-background/85 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-background/85 to-transparent"
+          />
+        </div>
+      </Carousel>
+
+      <p className="sr-only" role="status" aria-live="polite">
+        {hasChangedPhoto && activeItem
+          ? `Photo ${activeIndex + 1} of ${items.length}: ${activeItem.filename}`
+          : ""}
+      </p>
     </div>
   );
 }

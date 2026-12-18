@@ -7,6 +7,7 @@ import {
   Info,
   Maximize2,
   RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ interface BucketHealthHeaderProps {
   distribution: BucketDistributionResponse;
   analytics: DatasetAnalyticsResponse | null;
   onRescanQuality: () => void;
+  onOpenAutotag: () => void;
   onOpenDuplicates: () => void;
   onCleanVlmFiller: () => void;
   onOpenUpscaleLowRes: () => void;
@@ -28,6 +30,7 @@ export function BucketHealthHeader({
   distribution,
   analytics,
   onRescanQuality,
+  onOpenAutotag,
   onOpenDuplicates,
   onCleanVlmFiller,
   onOpenUpscaleLowRes,
@@ -213,20 +216,59 @@ export function BucketHealthHeader({
                   </div>
                   <p className="text-[11px] text-muted-foreground">{w.detail}</p>
                 </div>
-                {(w.code === "uncaptioned" ||
-                  w.code === "missing_trigger" ||
-                  w.code === "low_res" ||
-                  w.code === "blurry" ||
-                  w.code === "high_crop_loss") && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => onFilterGallery(w.code === "uncaptioned" ? "untagged" : w.code)}
-                  >
-                    Filter in Gallery
-                  </Button>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {w.code === "uncaptioned" && (
+                    <Button type="button" size="xs" variant="secondary" onClick={onOpenAutotag}>
+                      <Sparkles className="size-3" />
+                      Auto-Tag
+                    </Button>
+                  )}
+                  {w.code === "vlm_filler" && (
+                    <Button type="button" size="xs" variant="secondary" onClick={onCleanVlmFiller}>
+                      <Eraser className="size-3" />
+                      Strip Filler
+                    </Button>
+                  )}
+                  {w.code === "low_res" && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="secondary"
+                      onClick={onOpenUpscaleLowRes}
+                    >
+                      <Maximize2 className="size-3" />
+                      Upscale
+                    </Button>
+                  )}
+                  {w.code === "duplicates" && (
+                    <Button type="button" size="xs" variant="secondary" onClick={onOpenDuplicates}>
+                      <Copy className="size-3" />
+                      Clean Duplicates
+                    </Button>
+                  )}
+                  {w.code === "high_crop_loss" && (
+                    <Button type="button" size="xs" variant="secondary" onClick={onOpenAutoCrop}>
+                      <Crop className="size-3" />
+                      Auto-Crop
+                    </Button>
+                  )}
+                  {(w.code === "uncaptioned" ||
+                    w.code === "missing_trigger" ||
+                    w.code === "low_res" ||
+                    w.code === "blurry" ||
+                    w.code === "high_crop_loss") && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() =>
+                        onFilterGallery(w.code === "uncaptioned" ? "untagged" : w.code)
+                      }
+                    >
+                      Filter in Gallery
+                    </Button>
+                  )}
+                </div>
               </div>
             ))}
           </CardContent>

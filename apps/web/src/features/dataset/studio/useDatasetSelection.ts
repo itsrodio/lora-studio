@@ -10,7 +10,7 @@ interface UseDatasetSelectionParams {
   isGalleryView: boolean;
   viewMode: DatasetViewMode;
   hasBlockingModal: boolean;
-  onSingleSelect: () => void;
+  onSingleSelect?: () => void;
 }
 
 /**
@@ -27,7 +27,18 @@ export function useDatasetSelection({
 }: UseDatasetSelectionParams) {
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [prevDatasetId, setPrevDatasetId] = useState<string | null>(activeDatasetId);
   const lastClickedRef = useRef<string | null>(null);
+
+  if (activeDatasetId !== prevDatasetId) {
+    setPrevDatasetId(activeDatasetId);
+    setActiveItemId(null);
+    setSelectedIds(new Set());
+  }
+
+  useEffect(() => {
+    lastClickedRef.current = null;
+  }, [activeDatasetId]);
 
   useEffect(() => {
     writeStoredString(UI_STORAGE_KEYS.datasetItemId, activeItemId);
@@ -119,7 +130,7 @@ export function useDatasetSelection({
       setSelectedIds(new Set([itemId]));
       setActiveItemId(itemId);
       lastClickedRef.current = itemId;
-      onSingleSelect();
+      onSingleSelect?.();
     },
     [items, onSingleSelect],
   );
