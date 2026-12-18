@@ -4,8 +4,6 @@ import {
   type CarouselApi,
   CarouselContent,
   CarouselItem,
-  CarouselNext,
-  CarouselPrevious,
 } from "@/components/ui/carousel";
 import { type DatasetItem, resolveApiUrl } from "@/lib/api";
 
@@ -24,9 +22,6 @@ export function PhotoFilmstrip({
 }: PhotoFilmstripProps) {
   const [api, setApi] = useState<CarouselApi>();
   const hasInitializedRef = useRef(false);
-  const prevBtnRef = useRef<HTMLButtonElement>(null);
-  const nextBtnRef = useRef<HTMLButtonElement>(null);
-  const lastArrowRef = useRef<"prev" | "next" | null>(null);
 
   const [prevActiveItemId, setPrevActiveItemId] = useState(activeItemId);
   const [hasChangedPhoto, setHasChangedPhoto] = useState(false);
@@ -55,9 +50,6 @@ export function PhotoFilmstrip({
   }, [activeIndex]);
 
   const activeItem = activeIndex >= 0 ? items[activeIndex] : null;
-  const prevItem = activeIndex > 0 ? items[activeIndex - 1] : null;
-  const nextItem =
-    activeIndex >= 0 && activeIndex < items.length - 1 ? items[activeIndex + 1] : null;
 
   useEffect(() => {
     if (!api || activeIndex < 0) return;
@@ -79,23 +71,10 @@ export function PhotoFilmstrip({
     };
   }, [api]);
 
-  useEffect(() => {
-    if (!prevItem && lastArrowRef.current === "prev" && document.activeElement === document.body) {
-      nextBtnRef.current?.focus();
-    } else if (
-      !nextItem &&
-      lastArrowRef.current === "next" &&
-      document.activeElement === document.body
-    ) {
-      prevBtnRef.current?.focus();
-    }
-    lastArrowRef.current = null;
-  }, [prevItem, nextItem]);
-
   if (items.length <= 1) return null;
 
   return (
-    <div className="relative flex h-17 shrink-0 items-center border-t border-border/70 bg-background/85 px-11 select-none">
+    <div className="relative flex h-16 shrink-0 items-center border-t border-border/70 bg-background/85 px-2 select-none">
       <Carousel
         opts={carouselOpts}
         setApi={setApi}
@@ -104,7 +83,7 @@ export function PhotoFilmstrip({
         className="w-full"
       >
         <div className="relative overflow-hidden">
-          <CarouselContent className="-ml-1.5 items-center py-2">
+          <CarouselContent className="-ml-1 items-center py-2">
             {items.map((entry, idx) => {
               const isCurrent = entry.id === activeItemId;
               const rev = imageRevisions?.[entry.id] ?? 0;
@@ -113,20 +92,17 @@ export function PhotoFilmstrip({
                 <CarouselItem
                   key={entry.id}
                   aria-label={`${idx + 1} of ${items.length}`}
-                  className="basis-auto pl-1.5"
+                  className="basis-auto pl-1"
                 >
                   <button
                     type="button"
                     aria-label={`Open ${entry.filename} (${idx + 1} of ${items.length})`}
                     aria-current={isCurrent ? "true" : undefined}
-                    onClick={() => {
-                      lastArrowRef.current = null;
-                      onSelectPhoto(entry.id);
-                    }}
-                    className={`relative block shrink-0 cursor-pointer overflow-hidden rounded-md bg-muted transition-[box-shadow,opacity,transform,width,height,margin] duration-200 ease-out outline-none motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
+                    onClick={() => onSelectPhoto(entry.id)}
+                    className={`relative block shrink-0 cursor-pointer overflow-hidden bg-muted transition-[opacity,box-shadow,transform] duration-150 ease-out outline-none motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
                       isCurrent
-                        ? "mx-1.5 size-11 opacity-100 shadow-md ring-2 ring-primary ring-offset-2 ring-offset-background"
-                        : "size-10 opacity-65 ring-1 ring-border/70 hover:scale-105 hover:opacity-100 hover:ring-foreground/40"
+                        ? "mx-2 size-11 rounded-md opacity-100 shadow-md ring-2 ring-primary ring-offset-1 ring-offset-background"
+                        : "h-10 w-9 rounded-[4px] opacity-65 ring-1 ring-border/60 hover:opacity-100 hover:ring-foreground/40"
                     } ${entry.status === "excluded" ? "grayscale" : ""}`}
                   >
                     <img
@@ -158,35 +134,6 @@ export function PhotoFilmstrip({
             className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-background/85 to-transparent"
           />
         </div>
-
-        <CarouselPrevious
-          ref={prevBtnRef}
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Previous photo"
-          title="Previous photo (←)"
-          disabled={!prevItem}
-          onClick={() => {
-            if (!prevItem) return;
-            lastArrowRef.current = "prev";
-            onSelectPhoto(prevItem.id);
-          }}
-          className="-left-9 size-7 rounded-full border border-border/60 bg-background/80 text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-accent hover:text-foreground disabled:opacity-30"
-        />
-        <CarouselNext
-          ref={nextBtnRef}
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Next photo"
-          title="Next photo (→)"
-          disabled={!nextItem}
-          onClick={() => {
-            if (!nextItem) return;
-            lastArrowRef.current = "next";
-            onSelectPhoto(nextItem.id);
-          }}
-          className="-right-9 size-7 rounded-full border border-border/60 bg-background/80 text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-accent hover:text-foreground disabled:opacity-30"
-        />
       </Carousel>
 
       <p className="sr-only" role="status" aria-live="polite">

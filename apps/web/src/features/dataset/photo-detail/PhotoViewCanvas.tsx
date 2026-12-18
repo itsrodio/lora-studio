@@ -91,14 +91,14 @@ export function PhotoViewCanvas({
       {onSelectPhoto && prevItemId && (
         <Button
           type="button"
-          size="icon-sm"
-          variant="ghost"
+          size="icon"
+          variant="secondary"
           aria-label="Previous photo"
           title="Previous photo (←)"
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={() => onSelectPhoto(prevItemId)}
-          className="absolute top-1/2 left-3 z-10 size-9 -translate-y-1/2 rounded-full border border-white/15 bg-black/55 text-white/90 opacity-0 shadow-lg backdrop-blur-md transition-opacity duration-150 group-hover/stage:opacity-100 hover:bg-black/75 hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary [@media(hover:none)]:opacity-90"
+          className="absolute top-1/2 left-3 z-10 size-9 -translate-y-1/2 rounded-lg border border-border/60 bg-background/75 text-foreground opacity-75 shadow-md backdrop-blur-md transition-opacity duration-150 group-hover/stage:opacity-100 hover:bg-accent hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary"
         >
           <ChevronLeft className="size-5" />
         </Button>
@@ -107,14 +107,14 @@ export function PhotoViewCanvas({
       {onSelectPhoto && nextItemId && (
         <Button
           type="button"
-          size="icon-sm"
-          variant="ghost"
+          size="icon"
+          variant="secondary"
           aria-label="Next photo"
           title="Next photo (→)"
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={() => onSelectPhoto(nextItemId)}
-          className="absolute top-1/2 right-3 z-10 size-9 -translate-y-1/2 rounded-full border border-white/15 bg-black/55 text-white/90 opacity-0 shadow-lg backdrop-blur-md transition-opacity duration-150 group-hover/stage:opacity-100 hover:bg-black/75 hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary [@media(hover:none)]:opacity-90"
+          className="absolute top-1/2 right-3 z-10 size-9 -translate-y-1/2 rounded-lg border border-border/60 bg-background/75 text-foreground opacity-75 shadow-md backdrop-blur-md transition-opacity duration-150 group-hover/stage:opacity-100 hover:bg-accent hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary"
         >
           <ChevronRight className="size-5" />
         </Button>
