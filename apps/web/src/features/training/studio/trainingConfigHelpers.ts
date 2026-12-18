@@ -57,9 +57,16 @@ export function createInitialTrainingConfig(initialDatasetId?: string | null): T
   };
 }
 
-export function buildDefaultPromptsText(triggerWord: string): string {
+export function buildDefaultPromptsText(
+  triggerWord: string,
+  modelDefaultPrompts?: readonly string[] | null,
+): string {
   const tw = triggerWord.trim();
-  return DEFAULT_SAMPLE_PROMPTS.map((p) => (tw ? `${tw}, ${p}` : p)).join("\n");
+  const basePrompts =
+    modelDefaultPrompts && modelDefaultPrompts.length > 0
+      ? modelDefaultPrompts
+      : DEFAULT_SAMPLE_PROMPTS;
+  return basePrompts.map((p) => (tw ? `${tw}, ${p}` : p)).join("\n");
 }
 
 export function recommendStepsForDataset(

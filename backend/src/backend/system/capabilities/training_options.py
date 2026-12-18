@@ -24,7 +24,7 @@ def _build_training_base_models(
             )
             continue
 
-        min_vram_threshold = max(meta.min_vram_gb - 1.5, 6.0)
+        min_vram_threshold = max(meta.min_vram_gb - 1.5, 4.5)
         if vram_gb < min_vram_threshold:
             training_base_models.append(
                 OptionCapability(

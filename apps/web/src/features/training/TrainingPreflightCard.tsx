@@ -62,6 +62,7 @@ export function TrainingPreflightCard({
         trigger_word: config.trigger_word ?? "",
         base_model: config.base_model,
         custom_model_path: config.custom_model_path ?? "",
+        custom_model_arch: config.custom_model_arch ?? "",
         ai_toolkit_path: config.ai_toolkit_path ?? "",
         dry_run: Boolean(config.dry_run),
         quantize: Boolean(config.quantize),
@@ -73,6 +74,7 @@ export function TrainingPreflightCard({
     [
       config.ai_toolkit_path,
       config.base_model,
+      config.custom_model_arch,
       config.custom_model_path,
       config.dataset_id,
       config.dry_run,

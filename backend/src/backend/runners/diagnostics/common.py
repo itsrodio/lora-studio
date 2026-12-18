@@ -13,6 +13,15 @@ _MIN_RUN_OVERHEAD_GB = 4.0
 _HARD_MIN_DISK_GB = 2.0
 _IP_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 _REQ_ID_RE = re.compile(r"\(Request ID:[^)]+\)\s*", re.IGNORECASE)
+_HF_REPO_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def is_hf_repo_id(value: str) -> bool:
+    """Return True if value looks like a safe 'org/repo' Hugging Face repository ID."""
+    cleaned = value.strip()
+    if not cleaned or ".." in cleaned or ":" in cleaned or "\\" in cleaned:
+        return False
+    return bool(_HF_REPO_ID_RE.match(cleaned))
 
 
 def _scrub_diagnostic_line(line: str) -> str:

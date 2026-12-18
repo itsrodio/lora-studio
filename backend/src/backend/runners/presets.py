@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 from backend.runners.engine_installer import inspect_ai_toolkit_engine
+from backend.runners.registry import BASE_MODELS
 from backend.runners.schemas import (
-    BaseModelId,
-    BaseModelOption,
     OptimizerType,
     PrecisionType,
     TrainingPresetsResponse,
@@ -12,66 +11,7 @@ from backend.runners.schemas import (
 )
 from backend.system.profiler import collect_system_info
 
-BASE_MODELS: dict[BaseModelId, BaseModelOption] = {
-    "flux-dev": BaseModelOption(
-        id="flux-dev",
-        name="FLUX.1-dev",
-        hf_repo="black-forest-labs/FLUX.1-dev",
-        arch="flux",
-        min_vram_gb=12,
-        min_ram_gb=24,
-        approx_size_gb=23.8,
-        gated=True,
-        default_steps=1000,
-        default_lr=1e-4,
-        default_resolution=[512, 768, 1024],
-        description=(
-            "State-of-the-art photo realism & prompt adherence. Needs quantization on ≤16GB."
-        ),
-    ),
-    "flux-schnell": BaseModelOption(
-        id="flux-schnell",
-        name="FLUX.1-schnell",
-        hf_repo="black-forest-labs/FLUX.1-schnell",
-        arch="flux",
-        min_vram_gb=12,
-        min_ram_gb=24,
-        approx_size_gb=23.8,
-        gated=False,
-        default_steps=800,
-        default_lr=1e-4,
-        default_resolution=[512, 768, 1024],
-        description="Apache-2.0 distilled Flux variant for fast 4-step generation.",
-    ),
-    "sdxl": BaseModelOption(
-        id="sdxl",
-        name="SDXL 1.0 Base",
-        hf_repo="stabilityai/stable-diffusion-xl-base-1.0",
-        arch="sdxl",
-        min_vram_gb=8,
-        min_ram_gb=12,
-        approx_size_gb=6.9,
-        gated=False,
-        default_steps=1200,
-        default_lr=1e-4,
-        default_resolution=[768, 1024],
-        description="Battle-tested photo LoRA base that runs comfortably on 8–12 GB consumer GPUs.",
-    ),
-    "sd35-large": BaseModelOption(
-        id="sd35-large",
-        name="Stable Diffusion 3.5 Large",
-        hf_repo="stabilityai/stable-diffusion-3.5-large",
-        arch="sd35",
-        min_vram_gb=12,
-        min_ram_gb=20,
-        approx_size_gb=16.5,
-        gated=True,
-        default_steps=1000,
-        default_lr=1e-4,
-        default_resolution=[512, 768, 1024],
-        description="MMDiT architecture with strong typography and lighting fidelity.",
-    ),
-}
+__all__ = ["BASE_MODELS", "build_training_presets"]
 
 
 def build_training_presets() -> TrainingPresetsResponse:

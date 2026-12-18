@@ -3573,12 +3573,6 @@
         "properties": {
           "id": {
             "type": "string",
-            "enum": [
-              "flux-dev",
-              "flux-schnell",
-              "sdxl",
-              "sd35-large"
-            ],
             "title": "Id"
           },
           "name": {
@@ -3587,11 +3581,49 @@
           },
           "hf_repo": {
             "type": "string",
-            "title": "Hf Repo"
+            "title": "Hf Repo",
+            "default": ""
           },
           "arch": {
             "type": "string",
             "title": "Arch"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "flux",
+              "sdxl",
+              "sd35",
+              "sd15",
+              "custom"
+            ],
+            "title": "Group",
+            "default": "sdxl"
+          },
+          "domain": {
+            "type": "string",
+            "enum": [
+              "general",
+              "photorealism",
+              "anime",
+              "custom"
+            ],
+            "title": "Domain",
+            "default": "general"
+          },
+          "recommended_captioner": {
+            "type": "string",
+            "enum": [
+              "vlm",
+              "wd14"
+            ],
+            "title": "Recommended Captioner",
+            "default": "vlm"
+          },
+          "captioner_hint": {
+            "type": "string",
+            "title": "Captioner Hint",
+            "default": ""
           },
           "min_vram_gb": {
             "type": "integer",
@@ -3630,13 +3662,15 @@
           "description": {
             "type": "string",
             "title": "Description"
+          },
+          "toolkit": {
+            "$ref": "#/components/schemas/ToolkitModelTemplate"
           }
         },
         "type": "object",
         "required": [
           "id",
           "name",
-          "hf_repo",
           "arch",
           "min_vram_gb",
           "default_steps",
@@ -6653,6 +6687,89 @@
         ],
         "title": "TagFrequency"
       },
+      "ToolkitModelTemplate": {
+        "properties": {
+          "model_kwargs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Model Kwargs"
+          },
+          "qtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qtype"
+          },
+          "quantize_te": {
+            "type": "boolean",
+            "title": "Quantize Te",
+            "default": false
+          },
+          "qtype_te": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qtype Te"
+          },
+          "noise_scheduler": {
+            "type": "string",
+            "enum": [
+              "flowmatch",
+              "ddpm"
+            ],
+            "title": "Noise Scheduler",
+            "default": "ddpm"
+          },
+          "sampler": {
+            "type": "string",
+            "enum": [
+              "flowmatch",
+              "euler_a"
+            ],
+            "title": "Sampler",
+            "default": "euler_a"
+          },
+          "guidance_scale": {
+            "type": "number",
+            "title": "Guidance Scale",
+            "default": 7
+          },
+          "sample_steps": {
+            "type": "integer",
+            "title": "Sample Steps",
+            "default": 20
+          },
+          "supports_layer_offloading": {
+            "type": "boolean",
+            "title": "Supports Layer Offloading",
+            "default": false
+          },
+          "supports_text_embedding_cache": {
+            "type": "boolean",
+            "title": "Supports Text Embedding Cache",
+            "default": true
+          },
+          "default_sample_prompts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Default Sample Prompts"
+          }
+        },
+        "type": "object",
+        "title": "ToolkitModelTemplate"
+      },
       "TrainingCapabilities": {
         "properties": {
           "base_models": {
@@ -6708,12 +6825,6 @@
           },
           "base_model": {
             "type": "string",
-            "enum": [
-              "flux-dev",
-              "flux-schnell",
-              "sdxl",
-              "sd35-large"
-            ],
             "title": "Base Model",
             "default": "flux-dev"
           },
@@ -6727,6 +6838,18 @@
               }
             ],
             "title": "Custom Model Path"
+          },
+          "custom_model_arch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Model Arch"
           },
           "trigger_word": {
             "type": "string",

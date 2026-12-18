@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from backend.runners.diagnostics.common import (
     find_cached_base_model,
+    is_hf_repo_id,
     resolve_job_log_path,
     safe_read_log_tail,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "diagnose_training_failure",
     "find_cached_base_model",
     "inspect_dataset_training_readiness",
+    "is_hf_repo_id",
     "resolve_job_log_path",
     "run_training_preflight",
     "safe_read_log_tail",
