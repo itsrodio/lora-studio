@@ -16,6 +16,16 @@ class HealthResponse(BaseModel):
     auth_required: bool = False
 
 
+class AuthSessionLoginRequest(BaseModel):
+    token: str | None = None
+
+
+class AuthSessionResponse(BaseModel):
+    auth_required: bool = False
+    authenticated: bool = True
+    cookie_active: bool = False
+
+
 class GpuInfo(BaseModel):
     index: int
     vendor: GpuVendor = "nvidia"
