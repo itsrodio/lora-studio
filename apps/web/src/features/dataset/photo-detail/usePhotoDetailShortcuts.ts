@@ -5,7 +5,7 @@ import type { CropOrientation } from "@/lib/crop";
 interface UsePhotoDetailShortcutsParams {
   isActiveTab: boolean;
   isModalOpen: boolean;
-  toolMode: "view" | "crop";
+  toolMode: "view" | "crop" | "compare";
   cropOrientation: CropOrientation;
   item: DatasetItem;
   prevItemId: string | null;
@@ -80,7 +80,7 @@ export function usePhotoDetailShortcuts({
         onSelectPhoto(nextItemId);
       } else if (e.key === "Escape") {
         e.preventDefault();
-        if (toolMode === "crop") {
+        if (toolMode === "crop" || toolMode === "compare") {
           onExitCropMode();
         } else {
           onBack();
@@ -103,13 +103,19 @@ export function usePhotoDetailShortcuts({
       } else if (e.key === "]") {
         e.preventDefault();
         void onRunTransform({ operation: "rotate_cw" });
-      } else if (toolMode === "view" && (key === "f" || e.key === "0")) {
+      } else if (
+        (toolMode === "view" || toolMode === "compare") &&
+        (key === "f" || e.key === "0")
+      ) {
         e.preventDefault();
         onResetZoom();
-      } else if (toolMode === "view" && (e.key === "+" || e.key === "=")) {
+      } else if (
+        (toolMode === "view" || toolMode === "compare") &&
+        (e.key === "+" || e.key === "=")
+      ) {
         e.preventDefault();
         onAdjustZoom(0.25);
-      } else if (toolMode === "view" && e.key === "-") {
+      } else if ((toolMode === "view" || toolMode === "compare") && e.key === "-") {
         e.preventDefault();
         onAdjustZoom(-0.25);
       }

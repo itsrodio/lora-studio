@@ -1,8 +1,9 @@
-import { Maximize2 } from "lucide-react";
+import { Columns2, Maximize2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -51,6 +52,7 @@ interface UpscaleModalProps {
   defaultOnlySelected?: boolean;
   onClose: () => void;
   onOpenSettings?: (scope?: SettingsScope) => void;
+  onOpenSampleCompare?: () => void;
   onItemUpdated: (item: DatasetItem) => void;
   onCompleted: () => void;
 }
@@ -64,6 +66,7 @@ export function UpscaleModal({
   defaultOnlySelected = false,
   onClose,
   onOpenSettings,
+  onOpenSampleCompare,
   onItemUpdated,
   onCompleted,
 }: UpscaleModalProps) {
@@ -336,6 +339,24 @@ export function UpscaleModal({
             AI models run tiled inference in an isolated subprocess so VRAM is freed immediately.
             Original files remain untouched and can be restored from Photo Editor.
           </FieldDescription>
+
+          {onOpenSampleCompare && !isRunning && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/30 px-3 py-2">
+              <div className="min-w-0 text-[11px] text-muted-foreground">
+                Not sure which upscaler fits best? Preview &amp; compare models on 1 photo first.
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                className="shrink-0"
+                onClick={onOpenSampleCompare}
+              >
+                <Columns2 className="size-3" />
+                Compare on 1 Photo
+              </Button>
+            </div>
+          )}
 
           {needsRuntime && (
             <WorkerRuntimeInstallAlert

@@ -31,6 +31,7 @@ interface DatasetInspectorProps {
   undoStatus: BatchUndoStatus;
   onUndoBatch: () => Promise<void>;
   onOpenPhoto: (itemId: string, mode?: "view" | "crop") => void;
+  onUpscaleItem?: (itemId: string) => void;
   onToggleExclude: (item: DatasetItem) => Promise<void>;
   onRevertOriginal: (itemId: string) => Promise<void>;
   onSaveCaption: (itemId: string, caption: string) => Promise<void>;
@@ -68,6 +69,7 @@ export function DatasetInspector({
   undoStatus,
   onUndoBatch,
   onOpenPhoto,
+  onUpscaleItem,
   onToggleExclude,
   onRevertOriginal,
   onSaveCaption,
@@ -124,6 +126,7 @@ export function DatasetInspector({
               activeItem={activeItem}
               imageRevision={imageRevision}
               onOpenPhoto={onOpenPhoto}
+              onUpscaleItem={onUpscaleItem}
               onToggleExclude={onToggleExclude}
               onRevertOriginal={onRevertOriginal}
               onSaveCaption={onSaveCaption}

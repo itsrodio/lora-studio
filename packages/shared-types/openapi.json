@@ -2429,6 +2429,369 @@
         }
       }
     },
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/start": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Start Upscale Preview",
+        "operationId": "startUpscalePreview",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpscalePreviewStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpscalePreviewSessionStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/active": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Active Upscale Preview",
+        "operationId": "getActiveUpscalePreview",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/UpscalePreviewSessionStatus"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getactiveupscalepreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/{session_id}/status": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Upscale Preview Status",
+        "operationId": "getUpscalePreviewStatus",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpscalePreviewSessionStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/{session_id}/stop": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Stop Upscale Preview",
+        "operationId": "stopUpscalePreview",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpscalePreviewSessionStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/{session_id}/apply": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Apply Upscale Preview",
+        "operationId": "applyUpscalePreview",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpscalePreviewApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/{session_id}": {
+      "delete": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Discard Upscale Preview",
+        "operationId": "discardUpscalePreview",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/training/presets": {
       "get": {
         "tags": [
@@ -2957,6 +3320,17 @@
               }
             ],
             "title": "Dataset Id"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
           }
         },
         "type": "object",
@@ -4796,6 +5170,17 @@
           "image_url": {
             "type": "string",
             "title": "Image Url"
+          },
+          "original_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Url"
           },
           "status": {
             "type": "string",
@@ -7930,6 +8315,254 @@
           "dataset_id"
         ],
         "title": "UpscaleJobStatus"
+      },
+      "UpscalePreviewApplyRequest": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "realesrgan_x2",
+              "realesrgan_x4",
+              "ultrasharp_x4",
+              "nomos8k_sc_x4",
+              "lsdir_x4",
+              "animesharp_x4",
+              "realesrgan_anime_x4",
+              "nomos8k_dat_x4",
+              "nomos8k_hat_x4",
+              "lanczos"
+            ],
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "title": "UpscalePreviewApplyRequest"
+      },
+      "UpscalePreviewCandidate": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "realesrgan_x2",
+              "realesrgan_x4",
+              "ultrasharp_x4",
+              "nomos8k_sc_x4",
+              "lsdir_x4",
+              "animesharp_x4",
+              "realesrgan_anime_x4",
+              "nomos8k_dat_x4",
+              "nomos8k_hat_x4",
+              "lanczos"
+            ],
+            "title": "Model"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "default": "queued"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "file_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Size"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Url"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "title": "UpscalePreviewCandidate"
+      },
+      "UpscalePreviewSessionStatus": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "scale": {
+            "type": "integer",
+            "title": "Scale"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "default": "idle"
+          },
+          "original_width": {
+            "type": "integer",
+            "title": "Original Width"
+          },
+          "original_height": {
+            "type": "integer",
+            "title": "Original Height"
+          },
+          "original_file_size": {
+            "type": "integer",
+            "title": "Original File Size"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/UpscalePreviewCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "dataset_id",
+          "item_id",
+          "scale",
+          "original_width",
+          "original_height",
+          "original_file_size"
+        ],
+        "title": "UpscalePreviewSessionStatus"
+      },
+      "UpscalePreviewStartRequest": {
+        "properties": {
+          "models": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "realesrgan_x2",
+                "realesrgan_x4",
+                "ultrasharp_x4",
+                "nomos8k_sc_x4",
+                "lsdir_x4",
+                "animesharp_x4",
+                "realesrgan_anime_x4",
+                "nomos8k_dat_x4",
+                "nomos8k_hat_x4",
+                "lanczos"
+              ]
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Models"
+          },
+          "scale": {
+            "type": "integer",
+            "maximum": 4,
+            "minimum": 2,
+            "title": "Scale",
+            "default": 2
+          }
+        },
+        "type": "object",
+        "required": [
+          "models"
+        ],
+        "title": "UpscalePreviewStartRequest"
       },
       "UpscaleProfilePreset": {
         "properties": {

@@ -28,6 +28,7 @@ from backend.dataset.service.items import (
     get_item,
     list_items,
     resolve_item_image,
+    resolve_item_original,
     resolve_item_thumbnail,
     update_item,
 )
@@ -85,6 +86,7 @@ __all__ = [
     "parse_tags_from_caption",
     "prepare_managed_edit_target",
     "resolve_item_image",
+    "resolve_item_original",
     "resolve_item_thumbnail",
     "stage_and_import_collection_uploads",
     "stage_and_import_dataset_uploads",

@@ -5,7 +5,11 @@ import type {
   AutoCropStartRequest,
   AutotagJobStatus,
   AutotagStartRequest,
+  DatasetItem,
   UpscaleJobStatus,
+  UpscalePreviewApplyRequest,
+  UpscalePreviewSessionStatus,
+  UpscalePreviewStartRequest,
   UpscaleStartRequest,
 } from "./types";
 
@@ -65,5 +69,62 @@ export const datasetWorkersApi = {
     });
     notifyActiveJobsChanged();
     return res;
+  },
+
+  // Single-photo multi-model upscale preview
+  getActiveUpscalePreview: (datasetId: string, itemId: string) =>
+    request<UpscalePreviewSessionStatus | null>(
+      `/api/datasets/${datasetId}/items/${itemId}/upscale-preview/active`,
+    ),
+  startUpscalePreview: async (
+    datasetId: string,
+    itemId: string,
+    body: UpscalePreviewStartRequest,
+  ) => {
+    const res = await request<UpscalePreviewSessionStatus>(
+      `/api/datasets/${datasetId}/items/${itemId}/upscale-preview/start`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    );
+    notifyActiveJobsChanged();
+    return res;
+  },
+  getUpscalePreviewStatus: (datasetId: string, itemId: string, sessionId: string) =>
+    request<UpscalePreviewSessionStatus>(
+      `/api/datasets/${datasetId}/items/${itemId}/upscale-preview/${sessionId}/status`,
+    ),
+  stopUpscalePreview: async (datasetId: string, itemId: string, sessionId: string) => {
+    const res = await request<UpscalePreviewSessionStatus>(
+      `/api/datasets/${datasetId}/items/${itemId}/upscale-preview/${sessionId}/stop`,
+      {
+        method: "POST",
+      },
+    );
+    notifyActiveJobsChanged();
+    return res;
+  },
+  applyUpscalePreview: async (
+    datasetId: string,
+    itemId: string,
+    sessionId: string,
+    body: UpscalePreviewApplyRequest,
+  ) => {
+    const res = await request<DatasetItem>(
+      `/api/datasets/${datasetId}/items/${itemId}/upscale-preview/${sessionId}/apply`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    );
+    notifyActiveJobsChanged();
+    return res;
+  },
+  discardUpscalePreview: async (datasetId: string, itemId: string, sessionId: string) => {
+    await request<void>(`/api/datasets/${datasetId}/items/${itemId}/upscale-preview/${sessionId}`, {
+      method: "DELETE",
+    });
+    notifyActiveJobsChanged();
   },
 };

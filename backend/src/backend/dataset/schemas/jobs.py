@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 AutotagModel = Literal[
     "florence2",
@@ -112,6 +112,52 @@ class UpscaleStartRequest(BaseModel):
 
 class UpscaleJobStatus(WorkerJobStatus):
     pass
+
+
+UpscalePreviewCandidateStatus = Literal["queued", "running", "completed", "failed", "cancelled"]
+
+
+class UpscalePreviewCandidate(BaseModel):
+    model: UpscaleModel
+    status: UpscalePreviewCandidateStatus = "queued"
+    width: int | None = None
+    height: int | None = None
+    file_size: int | None = None
+    elapsed_ms: int | None = None
+    preview_url: str | None = None
+    message: str = ""
+    error: str | None = None
+
+
+class UpscalePreviewStartRequest(BaseModel):
+    models: list[UpscaleModel] = Field(min_length=1, max_length=4)
+    scale: int = Field(default=2, ge=2, le=4)
+
+    @field_validator("models")
+    @classmethod
+    def _dedupe_models(cls, value: list[UpscaleModel]) -> list[UpscaleModel]:
+        deduped = list(dict.fromkeys(value))
+        if not deduped:
+            raise ValueError("At least one upscale model is required")
+        return deduped
+
+
+class UpscalePreviewSessionStatus(BaseModel):
+    session_id: str
+    dataset_id: str
+    item_id: str
+    scale: int
+    status: AutotagStatusType = "idle"
+    original_width: int
+    original_height: int
+    original_file_size: int
+    message: str = ""
+    error: str | None = None
+    candidates: list[UpscalePreviewCandidate] = Field(default_factory=list)
+
+
+class UpscalePreviewApplyRequest(BaseModel):
+    model: UpscaleModel
 
 
 class DatasetExportRequest(BaseModel):

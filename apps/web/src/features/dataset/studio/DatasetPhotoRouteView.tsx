@@ -29,6 +29,7 @@ interface DatasetPhotoRouteViewProps {
   tags: TagFrequency[];
   imageRevisions: Record<string, number>;
   isActiveTab: boolean;
+  isExternalModalOpen?: boolean;
   initialToolMode: PhotoOpenMode;
   onBack: () => void;
   onSelectPhoto: (id: string) => void;
@@ -51,6 +52,7 @@ export function DatasetPhotoRouteView({
   tags,
   imageRevisions,
   isActiveTab,
+  isExternalModalOpen = false,
   initialToolMode,
   onBack,
   onSelectPhoto,
@@ -100,6 +102,7 @@ export function DatasetPhotoRouteView({
             imageRevision={imageRevisions[detailItem.id] ?? 0}
             imageRevisions={imageRevisions}
             isActiveTab={isActiveTab}
+            isExternalModalOpen={isExternalModalOpen}
             initialToolMode={initialToolMode}
             onBack={onBack}
             onSelectPhoto={onSelectPhoto}

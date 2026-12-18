@@ -184,3 +184,15 @@ def get_item_image(dataset_id: str, item_id: str) -> FileResponse:
     except (LookupError, FileNotFoundError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return FileResponse(source, headers={"Cache-Control": "no-cache"})
+
+
+@router.get(
+    "/{dataset_id}/items/{item_id}/original",
+    include_in_schema=False,
+)
+def get_item_original(dataset_id: str, item_id: str) -> FileResponse:
+    try:
+        source = service.resolve_item_original(dataset_id, item_id)
+    except (LookupError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return FileResponse(source, headers={"Cache-Control": "no-cache"})

@@ -878,6 +878,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Upscale Preview */
+        post: operations["startUpscalePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Active Upscale Preview */
+        get: operations["getActiveUpscalePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/{session_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Upscale Preview Status */
+        get: operations["getUpscalePreviewStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/{session_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Upscale Preview */
+        post: operations["stopUpscalePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/{session_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Upscale Preview */
+        post: operations["applyUpscalePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Discard Upscale Preview */
+        delete: operations["discardUpscalePreview"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/training/presets": {
         parameters: {
             query?: never;
@@ -1080,6 +1182,8 @@ export interface components {
             total?: number | null;
             /** Dataset Id */
             dataset_id?: string | null;
+            /** Item Id */
+            item_id?: string | null;
         };
         /** ActiveTasksResponse */
         ActiveTasksResponse: {
@@ -1918,6 +2022,8 @@ export interface components {
             thumb_url: string;
             /** Image Url */
             image_url: string;
+            /** Original Url */
+            original_url?: string | null;
             /**
              * Status
              * @enum {string}
@@ -3211,6 +3317,87 @@ export interface components {
             message: string;
             /** Error */
             error?: string | null;
+        };
+        /** UpscalePreviewApplyRequest */
+        UpscalePreviewApplyRequest: {
+            /**
+             * Model
+             * @enum {string}
+             */
+            model: "realesrgan_x2" | "realesrgan_x4" | "ultrasharp_x4" | "nomos8k_sc_x4" | "lsdir_x4" | "animesharp_x4" | "realesrgan_anime_x4" | "nomos8k_dat_x4" | "nomos8k_hat_x4" | "lanczos";
+        };
+        /** UpscalePreviewCandidate */
+        UpscalePreviewCandidate: {
+            /**
+             * Model
+             * @enum {string}
+             */
+            model: "realesrgan_x2" | "realesrgan_x4" | "ultrasharp_x4" | "nomos8k_sc_x4" | "lsdir_x4" | "animesharp_x4" | "realesrgan_anime_x4" | "nomos8k_dat_x4" | "nomos8k_hat_x4" | "lanczos";
+            /**
+             * Status
+             * @default queued
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed" | "cancelled";
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** File Size */
+            file_size?: number | null;
+            /** Elapsed Ms */
+            elapsed_ms?: number | null;
+            /** Preview Url */
+            preview_url?: string | null;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Error */
+            error?: string | null;
+        };
+        /** UpscalePreviewSessionStatus */
+        UpscalePreviewSessionStatus: {
+            /** Session Id */
+            session_id: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Item Id */
+            item_id: string;
+            /** Scale */
+            scale: number;
+            /**
+             * Status
+             * @default idle
+             * @enum {string}
+             */
+            status: "idle" | "running" | "completed" | "cancelled" | "failed";
+            /** Original Width */
+            original_width: number;
+            /** Original Height */
+            original_height: number;
+            /** Original File Size */
+            original_file_size: number;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Error */
+            error?: string | null;
+            /** Candidates */
+            candidates?: components["schemas"]["UpscalePreviewCandidate"][];
+        };
+        /** UpscalePreviewStartRequest */
+        UpscalePreviewStartRequest: {
+            /** Models */
+            models: ("realesrgan_x2" | "realesrgan_x4" | "ultrasharp_x4" | "nomos8k_sc_x4" | "lsdir_x4" | "animesharp_x4" | "realesrgan_anime_x4" | "nomos8k_dat_x4" | "nomos8k_hat_x4" | "lanczos")[];
+            /**
+             * Scale
+             * @default 2
+             */
+            scale: number;
         };
         /** UpscaleProfilePreset */
         UpscaleProfilePreset: {
@@ -5043,6 +5230,208 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UpscaleJobStatus"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    startUpscalePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpscalePreviewStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpscalePreviewSessionStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getActiveUpscalePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpscalePreviewSessionStatus"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getUpscalePreviewStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpscalePreviewSessionStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stopUpscalePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpscalePreviewSessionStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    applyUpscalePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpscalePreviewApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discardUpscalePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

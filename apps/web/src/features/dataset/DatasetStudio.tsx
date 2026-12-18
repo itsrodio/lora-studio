@@ -207,6 +207,8 @@ export function DatasetStudio({
     <DatasetModalsHost
       dataset={data.activeDataset}
       items={data.items}
+      detailItem={data.detailItem}
+      imageRevisions={data.imageRevisions}
       analytics={data.analytics}
       selectedIds={activeModalSelectedIds}
       exportOpen={modalState.exportOpen}
@@ -223,6 +225,7 @@ export function DatasetStudio({
       onCloseAutoCrop={modalState.closeAutoCrop}
       onCloseUpscale={modalState.closeUpscale}
       onOpenSettings={onOpenSettings}
+      onSwitchToSingleUpscale={(itemId) => modalState.openUpscale([itemId])}
       onItemUpdated={modalState.handleModalItemUpdated}
       onUpscaleItemUpdated={modalState.handleUpscaleModalItemUpdated}
       onCompletedWithDatasets={modalState.handleModalCompletedWithDatasets}
@@ -240,6 +243,7 @@ export function DatasetStudio({
         tags={data.tags}
         imageRevisions={data.imageRevisions}
         isActiveTab={isActiveTab}
+        isExternalModalOpen={modalState.hasBlockingModal}
         initialToolMode={modalState.photoInitialToolMode}
         onBack={() => {
           modalState.setPhotoInitialToolMode("view");
@@ -306,6 +310,7 @@ export function DatasetStudio({
       undoStatus={data.undoStatus}
       onUndoBatch={mutations.handleUndoBatch}
       onOpenPhoto={navigateToPhoto}
+      onUpscaleItem={(id) => modalState.openUpscale([id])}
       onToggleExclude={mutations.handleToggleExclude}
       onRevertOriginal={(id) =>
         mutations.handleTransformImage(id, { operation: "revert_original" })
