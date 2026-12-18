@@ -2788,6 +2788,11 @@ export interface components {
              * @default 8420
              */
             default_port: number;
+            /**
+             * Suggested Url
+             * @default
+             */
+            suggested_url: string;
         };
         /** HostAccessTokenRevealResponse */
         HostAccessTokenRevealResponse: {

@@ -6973,6 +6973,11 @@
             "type": "integer",
             "title": "Default Port",
             "default": 8420
+          },
+          "suggested_url": {
+            "type": "string",
+            "title": "Suggested Url",
+            "default": ""
           }
         },
         "type": "object",

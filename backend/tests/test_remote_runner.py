@@ -550,3 +550,24 @@ def test_resolve_webui_dist_dir_prefers_env_and_falls_back_to_repo_dist(
         assert _resolve_webui_dist_dir() == repo_dist.resolve()
     else:
         assert _resolve_webui_dist_dir() is None
+
+
+def test_host_access_suggested_url_runpod_and_active_port(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LORA_STUDIO_ACTIVE_PORT", "8421")
+    monkeypatch.setenv("RUNPOD_POD_ID", "pod123abc")
+
+    res = api_client.get("/api/system/remote/host")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["default_port"] == 8421
+    assert body["suggested_url"] == "https://pod123abc-8421.proxy.runpod.net"
+
+    monkeypatch.delenv("RUNPOD_POD_ID", raising=False)
+    res_local = api_client.get("/api/system/remote/host")
+    assert res_local.status_code == 200
+    local_url = res_local.json()["suggested_url"]
+    assert local_url.startswith("http://")
+    assert local_url.endswith(":8421")

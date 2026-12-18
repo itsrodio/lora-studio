@@ -86,6 +86,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.token:
         os.environ[API_TOKEN_ENV_VAR] = args.token
+    os.environ["LORA_STUDIO_ACTIVE_PORT"] = str(args.port)
 
     if args.host not in {"127.0.0.1", "localhost", "::1"} and not args.token:
         print(

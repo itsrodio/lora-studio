@@ -10,6 +10,7 @@ import { TrainingMonitor } from "@/features/training/TrainingMonitor";
 import { TrainingPreflightCard } from "@/features/training/TrainingPreflightCard";
 import type { RemoteServerStatusState } from "@/hooks/useRemoteServerStatus";
 import { useMediaQuery } from "@/hooks/use-mobile";
+import { isHeadlessWebRuntime } from "@/lib/backend-lifecycle";
 import type { StudioRoute } from "@/lib/router";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 import { recommendStepsForDataset } from "./studio/trainingConfigHelpers";
@@ -144,21 +145,23 @@ export function TrainingStudio({
                 </Alert>
               )}
 
-              <ExecutionTargetCard
-                config={studio.config}
-                remoteConfig={remoteStatus?.config ?? studio.remoteConfig}
-                remoteProbe={remoteStatus?.probe ?? null}
-                hasLocalGpu={(caps.capabilities?.hardware.gpu_vendor ?? "cpu") !== "cpu"}
-                onSelectTarget={(target) => {
-                  studio.setConfig((prev) => ({
-                    ...prev,
-                    engine: target === "remote" ? "remote" : undefined,
-                    dry_run:
-                      target === "remote" ? false : !studio.presetsData?.engine_health?.ready,
-                  }));
-                }}
-                onOpenSettings={onOpenSettings}
-              />
+              {!isHeadlessWebRuntime() && (
+                <ExecutionTargetCard
+                  config={studio.config}
+                  remoteConfig={remoteStatus?.config ?? studio.remoteConfig}
+                  remoteProbe={remoteStatus?.probe ?? null}
+                  hasLocalGpu={(caps.capabilities?.hardware.gpu_vendor ?? "cpu") !== "cpu"}
+                  onSelectTarget={(target) => {
+                    studio.setConfig((prev) => ({
+                      ...prev,
+                      engine: target === "remote" ? "remote" : undefined,
+                      dry_run:
+                        target === "remote" ? false : !studio.presetsData?.engine_health?.ready,
+                    }));
+                  }}
+                  onOpenSettings={onOpenSettings}
+                />
+              )}
 
               {studio.config.engine !== "remote" && (
                 <>

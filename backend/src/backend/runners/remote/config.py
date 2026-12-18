@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import socket
 from urllib.parse import urlsplit, urlunsplit
@@ -112,10 +113,37 @@ def reveal_remote_server_token() -> RemoteTokenRevealResponse:
     return RemoteTokenRevealResponse(token=token)
 
 
+def _detect_lan_ipv4() -> str | None:
+    """Return the primary non-loopback local IPv4 address without sending packets."""
+    with contextlib.suppress(OSError):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.connect(("192.0.2.1", 80))
+            ip = sock.getsockname()[0]
+            if ip and not ip.startswith("127.") and ip != "0.0.0.0":
+                return str(ip)
+        finally:
+            sock.close()
+    return None
+
+
+def _build_suggested_host_url(port: int) -> str:
+    """Build a best-effort reachable client pairing URL for RunPod, LAN, or loopback hosts."""
+    pod_id = os.environ.get("RUNPOD_POD_ID", "").strip()
+    if pod_id:
+        return f"https://{pod_id}-{port}.proxy.runpod.net"
+    lan_ip = _detect_lan_ipv4()
+    if lan_ip:
+        return f"http://{lan_ip}:{port}"
+    return f"http://127.0.0.1:{port}"
+
+
 def get_host_access_status() -> HostAccessStatusResponse:
     """Return status and masked preview of this server's incoming Headless API key."""
     token, source = get_api_token_with_source()
-    raw_port = os.environ.get("LORA_STUDIO_PORT", "").strip()
+    raw_port = (
+        os.environ.get("LORA_STUDIO_ACTIVE_PORT") or os.environ.get("LORA_STUDIO_PORT") or ""
+    ).strip()
     try:
         default_port = int(raw_port) if raw_port else 8420
     except ValueError:
@@ -126,6 +154,7 @@ def get_host_access_status() -> HostAccessStatusResponse:
         token_preview=_mask_token(token) if token else None,
         server_name=socket.gethostname(),
         default_port=default_port,
+        suggested_url=_build_suggested_host_url(default_port),
     )
 
 

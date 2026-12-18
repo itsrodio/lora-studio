@@ -24,7 +24,7 @@ import { SystemDashboard } from "@/features/dashboard/SystemDashboard";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useRemoteServerStatus } from "@/hooks/useRemoteServerStatus";
 import { api, getApiAuthToken, getApiBaseUrl, type SystemInfoResponse } from "@/lib/api";
-import { useBackendLifecycle } from "@/lib/backend-lifecycle";
+import { isHeadlessWebRuntime, useBackendLifecycle } from "@/lib/backend-lifecycle";
 import { useTauriExternalLinks } from "@/lib/external-links";
 import { defaultRouteForTab, useStudioRoute } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
@@ -91,7 +91,11 @@ export default function App() {
   const updater = useAppUpdater({
     onOpenUpdatesSettings: () => openSettings("updates"),
   });
-  const remoteStatus = useRemoteServerStatus(backendStatus.state === "ready", settingsVersion);
+  const headlessWeb = isHeadlessWebRuntime();
+  const remoteStatus = useRemoteServerStatus(
+    backendStatus.state === "ready" && !headlessWeb,
+    settingsVersion,
+  );
 
   const hasUpdateAvailable =
     updater.status === "available" || updater.status === "ready-to-restart";

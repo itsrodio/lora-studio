@@ -17,7 +17,7 @@ import {
   type HealthResponse,
   type SystemInfoResponse,
 } from "@/lib/api";
-import type { BackendLifecycleStatus } from "@/lib/backend-lifecycle";
+import { type BackendLifecycleStatus, isHeadlessWebRuntime } from "@/lib/backend-lifecycle";
 import type { ResolvedTheme, ThemeMode } from "@/lib/theme";
 import type { AppUpdaterState } from "@/lib/updater";
 import { GeneralSettingsSection } from "./sections/GeneralSettingsSection";
@@ -73,8 +73,16 @@ function SettingsModalContent({
   const { syncFromSettings } = hf;
 
   const hasUpdateBadge = updater.status === "available" || updater.status === "ready-to-restart";
+  const headlessWeb = isHeadlessWebRuntime();
+  const scopeLabel = (scope: (typeof SETTINGS_SCOPES)[number]) =>
+    scope.id === "remote" && headlessWeb ? "Remote Access" : scope.label;
   const currentScopeMeta =
     SETTINGS_SCOPES.find((item) => item.id === activeScope) ?? SETTINGS_SCOPES[0];
+  const currentScopeTitle = scopeLabel(currentScopeMeta);
+  const currentScopeDesc =
+    currentScopeMeta.id === "remote" && headlessWeb
+      ? "Issue access keys and pairing config for remote desktop clients"
+      : currentScopeMeta.description;
   const backendReady = backendStatus.state === "ready";
 
   useEffect(() => {
@@ -137,7 +145,7 @@ function SettingsModalContent({
                   )}
                 >
                   <Icon className="size-3.5 shrink-0" />
-                  <span className="truncate">{scope.label}</span>
+                  <span className="truncate">{scopeLabel(scope)}</span>
                   {scope.id === "updates" && hasUpdateBadge && (
                     <span
                       className="ml-auto size-2 shrink-0 rounded-full bg-primary"
@@ -159,8 +167,8 @@ function SettingsModalContent({
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               <div className="mb-4">
-                <h3 className="text-sm font-semibold tracking-tight">{currentScopeMeta.label}</h3>
-                <p className="text-xs text-muted-foreground">{currentScopeMeta.description}</p>
+                <h3 className="text-sm font-semibold tracking-tight">{currentScopeTitle}</h3>
+                <p className="text-xs text-muted-foreground">{currentScopeDesc}</p>
               </div>
 
               {activeScope === "general" && (

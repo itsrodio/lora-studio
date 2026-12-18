@@ -53,19 +53,13 @@ interface RemoteHostPanelProps {
 }
 
 function suggestHostUrl(status: HostAccessStatusResponse): string {
-  if (!isTauriRuntime()) {
-    const { protocol, hostname, origin } = window.location;
-    if (
-      (protocol === "http:" || protocol === "https:") &&
-      hostname !== "localhost" &&
-      hostname !== "127.0.0.1" &&
-      hostname !== "::1"
-    ) {
+  if (!isTauriRuntime() && !import.meta.env.DEV) {
+    const { protocol, origin } = window.location;
+    if (protocol === "http:" || protocol === "https:") {
       return origin.replace(/\/+$/, "");
     }
   }
-  const host = status.server_name.trim() || "localhost";
-  return `http://${host}:${status.default_port || 8420}`;
+  return status.suggested_url || `http://127.0.0.1:${status.default_port || 8420}`;
 }
 
 export function RemoteHostPanel({ backendReady, systemInfo }: RemoteHostPanelProps) {

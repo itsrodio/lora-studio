@@ -2,6 +2,7 @@ import { KeyRound, Server } from "lucide-react";
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SystemInfoResponse } from "@/lib/api";
+import { isHeadlessWebRuntime, isTauriRuntime } from "@/lib/backend-lifecycle";
 import { RemoteClientPanel } from "./RemoteClientPanel";
 import { RemoteHostPanel } from "./RemoteHostPanel";
 
@@ -15,6 +16,14 @@ export function RemoteServerSettingsSection({
   systemInfo,
 }: RemoteServerSettingsSectionProps) {
   const [mode, setMode] = useState<"client" | "host">("client");
+
+  if (isTauriRuntime()) {
+    return <RemoteClientPanel backendReady={backendReady} />;
+  }
+
+  if (isHeadlessWebRuntime()) {
+    return <RemoteHostPanel backendReady={backendReady} systemInfo={systemInfo} />;
+  }
 
   return (
     <Tabs

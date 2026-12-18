@@ -70,6 +70,7 @@ class HostAccessStatusResponse(BaseModel):
     token_preview: str | None = None
     server_name: str = ""
     default_port: int = 8420
+    suggested_url: str = ""
 
 
 class HostAccessTokenRevealResponse(BaseModel):
