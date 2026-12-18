@@ -92,11 +92,18 @@ def _build_vlm_prompt(cfg: dict[str, Any], default_prompt: str) -> str:
     return base
 
 
-def _load_item_image(item: dict[str, Any]) -> Image.Image:
+def _load_item_image(item: dict[str, Any], *, keep_alpha: bool = False) -> Image.Image:
     """Open an image, normalize EXIF orientation, and apply any saved non-destructive crop frame."""
     img_path = Path(item["source_path"])
     with Image.open(img_path) as raw_img:
-        image = ImageOps.exif_transpose(raw_img).convert("RGB")
+        transposed = ImageOps.exif_transpose(raw_img)
+        if keep_alpha:
+            has_alpha = transposed.mode in ("RGBA", "LA") or (
+                transposed.mode == "P" and "transparency" in transposed.info
+            )
+            image = transposed.convert("RGBA" if has_alpha else "RGB")
+        else:
+            image = transposed.convert("RGB")
 
     crop = item.get("crop")
     if isinstance(crop, dict):

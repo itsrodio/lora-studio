@@ -3,6 +3,46 @@ from __future__ import annotations
 from backend.system.schemas import AutotagProfilePreset, OptionCapability
 
 
+def _build_joycaption_cap(
+    model_id: str,
+    *,
+    has_gpu: bool,
+    vram_gb: float,
+    supports_bnb: bool,
+) -> OptionCapability:
+    joy_min = 7.5 if supports_bnb else 22.0
+    if not has_gpu:
+        return OptionCapability(
+            id=model_id,
+            support="unsupported",
+            reason_code="no_gpu",
+            reason="Requires an NVIDIA CUDA or AMD ROCm GPU with ≥8 GB VRAM.",
+        )
+    if vram_gb < joy_min:
+        req_msg = (
+            f"Requires ≥8 GB VRAM (detected {vram_gb:.1f} GB)."
+            if supports_bnb
+            else (
+                f"Requires ≥22 GB VRAM in 16-bit without 4-bit bitsandbytes "
+                f"(detected {vram_gb:.1f} GB)."
+            )
+        )
+        return OptionCapability(
+            id=model_id,
+            support="unsupported",
+            reason_code="insufficient_vram",
+            reason=req_msg,
+        )
+    if supports_bnb and vram_gb < 11.0:
+        return OptionCapability(
+            id=model_id,
+            support="warning",
+            reason_code="insufficient_vram",
+            reason=f"Tight fit on {vram_gb:.1f} GB VRAM; requires 4-bit NF4 quantization.",
+        )
+    return OptionCapability(id=model_id, support="supported")
+
+
 def _build_autotag_models(
     *, has_gpu: bool, vram_gb: float, supports_bnb: bool = True
 ) -> list[OptionCapability]:
@@ -108,44 +148,52 @@ def _build_autotag_models(
             )
         )
 
-    joy_min = 7.5 if supports_bnb else 22.0
+    autotag_models.append(
+        _build_joycaption_cap(
+            "joycaption_beta1",
+            has_gpu=has_gpu,
+            vram_gb=vram_gb,
+            supports_bnb=supports_bnb,
+        )
+    )
+    autotag_models.append(
+        _build_joycaption_cap(
+            "joycaption",
+            has_gpu=has_gpu,
+            vram_gb=vram_gb,
+            supports_bnb=supports_bnb,
+        )
+    )
+
     if not has_gpu:
         autotag_models.append(
             OptionCapability(
-                id="joycaption",
-                support="unsupported",
-                reason_code="no_gpu",
-                reason="Requires an NVIDIA CUDA or AMD ROCm GPU with ≥8 GB VRAM.",
-            )
-        )
-    elif vram_gb < joy_min:
-        req_msg = (
-            f"Requires ≥8 GB VRAM (detected {vram_gb:.1f} GB)."
-            if supports_bnb
-            else (
-                f"Requires ≥22 GB VRAM in 16-bit without 4-bit bitsandbytes "
-                f"(detected {vram_gb:.1f} GB)."
+                id="wd14_swinv2",
+                support="supported",
+                reason="Runs smoothly on CPU (~0.3–0.6s/image) — fast Danbooru tagger.",
             )
         )
         autotag_models.append(
             OptionCapability(
-                id="joycaption",
-                support="unsupported",
-                reason_code="insufficient_vram",
-                reason=req_msg,
-            )
-        )
-    elif supports_bnb and vram_gb < 11.0:
-        autotag_models.append(
-            OptionCapability(
-                id="joycaption",
+                id="wd14_eva02",
                 support="warning",
-                reason_code="insufficient_vram",
-                reason=f"Tight fit on {vram_gb:.1f} GB VRAM; requires 4-bit NF4 quantization.",
+                reason_code="cpu_slow",
+                reason="Runs on CPU without GPU acceleration (slower than WD14 SwinV2 on CPU).",
             )
         )
     else:
-        autotag_models.append(OptionCapability(id="joycaption", support="supported"))
+        autotag_models.append(OptionCapability(id="wd14_swinv2", support="supported"))
+        if vram_gb < 3.5:
+            autotag_models.append(
+                OptionCapability(
+                    id="wd14_eva02",
+                    support="warning",
+                    reason_code="insufficient_vram",
+                    reason=f"Low VRAM ({vram_gb:.1f} GB); EVA02-Large may offload to system RAM.",
+                )
+            )
+        else:
+            autotag_models.append(OptionCapability(id="wd14_eva02", support="supported"))
 
     # Hide non-AI heuristic fallback on capable GPUs in Smart Mode
     autotag_models.append(

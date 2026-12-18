@@ -202,7 +202,11 @@ def _run_qwen25vl(
         )
 
 
-def _run_joycaption(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
+def _run_joycaption(
+    items: list[dict[str, Any]],
+    cfg: dict[str, Any],
+    default_model_id: str = "fancyfeast/llama-joycaption-alpha-two-hf-llava",
+) -> None:
     import torch  # type: ignore[import-not-found]
     import transformers  # type: ignore[import-not-found]
     from transformers import (  # type: ignore[import-not-found]
@@ -211,7 +215,7 @@ def _run_joycaption(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
         LlavaForConditionalGeneration,
     )
 
-    model_id = cfg.get("hf_model_id") or "fancyfeast/llama-joycaption-alpha-two-hf-llava"
+    model_id = cfg.get("hf_model_id") or default_model_id
     quant = cfg.get("quantization", "4bit")
     emit({"type": "status", "message": f"Loading {model_id} ({quant})..."})
 
@@ -245,10 +249,19 @@ def _run_joycaption(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     )
     model.eval()
 
-    prompt = _build_vlm_prompt(
-        cfg,
-        "Write a descriptive caption for this image in a formal tone.",
-    )
+    style = cfg.get("prompt_style", "detailed")
+    if style == "booru_tags":
+        default_prompt = "Write a list of Booru-style tags for this image."
+    elif style == "concise":
+        default_prompt = (
+            "Write a straightforward, concise caption for this image without filler phrases."
+        )
+    elif "beta-one" in str(model_id).lower():
+        default_prompt = "Write a long descriptive caption for this image in a formal tone."
+    else:
+        default_prompt = "Write a descriptive caption for this image in a formal tone."
+
+    prompt = _build_vlm_prompt(cfg, default_prompt)
     total = len(items)
     emit({"type": "status", "message": f"Model loaded on {model.device}. Captioning 1/{total}..."})
     for idx, item in enumerate(items, start=1):

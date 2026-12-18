@@ -3397,6 +3397,9 @@
               "qwen25vl3b",
               "qwen25vl",
               "joycaption",
+              "joycaption_beta1",
+              "wd14_swinv2",
+              "wd14_eva02",
               "heuristic"
             ],
             "title": "Model",
@@ -3488,6 +3491,35 @@
               }
             ],
             "title": "Item Ids"
+          },
+          "wd14_general_threshold": {
+            "type": "number",
+            "maximum": 0.95,
+            "minimum": 0.05,
+            "title": "Wd14 General Threshold",
+            "default": 0.35
+          },
+          "wd14_character_threshold": {
+            "type": "number",
+            "maximum": 0.99,
+            "minimum": 0.05,
+            "title": "Wd14 Character Threshold",
+            "default": 0.85
+          },
+          "wd14_replace_underscores": {
+            "type": "boolean",
+            "title": "Wd14 Replace Underscores",
+            "default": true
+          },
+          "wd14_include_character_tags": {
+            "type": "boolean",
+            "title": "Wd14 Include Character Tags",
+            "default": true
+          },
+          "wd14_include_rating_tags": {
+            "type": "boolean",
+            "title": "Wd14 Include Rating Tags",
+            "default": false
           }
         },
         "type": "object",
