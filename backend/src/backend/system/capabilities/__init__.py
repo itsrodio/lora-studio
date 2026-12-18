@@ -47,7 +47,7 @@ def build_hardware_capabilities(
     gpu_label = primary_gpu.name if primary_gpu else "GPU"
     gpu_vendor: GpuVendor = primary_gpu.vendor if primary_gpu else "cpu"
     has_dataset_gpu = primary_gpu is not None and gpu_vendor in ("nvidia", "amd", "apple")
-    has_training_gpu = primary_gpu is not None and gpu_vendor in ("nvidia", "amd")
+    is_apple_mflux = gpu_vendor == "apple"
     is_linux = info.environment.os_name.lower() == "linux"
     supports_bnb = (gpu_vendor == "nvidia") or (gpu_vendor == "amd" and is_linux)
     supports_mlx = gpu_vendor == "apple"
@@ -55,6 +55,9 @@ def build_hardware_capabilities(
     vram_gb = vram_total_mb / 1024.0
     ram_total_mb = info.memory.total_mb
     ram_gb = ram_total_mb / 1024.0
+    has_training_gpu = primary_gpu is not None and (
+        gpu_vendor in ("nvidia", "amd") or (is_apple_mflux and ram_gb >= 24.0)
+    )
     supports_bf16 = bool(primary_gpu and primary_gpu.supports_bf16)
     supports_fp8 = bool(primary_gpu and primary_gpu.supports_fp8)
     tier = info.recommended_vram_tier
@@ -117,7 +120,10 @@ def build_hardware_capabilities(
         ),
         training=TrainingCapabilities(
             base_models=_build_training_base_models(
-                has_gpu=has_training_gpu, vram_gb=vram_gb, ram_gb=ram_gb
+                has_gpu=has_training_gpu,
+                vram_gb=vram_gb,
+                ram_gb=ram_gb,
+                is_apple_mflux=is_apple_mflux,
             ),
             vram_presets=_build_training_vram_presets(
                 has_gpu=has_training_gpu, vram_gb=vram_gb, tier=tier
@@ -126,7 +132,10 @@ def build_hardware_capabilities(
                 has_gpu=has_training_gpu, supports_bf16=supports_bf16, gpu_label=gpu_label
             ),
             optimizers=_build_training_optimizers(
-                has_gpu=has_training_gpu, vram_gb=vram_gb, supports_bnb=supports_bnb
+                has_gpu=has_training_gpu,
+                vram_gb=vram_gb,
+                supports_bnb=supports_bnb,
+                is_apple_mflux=is_apple_mflux,
             ),
             profiles=_build_training_profiles(
                 has_gpu=has_training_gpu,
@@ -134,6 +143,7 @@ def build_hardware_capabilities(
                 ram_gb=ram_gb,
                 supports_bf16=supports_bf16,
                 supports_bnb=supports_bnb,
+                is_apple_mflux=is_apple_mflux,
             ),
         ),
     )

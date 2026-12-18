@@ -12,14 +12,15 @@ import psutil
 from backend.config import get_jobs_dir
 from backend.db import get_conn
 from backend.path_safety import safe_subpath
-from backend.runners.ai_toolkit.config_builder import build_ai_toolkit_yaml
 from backend.runners.ai_toolkit.storage import (
     _SAMPLE_IMAGE_EXTS,
     _find_latest_safetensors,
     _now_iso,
 )
+from backend.runners.backends import get_training_backend, resolve_training_engine
 from backend.runners.diagnostics import validate_dataset_ready_for_training
-from backend.runners.schemas import TrainingConfig, TrainingJob
+from backend.runners.schemas import TrainingConfig, TrainingEngineKind, TrainingJob
+from backend.system.profiler import collect_system_info
 
 if TYPE_CHECKING:
     from backend.runners.ai_toolkit.manager import TrainingManager
@@ -30,14 +31,19 @@ async def start_training_job(manager: TrainingManager, config: TrainingConfig) -
 
     await asyncio.to_thread(validate_dataset_ready_for_training, config.dataset_id)
 
+    sys_info = await asyncio.to_thread(collect_system_info)
+    gpu_vendor = sys_info.gpus[0].vendor if sys_info.gpus else "cpu"
+    engine_kind = resolve_training_engine(gpu_vendor, config.engine)
+
     job_id = uuid.uuid4().hex[:12]
     work_dir = get_jobs_dir() / job_id
     dataset_dir = work_dir / "dataset"
     output_dir = work_dir / "output"
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    backend = get_training_backend(engine_kind)
     preview = await asyncio.to_thread(
-        build_ai_toolkit_yaml, config, str(dataset_dir), str(output_dir)
+        backend.build_config_preview, config, str(dataset_dir), str(output_dir)
     )
     now = _now_iso()
 
@@ -54,7 +60,7 @@ async def start_training_job(manager: TrainingManager, config: TrainingConfig) -
                     job_id,
                     config.dataset_id,
                     config.name.strip(),
-                    "ai-toolkit",
+                    engine_kind,
                     config.base_model,
                     "exporting",
                     config.model_dump_json(),
@@ -76,7 +82,13 @@ async def start_training_job(manager: TrainingManager, config: TrainingConfig) -
     manager._active[job_id] = active
     active.task = asyncio.create_task(
         manager._execute_job(
-            job_id, config, work_dir, dataset_dir, output_dir, preview.yaml_content
+            job_id,
+            config,
+            work_dir,
+            dataset_dir,
+            output_dir,
+            preview.yaml_content,
+            engine_kind=engine_kind,
         ),
         name=f"training-{job_id}",
     )
@@ -118,9 +130,11 @@ async def resume_training_job(manager: TrainingManager, job_id: str) -> Training
     if not has_exported_images:
         await asyncio.to_thread(validate_dataset_ready_for_training, job.dataset_id)
 
+    engine_kind: TrainingEngineKind = "mflux" if job.engine == "mflux" else "ai-toolkit"
     has_checkpoint = (await asyncio.to_thread(_find_latest_safetensors, work_dir)) is not None
+    backend = get_training_backend(engine_kind)
     preview = await asyncio.to_thread(
-        build_ai_toolkit_yaml, job.config, str(dataset_dir), str(output_dir)
+        backend.build_config_preview, job.config, str(dataset_dir), str(output_dir)
     )
 
     def _reset_job_for_resume() -> None:
@@ -185,6 +199,7 @@ async def resume_training_job(manager: TrainingManager, job_id: str) -> Training
             preview.yaml_content,
             reuse_existing_export=has_exported_images,
             resuming=has_checkpoint,
+            engine_kind=engine_kind,
         ),
         name=f"training-{job_id}",
     )
@@ -199,7 +214,11 @@ def terminate_orphaned_job_processes(job_ids: set[str]) -> int:
     if not job_ids:
         return 0
     jobs_root_str = str(get_jobs_dir().resolve()).lower()
-    target_markers = [f"{jobs_root_str}{os.sep}{jid.lower()}{os.sep}config.yaml" for jid in job_ids]
+    target_markers = [
+        f"{jobs_root_str}{os.sep}{jid.lower()}{os.sep}{cfg_name}"
+        for jid in job_ids
+        for cfg_name in ("config.yaml", "train.json")
+    ]
     killed = 0
     for proc in psutil.process_iter(["pid", "cmdline"]):
         try:

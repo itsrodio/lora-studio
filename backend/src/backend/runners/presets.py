@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from backend.runners.engine_installer import inspect_ai_toolkit_engine
+from backend.runners.backends import get_training_backend, resolve_training_engine
 from backend.runners.registry import BASE_MODELS
 from backend.runners.schemas import (
     OptimizerType,
@@ -119,7 +119,8 @@ def build_training_presets() -> TrainingPresetsResponse:
         ),
     ]
 
-    engine_health = inspect_ai_toolkit_engine()
+    engine_kind = resolve_training_engine(gpu_vendor)
+    engine_health = get_training_backend(engine_kind).inspect_engine()
 
     return TrainingPresetsResponse(
         gpu_vendor=gpu_vendor,

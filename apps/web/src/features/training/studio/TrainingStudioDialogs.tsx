@@ -43,7 +43,7 @@ export function TrainingStudioDialogs({
       <Dialog open={yamlOpen} onOpenChange={onYamlOpenChange}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>ostris/ai-toolkit YAML Preview</DialogTitle>
+            <DialogTitle>Generated Training Config</DialogTitle>
             <DialogDescription>
               Auto-generated from your Pydantic training configuration.
             </DialogDescription>

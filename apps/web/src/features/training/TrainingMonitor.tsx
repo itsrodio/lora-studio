@@ -97,7 +97,7 @@ export function TrainingMonitor({
       <Dialog open={yamlOpen} onOpenChange={setYamlOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Generated ai-toolkit YAML</DialogTitle>
+            <DialogTitle>Generated Training Config</DialogTitle>
             <DialogDescription>Saved to {liveJob.work_dir}</DialogDescription>
           </DialogHeader>
           <YamlCodeBlock value={liveJob.yaml_config} className="max-h-[65vh]" />

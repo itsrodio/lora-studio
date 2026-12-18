@@ -2291,6 +2291,18 @@ export interface components {
             ai_toolkit_ready: boolean;
             /** Ai Toolkit Path */
             ai_toolkit_path?: string | null;
+            /**
+             * Mflux Installed
+             * @default false
+             */
+            mflux_installed: boolean;
+            /**
+             * Mflux Ready
+             * @default false
+             */
+            mflux_ready: boolean;
+            /** Mflux Path */
+            mflux_path?: string | null;
         };
         /** FramingStat */
         FramingStat: {
@@ -2961,6 +2973,8 @@ export interface components {
              * @default 42
              */
             seed: number;
+            /** Engine */
+            engine?: ("ai-toolkit" | "mflux") | null;
             /** Ai Toolkit Path */
             ai_toolkit_path?: string | null;
             /**
@@ -2989,6 +3003,12 @@ export interface components {
         };
         /** TrainingEngineHealth */
         TrainingEngineHealth: {
+            /**
+             * Engine
+             * @default ai-toolkit
+             * @enum {string}
+             */
+            engine: "ai-toolkit" | "mflux";
             /**
              * Installed
              * @default false
@@ -3067,6 +3087,8 @@ export interface components {
              * @default false
              */
             bitsandbytes_installed: boolean;
+            /** Mflux Version */
+            mflux_version?: string | null;
             /** Missing Packages */
             missing_packages?: string[];
         };
@@ -5488,6 +5510,7 @@ export interface operations {
         parameters: {
             query?: {
                 custom_path?: string | null;
+                engine?: ("ai-toolkit" | "mflux") | null;
             };
             header?: never;
             path?: never;

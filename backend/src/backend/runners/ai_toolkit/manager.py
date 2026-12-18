@@ -34,6 +34,7 @@ from backend.runners.ai_toolkit.storage import (
 from backend.runners.diagnostics import resolve_job_log_path, safe_read_log_tail
 from backend.runners.schemas import (
     TrainingConfig,
+    TrainingEngineKind,
     TrainingJob,
     TrainingMetricPoint,
     TrainingPhase,
@@ -205,6 +206,7 @@ class TrainingManager:
         *,
         reuse_existing_export: bool = False,
         resuming: bool = False,
+        engine_kind: TrainingEngineKind = "ai-toolkit",
     ) -> None:
         await execute_job(
             self,
@@ -216,6 +218,7 @@ class TrainingManager:
             yaml_content,
             reuse_existing_export=reuse_existing_export,
             resuming=resuming,
+            engine_kind=engine_kind,
         )
 
     def _run_ai_toolkit_subprocess(

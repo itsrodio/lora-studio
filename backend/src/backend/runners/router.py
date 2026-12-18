@@ -5,14 +5,16 @@ import asyncio
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 
-from backend.runners.ai_toolkit import build_ai_toolkit_yaml, training_manager
+from backend.runners.ai_toolkit import training_manager
+from backend.runners.backends import get_training_backend, resolve_training_engine
 from backend.runners.diagnostics import run_training_preflight
-from backend.runners.engine_installer import inspect_ai_toolkit_engine, training_engine_manager
+from backend.runners.engine_installer import training_engine_manager
 from backend.runners.presets import build_training_presets
 from backend.runners.schemas import (
     TrainingConfig,
     TrainingEngineInstallRequest,
     TrainingEngineInstallStatus,
+    TrainingEngineKind,
     TrainingEngineStatusResponse,
     TrainingJob,
     TrainingPreflightResponse,
@@ -34,9 +36,15 @@ def get_training_presets() -> TrainingPresetsResponse:
     response_model=TrainingEngineStatusResponse,
     operation_id="getTrainingEngineStatus",
 )
-def get_training_engine_status(custom_path: str | None = None) -> TrainingEngineStatusResponse:
+def get_training_engine_status(
+    custom_path: str | None = None,
+    engine: TrainingEngineKind | None = None,
+) -> TrainingEngineStatusResponse:
+    sys_info = collect_system_info()
+    gpu_vendor = sys_info.gpus[0].vendor if sys_info.gpus else "cpu"
+    engine_kind = resolve_training_engine(gpu_vendor, engine)
     return TrainingEngineStatusResponse(
-        health=inspect_ai_toolkit_engine(custom_path),
+        health=get_training_backend(engine_kind).inspect_engine(custom_path),
         install=training_engine_manager.get_status(),
     )
 
@@ -101,10 +109,13 @@ async def preflight_training_job(config: TrainingConfig) -> TrainingPreflightRes
     operation_id="previewTrainingYaml",
 )
 def preview_training_yaml(config: TrainingConfig) -> YamlPreviewResponse:
-    return build_ai_toolkit_yaml(
+    sys_info = collect_system_info()
+    gpu_vendor = sys_info.gpus[0].vendor if sys_info.gpus else "cpu"
+    engine_kind = resolve_training_engine(gpu_vendor, config.engine)
+    return get_training_backend(engine_kind).build_config_preview(
         config,
-        dataset_export_dir="./jobs/<job_id>/dataset",
-        output_dir="./jobs/<job_id>/output",
+        "./jobs/<job_id>/dataset",
+        "./jobs/<job_id>/output",
     )
 
 

@@ -73,9 +73,11 @@ export function TrainingEngineCard({
   const sseRef = useRef<EventSource | null>(null);
   const logRef = useRef<HTMLPreElement>(null);
   const onHealthChangedRef = useRef(onHealthChanged);
+  const engineKindRef = useRef(health?.engine);
 
   useEffect(() => {
     onHealthChangedRef.current = onHealthChanged;
+    engineKindRef.current = health?.engine;
   });
 
   // Sync initialHealth from parent presets load before first direct engine status poll completes
@@ -146,7 +148,11 @@ export function TrainingEngineCard({
           } else {
             void refreshStatus({ fromInstall: true, silent: true });
           }
-          toast.success("ostris/ai-toolkit training engine is ready!");
+          toast.success(
+            (msg.health?.engine ?? engineKindRef.current) === "mflux"
+              ? "mflux (Apple MLX) training engine is ready!"
+              : "ostris/ai-toolkit training engine is ready!",
+          );
         } else if (msg.type === "error") {
           if (msg.status) setInstall(msg.status);
           es.close();
@@ -232,11 +238,13 @@ export function TrainingEngineCard({
     return null;
   }
 
+  const isMflux = health.engine === "mflux";
+  const engineLabel = isMflux ? "mflux (Apple MLX)" : "ostris/ai-toolkit";
   const isInstalling = install?.status === "installing";
   const isFailed = install?.status === "failed" && Boolean(install.error);
   const missingPrereqs: string[] = [];
   if (!health.uv_available) missingPrereqs.push("uv");
-  if (!health.installed && !health.git_available) missingPrereqs.push("git");
+  if (!isMflux && !health.installed && !health.git_available) missingPrereqs.push("git");
   const canInstall = missingPrereqs.length === 0;
   const stageLabel = install?.stage ? (STAGE_LABELS[install.stage] ?? install.stage) : null;
 
@@ -247,7 +255,7 @@ export function TrainingEngineCard({
         <Spinner className="size-4 text-sky-500" />
         <AlertTitle className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-xs font-semibold">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate">Installing ostris/ai-toolkit Training Engine</span>
+            <span className="truncate">Installing {engineLabel} Training Engine</span>
             {stageLabel && (
               <Badge variant="secondary" className="h-4.5 shrink-0 px-1.5 text-[10px]">
                 {stageLabel}
@@ -323,7 +331,7 @@ export function TrainingEngineCard({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3.5 py-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
           <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
-          <span className="font-medium text-foreground">ostris/ai-toolkit ready</span>
+          <span className="font-medium text-foreground">{engineLabel} ready</span>
           {health.git_commit && (
             <Badge variant="outline" className="h-5 px-1.5 font-mono text-[10px]">
               {health.git_commit}
@@ -332,15 +340,21 @@ export function TrainingEngineCard({
           <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
             {health.uses_dedicated_venv ? "Isolated .venv" : "Shared ml-venv"}
           </Badge>
-          {health.torch_version && (
+          {isMflux ? (
             <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
-              PyTorch {health.torch_version}
-              {health.torch_cuda_available
-                ? " (CUDA)"
-                : health.torch_rocm_available
-                  ? " (ROCm)"
-                  : " (CPU)"}
+              {health.mflux_version ? `mflux ${health.mflux_version}` : "Metal MLX"}
             </Badge>
+          ) : (
+            health.torch_version && (
+              <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+                PyTorch {health.torch_version}
+                {health.torch_cuda_available
+                  ? " (CUDA)"
+                  : health.torch_rocm_available
+                    ? " (ROCm)"
+                    : " (CPU)"}
+              </Badge>
+            )
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -354,7 +368,7 @@ export function TrainingEngineCard({
             {checking ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
             Re-check
           </Button>
-          {health.is_managed && health.git_available && health.uv_available && (
+          {health.is_managed && (isMflux || health.git_available) && health.uv_available && (
             <Button
               type="button"
               size="xs"
@@ -391,8 +405,8 @@ export function TrainingEngineCard({
           {isFailed
             ? "Training engine installation failed"
             : isRepair
-              ? "ostris/ai-toolkit found, but dependencies are incomplete"
-              : "ostris/ai-toolkit training engine is not installed"}
+              ? `${engineLabel} found, but dependencies are incomplete`
+              : `${engineLabel} training engine is not installed`}
         </span>
         <div className="flex items-center gap-1.5">
           <Button
@@ -412,7 +426,13 @@ export function TrainingEngineCard({
             onClick={() => void handleStartInstall(false)}
           >
             {isRepair ? <Wrench className="size-3" /> : <Download className="size-3" />}
-            {isFailed ? "Retry Install" : isRepair ? "Install Dependencies" : "Install ai-toolkit"}
+            {isFailed
+              ? "Retry Install"
+              : isRepair
+                ? "Install Dependencies"
+                : isMflux
+                  ? "Install mflux"
+                  : "Install ai-toolkit"}
           </Button>
         </div>
       </AlertTitle>
@@ -435,6 +455,12 @@ export function TrainingEngineCard({
               ))}
             </div>
           </div>
+        ) : isMflux ? (
+          <p>
+            Install <strong>mflux (Apple MLX)</strong> into its own isolated Python 3.12{" "}
+            <code>uv</code> environment (<code>engines/mflux/.venv</code>) for native FLUX LoRA
+            training on Apple Silicon (24+ GB Unified Memory).
+          </p>
         ) : (
           <p>
             Install <strong>ostris/ai-toolkit</strong> into its own isolated Python 3.12{" "}

@@ -246,6 +246,11 @@ class TrainingEngineManager:
         gpu_architecture: str | None,
         update: bool,
     ) -> None:
+        if gpu_vendor == "apple":
+            from backend.runners.mflux import run_mflux_install_steps
+
+            run_mflux_install_steps(self, loop, update)
+            return
         run_engine_install_steps(
             self,
             loop,

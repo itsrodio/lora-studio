@@ -31,7 +31,15 @@ from backend.runners.ai_toolkit.storage import (
     _scan_samples,
 )
 from backend.runners.engine_installer import inspect_ai_toolkit_engine
-from backend.runners.schemas import TrainingConfig
+from backend.runners.mflux import (
+    build_mflux_config,
+    extract_mflux_safetensors,
+    find_latest_mflux_checkpoint_zip,
+    inspect_mflux_engine,
+    resolve_mflux_launch_cmd,
+    run_mflux_subprocess,
+)
+from backend.runners.schemas import TrainingConfig, TrainingEngineKind
 from backend.system.gpu_amd import apply_rocm_runtime_env
 from backend.system.ml_runtime import format_exception
 from backend.system.settings import build_hf_env
@@ -184,6 +192,18 @@ def run_ai_toolkit_subprocess(
                 active.process = None
 
 
+async def _fail_job(manager: TrainingManager, job_id: str, err: str) -> None:
+    manager._emit_log(job_id, f"[Error] {err}")
+    await asyncio.to_thread(
+        manager._update_job_fields,
+        job_id,
+        status="failed",
+        error_message=err,
+        finished_at=_now_iso(),
+    )
+    manager._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
+
+
 async def execute_job(
     manager: TrainingManager,
     job_id: str,
@@ -195,6 +215,7 @@ async def execute_job(
     *,
     reuse_existing_export: bool = False,
     resuming: bool = False,
+    engine_kind: TrainingEngineKind = "ai-toolkit",
 ) -> None:
     from backend.runners import ai_toolkit as _ai_toolkit_pkg
     from backend.runners.ai_toolkit.manager import _ActiveJob
@@ -241,19 +262,34 @@ async def execute_job(
             manager._broadcast(job_id, {"type": "status", "status": "stopped"})
             return
 
-        config_file = work_dir / "config.yaml"
-        await asyncio.to_thread(config_file.write_text, yaml_content, "utf-8")
-        manager._emit_log(job_id, f"[LoRA Studio] Wrote ai-toolkit config to {config_file}")
+        if engine_kind == "mflux":
+            mflux_preview = await asyncio.to_thread(
+                build_mflux_config, config, str(dataset_dir), str(output_dir)
+            )
+            config_file = work_dir / "train.json"
+            await asyncio.to_thread(config_file.write_text, mflux_preview.yaml_content, "utf-8")
+            manager._emit_log(job_id, f"[LoRA Studio] Wrote mflux config to {config_file}")
+        else:
+            config_file = work_dir / "config.yaml"
+            await asyncio.to_thread(config_file.write_text, yaml_content, "utf-8")
+            manager._emit_log(job_id, f"[LoRA Studio] Wrote ai-toolkit config to {config_file}")
 
         await asyncio.to_thread(
             manager._update_job_fields, job_id, status="running", started_at=_now_iso()
         )
+        start_msg = (
+            "Running dry-run verification..."
+            if config.dry_run
+            else (
+                "Starting mflux (Apple MLX) & preparing FLUX model..."
+                if engine_kind == "mflux"
+                else "Starting ostris/ai-toolkit & preparing model..."
+            )
+        )
         manager._set_phase(
             job_id,
             "training" if config.dry_run else "starting",
-            "Running dry-run verification..."
-            if config.dry_run
-            else "Starting ostris/ai-toolkit & preparing model...",
+            start_msg,
         )
         manager._broadcast(job_id, {"type": "status", "status": "running"})
 
@@ -261,71 +297,99 @@ async def execute_job(
             await manager._run_dry_run(job_id, config, work_dir, output_dir, active)
             return
 
-        run_py = _resolve_ai_toolkit_run_py(config.ai_toolkit_path)
-        if run_py is None:
-            err = (
-                "ostris/ai-toolkit was not found. Click 'Install ai-toolkit' in Training "
-                f"Studio to install it into {get_engines_dir() / 'ai-toolkit'} "
-                "(or set AI_TOOLKIT_PATH), or enable Dry-Run Verification to test the pipeline."
-            )
-            manager._emit_log(job_id, f"[Error] {err}")
-            await asyncio.to_thread(
-                manager._update_job_fields,
-                job_id,
-                status="failed",
-                error_message=err,
-                finished_at=_now_iso(),
-            )
-            manager._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
-            return
+        if engine_kind == "mflux":
+            mflux_health = await asyncio.to_thread(inspect_mflux_engine, config.ai_toolkit_path)
+            launch_cmd = await asyncio.to_thread(resolve_mflux_launch_cmd, config.ai_toolkit_path)
+            if not mflux_health.ready or launch_cmd is None:
+                missing_str = ", ".join(mflux_health.missing_packages) or "mflux"
+                await _fail_job(
+                    manager,
+                    job_id,
+                    f"mflux training environment is not ready (missing: {missing_str}). "
+                    "Click 'Install mflux' in Training Studio.",
+                )
+                return
 
-        engine_health = await asyncio.to_thread(inspect_ai_toolkit_engine, config.ai_toolkit_path)
-        resolved_py, uses_dedicated_venv, venv_dir = _ai_toolkit_pkg.resolve_ai_toolkit_python(
-            run_py.parent
-        )
-        if resolved_py is None or not engine_health.ready:
-            missing_str = ", ".join(engine_health.missing_packages)
-            detail = (
-                f"Missing required packages: {missing_str}."
-                if missing_str
-                else "No isolated Python environment was found for ai-toolkit."
+            resume_zip = (
+                await asyncio.to_thread(find_latest_mflux_checkpoint_zip, output_dir)
+                if resuming
+                else None
             )
-            err = (
-                f"ostris/ai-toolkit environment at {run_py.parent} is not ready. {detail} "
-                "Use 'Install / Repair Dependencies' in Training Studio."
-            )
-            manager._emit_log(job_id, f"[Error] {err}")
-            await asyncio.to_thread(
-                manager._update_job_fields,
+            manager._emit_log(
                 job_id,
-                status="failed",
-                error_message=err,
-                finished_at=_now_iso(),
+                f"[LoRA Studio] Launching mflux: {' '.join(launch_cmd)} --config {config_file}",
             )
-            manager._broadcast(job_id, {"type": "status", "status": "failed", "error": err})
-            return
+            loop = asyncio.get_running_loop()
+            rc = await asyncio.to_thread(
+                run_mflux_subprocess,
+                manager,
+                loop,
+                job_id,
+                active,
+                launch_cmd,
+                config_file,
+                work_dir,
+                config.steps,
+                resume_zip=resume_zip,
+            )
+            artifact = await asyncio.to_thread(extract_mflux_safetensors, output_dir)
+            if artifact is None:
+                artifact = await asyncio.to_thread(_find_latest_safetensors, work_dir)
+        else:
+            run_py = _resolve_ai_toolkit_run_py(config.ai_toolkit_path)
+            if run_py is None:
+                await _fail_job(
+                    manager,
+                    job_id,
+                    "ostris/ai-toolkit was not found. Click 'Install ai-toolkit' in Training "
+                    f"Studio to install it into {get_engines_dir() / 'ai-toolkit'} "
+                    "(or set AI_TOOLKIT_PATH), or enable Dry-Run Verification to test the "
+                    "pipeline.",
+                )
+                return
 
-        runner_py = str(resolved_py)
-        with active.lock:
-            active.is_rocm = engine_health.torch_rocm_available
-        venv_kind = "dedicated ai-toolkit .venv" if uses_dedicated_venv else "shared ml-venv"
-        manager._emit_log(
-            job_id,
-            f"[LoRA Studio] Launching ({venv_kind}): {runner_py} {run_py} {config_file}",
-        )
-        loop = asyncio.get_running_loop()
-        rc = await asyncio.to_thread(
-            manager._run_ai_toolkit_subprocess,
-            loop,
-            job_id,
-            active,
-            runner_py,
-            venv_dir,
-            run_py,
-            config_file,
-            work_dir,
-        )
-        artifact = await asyncio.to_thread(_find_latest_safetensors, work_dir)
+            engine_health = await asyncio.to_thread(
+                inspect_ai_toolkit_engine, config.ai_toolkit_path
+            )
+            resolved_py, uses_dedicated_venv, venv_dir = _ai_toolkit_pkg.resolve_ai_toolkit_python(
+                run_py.parent
+            )
+            if resolved_py is None or not engine_health.ready:
+                missing_str = ", ".join(engine_health.missing_packages)
+                detail = (
+                    f"Missing required packages: {missing_str}."
+                    if missing_str
+                    else "No isolated Python environment was found for ai-toolkit."
+                )
+                await _fail_job(
+                    manager,
+                    job_id,
+                    f"ostris/ai-toolkit environment at {run_py.parent} is not ready. {detail} "
+                    "Use 'Install / Repair Dependencies' in Training Studio.",
+                )
+                return
+
+            runner_py = str(resolved_py)
+            with active.lock:
+                active.is_rocm = engine_health.torch_rocm_available
+            venv_kind = "dedicated ai-toolkit .venv" if uses_dedicated_venv else "shared ml-venv"
+            manager._emit_log(
+                job_id,
+                f"[LoRA Studio] Launching ({venv_kind}): {runner_py} {run_py} {config_file}",
+            )
+            loop = asyncio.get_running_loop()
+            rc = await asyncio.to_thread(
+                manager._run_ai_toolkit_subprocess,
+                loop,
+                job_id,
+                active,
+                runner_py,
+                venv_dir,
+                run_py,
+                config_file,
+                work_dir,
+            )
+            artifact = await asyncio.to_thread(_find_latest_safetensors, work_dir)
         with active.lock:
             was_cancelled = active.cancelled
         if was_cancelled:

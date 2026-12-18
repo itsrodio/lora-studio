@@ -7,6 +7,7 @@ from backend.config import get_jobs_dir
 from backend.dataset import service as dataset_service
 from backend.dataset.schemas import DatasetSummary
 from backend.path_safety import resolve_local_user_path
+from backend.runners.backends import get_training_backend, resolve_training_engine
 from backend.runners.diagnostics.common import (
     _free_disk_gb_for_path,
     find_cached_base_model,
@@ -17,7 +18,6 @@ from backend.runners.diagnostics.preflight_hardware import (
     append_model_weight_checks,
     append_vram_ram_and_disk_checks,
 )
-from backend.runners.engine_installer import inspect_ai_toolkit_engine
 from backend.runners.presets import BASE_MODELS
 from backend.runners.schemas import (
     BaseModelCacheStatus,
@@ -290,8 +290,45 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
         )
 
     # 2. Training engine check
-    engine_health = inspect_ai_toolkit_engine(config.ai_toolkit_path)
-    if not engine_health.installed:
+    sys_info = _diagnostics_pkg.collect_system_info()
+    gpu_vendor = sys_info.gpus[0].vendor if sys_info.gpus else "cpu"
+    engine_kind = resolve_training_engine(gpu_vendor, config.engine)
+    engine_health = get_training_backend(engine_kind).inspect_engine(config.ai_toolkit_path)
+    if engine_kind == "mflux":
+        if not engine_health.ready:
+            missing = ", ".join(engine_health.missing_packages[:5]) or "mflux"
+            checks.append(
+                TrainingPreflightCheck(
+                    id="engine",
+                    status="blocker",
+                    title="mflux (Apple MLX) is not installed"
+                    if not engine_health.installed
+                    else "mflux dependencies incomplete",
+                    detail=(
+                        f"Install mflux in Training Studio (missing: {missing}) "
+                        "or enable Dry-Run Verification."
+                    ),
+                    action="install_engine",
+                    action_label="Install mflux"
+                    if not engine_health.installed
+                    else "Repair Dependencies",
+                )
+            )
+        else:
+            ver_detail = (
+                f"mflux {engine_health.mflux_version} (Apple MLX)"
+                if engine_health.mflux_version
+                else "Isolated Apple MLX environment verified."
+            )
+            checks.append(
+                TrainingPreflightCheck(
+                    id="engine",
+                    status="ok",
+                    title="mflux (Apple MLX) ready",
+                    detail=ver_detail,
+                )
+            )
+    elif not engine_health.installed:
         checks.append(
             TrainingPreflightCheck(
                 id="engine",
@@ -336,7 +373,6 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
             )
         )
 
-    sys_info = _diagnostics_pkg.collect_system_info()
     has_gpu, vram_gb, ram_gb = append_gpu_checks(checks, config, engine_health, sys_info)
     append_model_weight_checks(
         checks,
