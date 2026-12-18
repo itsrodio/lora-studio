@@ -8,10 +8,13 @@ import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { TrainingEngineCard } from "@/features/training/TrainingEngineCard";
 import { TrainingMonitor } from "@/features/training/TrainingMonitor";
 import { TrainingPreflightCard } from "@/features/training/TrainingPreflightCard";
+import type { RemoteServerStatusState } from "@/hooks/useRemoteServerStatus";
 import { useMediaQuery } from "@/hooks/use-mobile";
+import { isHeadlessWebRuntime } from "@/lib/backend-lifecycle";
 import type { StudioRoute } from "@/lib/router";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 import { recommendStepsForDataset } from "./studio/trainingConfigHelpers";
+import { ExecutionTargetCard } from "./studio/ExecutionTargetCard";
 import { TrainingHyperparamsCard } from "./studio/TrainingHyperparamsCard";
 import { TrainingIdentityCard } from "./studio/TrainingIdentityCard";
 import { TrainingProfileCard } from "./studio/TrainingProfileCard";
@@ -26,6 +29,7 @@ interface TrainingStudioProps {
   initialDatasetId?: string | null;
   routeJobId: string | null;
   isActiveTab: boolean;
+  remoteStatus?: RemoteServerStatusState;
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
   onOpenSettings?: (scope: SettingsScope) => void;
   settingsVersion?: number;
@@ -35,6 +39,7 @@ export function TrainingStudio({
   initialDatasetId,
   routeJobId,
   isActiveTab,
+  remoteStatus,
   onNavigateRoute,
   onOpenSettings,
   settingsVersion = 0,
@@ -104,6 +109,8 @@ export function TrainingStudio({
         isMonitorMode={isMonitorMode}
         selectedJob={selectedJob}
         presetsData={studio.presetsData}
+        config={studio.config}
+        remoteProbe={remoteStatus?.probe ?? null}
         starting={studio.starting}
         canStart={
           studio.preflight !== null
@@ -138,19 +145,41 @@ export function TrainingStudio({
                 </Alert>
               )}
 
-              <TrainingEngineCard
-                initialHealth={studio.presetsData?.engine_health ?? null}
-                customPath={studio.config.ai_toolkit_path ?? undefined}
-                onHealthChanged={studio.handleEngineHealthChanged}
-              />
+              {!isHeadlessWebRuntime() && (
+                <ExecutionTargetCard
+                  config={studio.config}
+                  remoteConfig={remoteStatus?.config ?? studio.remoteConfig}
+                  remoteProbe={remoteStatus?.probe ?? null}
+                  hasLocalGpu={(caps.capabilities?.hardware.gpu_vendor ?? "cpu") !== "cpu"}
+                  onSelectTarget={(target) => {
+                    studio.setConfig((prev) => ({
+                      ...prev,
+                      engine: target === "remote" ? "remote" : undefined,
+                      dry_run:
+                        target === "remote" ? false : !studio.presetsData?.engine_health?.ready,
+                    }));
+                  }}
+                  onOpenSettings={onOpenSettings}
+                />
+              )}
 
-              <HardwareFilterNotice
-                hardware={caps.capabilities?.hardware}
-                hideUnsupported={caps.hideUnsupported}
-                hiddenCount={caps.totalHiddenCount}
-                unsupportedCount={caps.totalUnsupportedCount}
-                onOpenSettings={onOpenSettings}
-              />
+              {studio.config.engine !== "remote" && (
+                <>
+                  <TrainingEngineCard
+                    initialHealth={studio.presetsData?.engine_health ?? null}
+                    customPath={studio.config.ai_toolkit_path ?? undefined}
+                    onHealthChanged={studio.handleEngineHealthChanged}
+                  />
+
+                  <HardwareFilterNotice
+                    hardware={caps.capabilities?.hardware}
+                    hideUnsupported={caps.hideUnsupported}
+                    hiddenCount={caps.totalHiddenCount}
+                    unsupportedCount={caps.totalUnsupportedCount}
+                    onOpenSettings={onOpenSettings}
+                  />
+                </>
+              )}
 
               <TrainingProfileCard
                 hideUnsupported={caps.hideUnsupported}

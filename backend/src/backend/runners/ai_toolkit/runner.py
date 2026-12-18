@@ -277,6 +277,15 @@ async def execute_job(
         await asyncio.to_thread(
             manager._update_job_fields, job_id, status="running", started_at=_now_iso()
         )
+
+        if engine_kind == "remote":
+            from backend.runners.remote.runner import execute_remote_job
+
+            manager._set_phase(job_id, "starting", "Preparing remote training run...")
+            manager._broadcast(job_id, {"type": "status", "status": "running"})
+            await execute_remote_job(manager, job_id, config, dataset_dir, output_dir, active)
+            return
+
         start_msg = (
             "Running dry-run verification..."
             if config.dry_run

@@ -13,7 +13,7 @@ BaseModelDomain = Literal["general", "photorealism", "anime", "custom"]
 RecommendedCaptioner = Literal["vlm", "wd14"]
 OptimizerType = Literal["adamw8bit", "prodigy", "adamw"]
 PrecisionType = Literal["bf16", "fp16"]
-TrainingEngineKind = Literal["ai-toolkit", "mflux"]
+TrainingEngineKind = Literal["ai-toolkit", "mflux", "remote"]
 TrainingJobStatus = Literal["pending", "exporting", "running", "completed", "stopped", "failed"]
 TrainingPhase = Literal[
     "exporting",
@@ -224,6 +224,7 @@ PreflightActionKind = Literal[
     "open_dataset",
     "open_hf_settings",
     "open_models_settings",
+    "open_remote_settings",
     "open_hf_repo",
     "install_engine",
     "switch_sdxl",

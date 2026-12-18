@@ -13,6 +13,10 @@ export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+export function isHeadlessWebRuntime(): boolean {
+  return !isTauriRuntime() && !import.meta.env.DEV;
+}
+
 export function useBackendLifecycle() {
   const [status, setStatus] = useState<BackendLifecycleStatus>({
     state: "starting",

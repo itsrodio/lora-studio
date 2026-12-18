@@ -663,6 +663,265 @@
         }
       }
     },
+    "/api/system/remote": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Read Remote Server Config",
+        "operationId": "getRemoteServerConfig",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteServerConfigResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Patch Remote Server Config",
+        "operationId": "updateRemoteServerConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteServerConfigUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteServerConfigResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/remote/token": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Revealed Remote Server Token",
+        "operationId": "revealRemoteServerToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteTokenRevealResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/remote/host": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Read Host Access Status",
+        "operationId": "getHostAccessStatus",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostAccessStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/remote/host/reveal": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Revealed Host Access Token",
+        "operationId": "revealHostAccessToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostAccessTokenRevealResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/remote/host/token": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Post Rotate Host Access Token",
+        "operationId": "rotateHostAccessToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostAccessRotateResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Delete Host Access Token",
+        "operationId": "revokeHostAccessToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostAccessStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/remote/probe": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Post Probe Remote Server",
+        "operationId": "probeRemoteServer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RemoteServerProbeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteServerProbeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/remote/update": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Post Update Remote Server",
+        "operationId": "updateRemoteServer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RemoteServerUpdateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteServerUpdateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/datasets": {
       "get": {
         "tags": [
@@ -2930,7 +3189,8 @@
                 {
                   "enum": [
                     "ai-toolkit",
-                    "mflux"
+                    "mflux",
+                    "remote"
                   ],
                   "type": "string"
                 },
@@ -6509,6 +6769,11 @@
           "data_dir": {
             "type": "string",
             "title": "Data Dir"
+          },
+          "auth_required": {
+            "type": "boolean",
+            "title": "Auth Required",
+            "default": false
           }
         },
         "type": "object",
@@ -6653,6 +6918,97 @@
           "message"
         ],
         "title": "HfTokenValidationResponse"
+      },
+      "HostAccessRotateResponse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/HostAccessStatusResponse"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "token"
+        ],
+        "title": "HostAccessRotateResponse"
+      },
+      "HostAccessStatusResponse": {
+        "properties": {
+          "token_configured": {
+            "type": "boolean",
+            "title": "Token Configured",
+            "default": false
+          },
+          "token_source": {
+            "type": "string",
+            "enum": [
+              "settings",
+              "env",
+              "none"
+            ],
+            "title": "Token Source",
+            "default": "none"
+          },
+          "token_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Preview"
+          },
+          "server_name": {
+            "type": "string",
+            "title": "Server Name",
+            "default": ""
+          },
+          "default_port": {
+            "type": "integer",
+            "title": "Default Port",
+            "default": 8420
+          },
+          "suggested_url": {
+            "type": "string",
+            "title": "Suggested Url",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "HostAccessStatusResponse"
+      },
+      "HostAccessTokenRevealResponse": {
+        "properties": {
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
+          "token_source": {
+            "type": "string",
+            "enum": [
+              "settings",
+              "env",
+              "none"
+            ],
+            "title": "Token Source",
+            "default": "none"
+          }
+        },
+        "type": "object",
+        "title": "HostAccessTokenRevealResponse"
       },
       "ImageTransformRequest": {
         "properties": {
@@ -7203,6 +7559,335 @@
         ],
         "title": "OrientationStat"
       },
+      "RemoteServerConfigResponse": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "token_configured": {
+            "type": "boolean",
+            "title": "Token Configured",
+            "default": false
+          },
+          "token_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Preview"
+          }
+        },
+        "type": "object",
+        "title": "RemoteServerConfigResponse"
+      },
+      "RemoteServerConfigUpdate": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
+          "clear_token": {
+            "type": "boolean",
+            "title": "Clear Token",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "RemoteServerConfigUpdate"
+      },
+      "RemoteServerProbeRequest": {
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "title": "RemoteServerProbeRequest"
+      },
+      "RemoteServerProbeResponse": {
+        "properties": {
+          "reachable": {
+            "type": "boolean",
+            "title": "Reachable"
+          },
+          "auth_required": {
+            "type": "boolean",
+            "title": "Auth Required",
+            "default": false
+          },
+          "auth_ok": {
+            "type": "boolean",
+            "title": "Auth Ok",
+            "default": false
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "remote_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Version"
+          },
+          "local_version": {
+            "type": "string",
+            "title": "Local Version",
+            "default": ""
+          },
+          "version_mismatch": {
+            "type": "boolean",
+            "title": "Version Mismatch",
+            "default": false
+          },
+          "gpus": {
+            "items": {
+              "$ref": "#/components/schemas/GpuInfo"
+            },
+            "type": "array",
+            "title": "Gpus"
+          },
+          "recommended_vram_tier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cpu",
+                  "8gb",
+                  "12gb",
+                  "16gb",
+                  "24gb_plus"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Vram Tier"
+          },
+          "engine_health": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingEngineHealth"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_remote_update": {
+            "type": "boolean",
+            "title": "Can Remote Update",
+            "default": false
+          },
+          "remote_update_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeadlessUpdateStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reachable",
+          "url"
+        ],
+        "title": "RemoteServerProbeResponse"
+      },
+      "RemoteServerUpdateRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "install",
+              "restart"
+            ],
+            "title": "Action",
+            "default": "install"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "title": "RemoteServerUpdateRequest"
+      },
+      "RemoteServerUpdateResponse": {
+        "properties": {
+          "triggered": {
+            "type": "boolean",
+            "title": "Triggered"
+          },
+          "restarting": {
+            "type": "boolean",
+            "title": "Restarting",
+            "default": false
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeadlessUpdateStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "triggered"
+        ],
+        "title": "RemoteServerUpdateResponse"
+      },
+      "RemoteTokenRevealResponse": {
+        "properties": {
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "title": "RemoteTokenRevealResponse"
+      },
       "ResolutionHealthStats": {
         "properties": {
           "target_resolution": {
@@ -7687,7 +8372,8 @@
                 "type": "string",
                 "enum": [
                   "ai-toolkit",
-                  "mflux"
+                  "mflux",
+                  "remote"
                 ]
               },
               {
@@ -7788,7 +8474,8 @@
             "type": "string",
             "enum": [
               "ai-toolkit",
-              "mflux"
+              "mflux",
+              "remote"
             ],
             "title": "Engine",
             "default": "ai-toolkit"
@@ -8304,6 +8991,7 @@
                   "open_dataset",
                   "open_hf_settings",
                   "open_models_settings",
+                  "open_remote_settings",
                   "open_hf_repo",
                   "install_engine",
                   "switch_sdxl",

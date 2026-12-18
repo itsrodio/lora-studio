@@ -5,7 +5,12 @@ import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { TrainingJob, TrainingPresetsResponse } from "@/lib/api";
+import type {
+  RemoteServerProbeResponse,
+  TrainingConfig,
+  TrainingJob,
+  TrainingPresetsResponse,
+} from "@/lib/api";
 import { formatGb } from "@/lib/format";
 
 interface TrainingWorkspaceToolbarProps {
@@ -15,6 +20,8 @@ interface TrainingWorkspaceToolbarProps {
   isMonitorMode: boolean;
   selectedJob: TrainingJob | null;
   presetsData: TrainingPresetsResponse | null;
+  config?: TrainingConfig;
+  remoteProbe?: RemoteServerProbeResponse | null;
   starting: boolean;
   canStart: boolean;
   onNewRun: () => void;
@@ -28,6 +35,8 @@ export function TrainingWorkspaceToolbar({
   isMonitorMode,
   selectedJob,
   presetsData,
+  config,
+  remoteProbe,
   starting,
   canStart,
   onNewRun,
@@ -95,6 +104,15 @@ export function TrainingWorkspaceToolbar({
           >
             {selectedJob.status}
           </Badge>
+        ) : config?.engine === "remote" ? (
+          remoteProbe?.gpus?.[0] && (
+            <Badge
+              variant="outline"
+              className="hidden border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-700 sm:inline-flex dark:text-emerald-300"
+            >
+              Remote: {remoteProbe.gpus[0].name} · {formatGb(remoteProbe.gpus[0].vram_total_mb, 1)}
+            </Badge>
+          )
         ) : (
           presetsData?.detected_gpu && (
             <Badge variant="outline" className="hidden text-[11px] sm:inline-flex">

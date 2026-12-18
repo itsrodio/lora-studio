@@ -52,6 +52,9 @@ class _ActiveJob:
     phase_progress: int | None = None
     log_path: Path | None = None
     is_rocm: bool = False
+    remote_url: str | None = None
+    remote_token: str | None = None
+    remote_job_id: str | None = None
     logs: list[str] = field(default_factory=list)
     subscribers: set[asyncio.Queue[dict[str, Any]]] = field(default_factory=set)
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -290,12 +293,20 @@ class TrainingManager:
 
     async def stop_job(self, job_id: str) -> TrainingJob | None:
         active = self._active.get(job_id)
+        remote_target: tuple[str, str | None, str] | None = None
         if active is not None:
             with active.lock:
                 active.cancelled = True
                 proc = active.process
+                if active.remote_url and active.remote_job_id:
+                    remote_target = (active.remote_url, active.remote_token, active.remote_job_id)
             if proc is not None and proc.poll() is None:
                 await asyncio.to_thread(terminate_process_tree, proc, 5.0)
+            if remote_target is not None:
+                from backend.runners.remote.client import stop_remote_training_job
+
+                with contextlib.suppress(Exception):
+                    await asyncio.to_thread(stop_remote_training_job, *remote_target)
         job = await asyncio.to_thread(self.get_job, job_id)
         if job is None:
             return None

@@ -263,6 +263,18 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
     readiness = _append_dataset_check(checks, config)
     active_images = readiness.active_images
 
+    if config.engine == "remote":
+        from backend.runners.remote.preflight import build_remote_preflight_response
+
+        return build_remote_preflight_response(
+            config,
+            checks,
+            model_status,
+            active_images=active_images,
+            captioned_images=readiness.captioned_images,
+            jobs_dir=jobs_dir,
+        )
+
     disk_probe_path = jobs_dir if (cached_locally or config.dry_run) else hf_home
     free_disk_gb = _free_disk_gb_for_path(disk_probe_path)
 

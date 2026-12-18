@@ -13,11 +13,21 @@ import type {
   HfTokenRevealResponse,
   HfTokenValidationRequest,
   HfTokenValidationResponse,
+  HostAccessRotateResponse,
+  HostAccessStatusResponse,
+  HostAccessTokenRevealResponse,
   ModelDiscoveryResponse,
   ModelPathCreateRequest,
   ModelPathToggleRequest,
   ModelStorageResponse,
   ModelStorageUpdateRequest,
+  RemoteServerConfigResponse,
+  RemoteServerConfigUpdate,
+  RemoteServerProbeRequest,
+  RemoteServerProbeResponse,
+  RemoteServerUpdateRequest,
+  RemoteServerUpdateResponse,
+  RemoteTokenRevealResponse,
   RuntimeInstallStatus,
   SystemInfoResponse,
 } from "./types";
@@ -103,4 +113,28 @@ export const systemApi = {
     request<HeadlessUpdateStatus>("/api/system/update/install", { method: "POST" }),
   restartForHeadlessUpdate: () =>
     request<HeadlessRestartResponse>("/api/system/update/restart", { method: "POST" }),
+  getRemoteServerConfig: () => request<RemoteServerConfigResponse>("/api/system/remote"),
+  updateRemoteServerConfig: (body: RemoteServerConfigUpdate) =>
+    request<RemoteServerConfigResponse>("/api/system/remote", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  probeRemoteServer: (body?: RemoteServerProbeRequest) =>
+    request<RemoteServerProbeResponse>("/api/system/remote/probe", {
+      method: "POST",
+      body: JSON.stringify(body ?? {}),
+    }),
+  updateRemoteServer: (body?: RemoteServerUpdateRequest) =>
+    request<RemoteServerUpdateResponse>("/api/system/remote/update", {
+      method: "POST",
+      body: JSON.stringify(body ?? {}),
+    }),
+  revealRemoteServerToken: () => request<RemoteTokenRevealResponse>("/api/system/remote/token"),
+  getHostAccessStatus: () => request<HostAccessStatusResponse>("/api/system/remote/host"),
+  revealHostAccessToken: () =>
+    request<HostAccessTokenRevealResponse>("/api/system/remote/host/reveal"),
+  rotateHostAccessToken: () =>
+    request<HostAccessRotateResponse>("/api/system/remote/host/token", { method: "POST" }),
+  revokeHostAccessToken: () =>
+    request<HostAccessStatusResponse>("/api/system/remote/host/token", { method: "DELETE" }),
 };

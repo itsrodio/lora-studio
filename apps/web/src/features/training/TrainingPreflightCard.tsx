@@ -10,6 +10,7 @@ import {
   KeyRound,
   Lock,
   RefreshCw,
+  Server,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -65,6 +66,7 @@ export function TrainingPreflightCard({
         custom_model_arch: config.custom_model_arch ?? "",
         ai_toolkit_path: config.ai_toolkit_path ?? "",
         dry_run: Boolean(config.dry_run),
+        engine: config.engine ?? "",
         quantize: Boolean(config.quantize),
         low_vram: Boolean(config.low_vram),
         dtype: config.dtype ?? "bf16",
@@ -79,6 +81,7 @@ export function TrainingPreflightCard({
       config.dataset_id,
       config.dry_run,
       config.dtype,
+      config.engine,
       config.low_vram,
       config.quantize,
       config.resolution,
@@ -148,6 +151,10 @@ export function TrainingPreflightCard({
     }
     if (check.action === "open_models_settings") {
       onOpenSettings?.("models");
+      return;
+    }
+    if (check.action === "open_remote_settings") {
+      onOpenSettings?.("remote");
       return;
     }
     onAction?.(check.action);
@@ -280,6 +287,7 @@ export function TrainingPreflightCard({
                         {check.action === "open_models_settings" && (
                           <HardDrive className="size-3" />
                         )}
+                        {check.action === "open_remote_settings" && <Server className="size-3" />}
                         {check.action === "install_engine" && <Wrench className="size-3" />}
                         {check.action === "switch_sdxl" && <Sparkles className="size-3" />}
                         {check.action === "enable_low_vram" && (

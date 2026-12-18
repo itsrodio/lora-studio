@@ -7,6 +7,31 @@ from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisc
 from fastapi.responses import StreamingResponse
 
 from backend.config import APP_VERSION, get_data_dir
+from backend.runners.remote import (
+    HostAccessRotateResponse,
+    HostAccessStatusResponse,
+    HostAccessTokenRevealResponse,
+    RemoteApiError,
+    RemoteServerConfigResponse,
+    RemoteServerConfigUpdate,
+    RemoteServerProbeRequest,
+    RemoteServerProbeResponse,
+    RemoteServerUpdateRequest,
+    RemoteServerUpdateResponse,
+    RemoteTokenRevealResponse,
+    get_host_access_status,
+    get_remote_server_config,
+    probe_remote_server,
+    reveal_host_access_token,
+    reveal_remote_server_token,
+    trigger_remote_server_update,
+    update_remote_server_config,
+)
+from backend.system.auth import (
+    generate_host_api_token,
+    get_configured_api_token,
+    revoke_host_api_token,
+)
 from backend.system.capabilities import build_hardware_capabilities
 from backend.system.diagnostics import build_diagnostic_bundle, build_diagnostic_report
 from backend.system.ml_runtime import ml_runtime_manager
@@ -62,6 +87,7 @@ def get_health() -> HealthResponse:
         version=APP_VERSION,
         uptime_seconds=round(time.monotonic() - _START_TIME, 2),
         data_dir=str(get_data_dir()),
+        auth_required=bool(get_configured_api_token()),
     )
 
 
@@ -338,6 +364,123 @@ async def stream_headless_update() -> StreamingResponse:
 )
 def restart_for_headless_update() -> HeadlessRestartResponse:
     return headless_update_manager.request_restart()
+
+
+@router.get(
+    "/api/system/remote",
+    response_model=RemoteServerConfigResponse,
+    operation_id="getRemoteServerConfig",
+)
+def read_remote_server_config() -> RemoteServerConfigResponse:
+    return get_remote_server_config()
+
+
+@router.patch(
+    "/api/system/remote",
+    response_model=RemoteServerConfigResponse,
+    operation_id="updateRemoteServerConfig",
+)
+def patch_remote_server_config(body: RemoteServerConfigUpdate) -> RemoteServerConfigResponse:
+    try:
+        return update_remote_server_config(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get(
+    "/api/system/remote/token",
+    response_model=RemoteTokenRevealResponse,
+    operation_id="revealRemoteServerToken",
+)
+def get_revealed_remote_server_token(response: Response) -> RemoteTokenRevealResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return reveal_remote_server_token()
+
+
+@router.get(
+    "/api/system/remote/host",
+    response_model=HostAccessStatusResponse,
+    operation_id="getHostAccessStatus",
+)
+def read_host_access_status() -> HostAccessStatusResponse:
+    return get_host_access_status()
+
+
+@router.get(
+    "/api/system/remote/host/reveal",
+    response_model=HostAccessTokenRevealResponse,
+    operation_id="revealHostAccessToken",
+)
+def get_revealed_host_access_token(response: Response) -> HostAccessTokenRevealResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return reveal_host_access_token()
+
+
+@router.post(
+    "/api/system/remote/host/token",
+    response_model=HostAccessRotateResponse,
+    operation_id="rotateHostAccessToken",
+)
+def post_rotate_host_access_token(response: Response) -> HostAccessRotateResponse:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        new_token = generate_host_api_token()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return HostAccessRotateResponse(status=get_host_access_status(), token=new_token)
+
+
+@router.delete(
+    "/api/system/remote/host/token",
+    response_model=HostAccessStatusResponse,
+    operation_id="revokeHostAccessToken",
+)
+def delete_host_access_token() -> HostAccessStatusResponse:
+    try:
+        revoke_host_api_token()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return get_host_access_status()
+
+
+@router.post(
+    "/api/system/remote/probe",
+    response_model=RemoteServerProbeResponse,
+    operation_id="probeRemoteServer",
+)
+async def post_probe_remote_server(
+    body: RemoteServerProbeRequest | None = None,
+) -> RemoteServerProbeResponse:
+    try:
+        return await asyncio.to_thread(
+            probe_remote_server,
+            body.url if body else None,
+            body.token if body else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post(
+    "/api/system/remote/update",
+    response_model=RemoteServerUpdateResponse,
+    operation_id="updateRemoteServer",
+)
+async def post_update_remote_server(
+    body: RemoteServerUpdateRequest | None = None,
+) -> RemoteServerUpdateResponse:
+    req = body or RemoteServerUpdateRequest()
+    try:
+        return await asyncio.to_thread(
+            trigger_remote_server_update,
+            req.action,
+            req.url,
+            req.token,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RemoteApiError as exc:
+        raise HTTPException(status_code=exc.status_code or 502, detail=exc.detail) from exc
 
 
 @router.websocket("/api/system/ws")
