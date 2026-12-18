@@ -22,6 +22,7 @@ import type { ResolvedTheme, ThemeMode } from "@/lib/theme";
 import type { AppUpdaterState } from "@/lib/updater";
 import { GeneralSettingsSection } from "./sections/GeneralSettingsSection";
 import { HuggingFaceSettingsSection } from "./sections/HuggingFaceSettingsSection";
+import { RemoteServerSettingsSection } from "./sections/RemoteServerSettingsSection";
 import { SETTINGS_SCOPES, type SettingsScope } from "./sections/settings-helpers";
 import { SystemSettingsSection } from "./sections/SystemSettingsSection";
 import { UpdatesSettingsSection } from "./sections/UpdatesSettingsSection";
@@ -184,6 +185,10 @@ function SettingsModalContent({
               )}
 
               {activeScope === "models" && <ModelsStorageSection backendReady={backendReady} />}
+
+              {activeScope === "remote" && (
+                <RemoteServerSettingsSection backendReady={backendReady} />
+              )}
 
               {activeScope === "updates" && <UpdatesSettingsSection updater={updater} />}
 

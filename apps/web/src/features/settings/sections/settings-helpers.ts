@@ -1,6 +1,6 @@
-import { Boxes, HardDrive, KeyRound, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { Boxes, HardDrive, KeyRound, RefreshCw, Server, SlidersHorizontal } from "lucide-react";
 
-export type SettingsScope = "general" | "huggingface" | "models" | "updates" | "system";
+export type SettingsScope = "general" | "huggingface" | "models" | "remote" | "updates" | "system";
 
 export const AUTO_HIDE_REVEALED_MS = 10_000;
 export const AUTO_HIDE_AFTER_COPY_MS = 4_000;
@@ -34,6 +34,12 @@ export const SETTINGS_SCOPES: readonly ScopeNavItem[] = [
     label: "Models & Storage",
     description: "Managed HF cache, ComfyUI/WebUI paths, and local model index",
     icon: Boxes,
+  },
+  {
+    id: "remote",
+    label: "Remote GPU",
+    description: "Connect to a remote LoRA Studio Headless GPU server",
+    icon: Server,
   },
   {
     id: "updates",

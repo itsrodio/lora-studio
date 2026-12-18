@@ -3,6 +3,7 @@ import {
   api,
   type DatasetSummary,
   type IndexedModelInfo,
+  type RemoteServerConfigResponse,
   type TrainingConfig,
   type TrainingEngineHealth,
   type TrainingJob,
@@ -50,6 +51,7 @@ export function useTrainingStudioState({
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [presetsData, setPresetsData] = useState<TrainingPresetsResponse | null>(null);
   const [indexedModels, setIndexedModels] = useState<IndexedModelInfo[]>([]);
+  const [remoteConfig, setRemoteConfig] = useState<RemoteServerConfigResponse | null>(null);
   const [jobs, setJobs] = useState<TrainingJob[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(
     () => routeJobId ?? readStoredString(UI_STORAGE_KEYS.trainingJobId),
@@ -145,15 +147,17 @@ export function useTrainingStudioState({
 
   const loadAll = useCallback(async () => {
     try {
-      const [dsList, presetRes, jobList, storageRes] = await Promise.all([
+      const [dsList, presetRes, jobList, storageRes, remoteRes] = await Promise.all([
         api.listDatasets(),
         api.getTrainingPresets(),
         api.listTrainingJobs(),
         api.getModelStorage().catch(() => null),
+        api.getRemoteServerConfig().catch(() => null),
       ]);
       setDatasets(dsList);
       setPresetsData(presetRes);
       setJobs(jobList);
+      setRemoteConfig(remoteRes);
       if (storageRes) {
         setIndexedModels(filterTrainableIndexedModels(storageRes.models ?? []));
       }
@@ -288,6 +292,7 @@ export function useTrainingStudioState({
     datasets,
     presetsData,
     indexedModels,
+    remoteConfig,
     jobs,
     selectedJobId,
     mode,

@@ -41,6 +41,9 @@ export function useTrainingCapabilities({
   const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
   const { capabilities, hideUnsupported } = useHardwareCapabilities(isActiveTab);
 
+  const isRemoteTarget = config.engine === "remote";
+  const effectiveHideUnsupported = hideUnsupported && !isRemoteTarget;
+
   const activeTrainingProfile = useMemo(
     () => capabilities?.training.profiles?.find((p) => p.tier === qualityTier) ?? null,
     [capabilities, qualityTier],
@@ -67,7 +70,7 @@ export function useTrainingCapabilities({
 
   // Auto-apply the Max Quality profile tuned for the user's rig once capabilities load
   useEffect(() => {
-    if (appliedSmartDefaultRef.current || !capabilities || !hideUnsupported) return;
+    if (appliedSmartDefaultRef.current || !capabilities || !effectiveHideUnsupported) return;
     const maxProfile = capabilities.training.profiles?.find((p) => p.tier === "quality");
     if (!maxProfile) return;
     appliedSmartDefaultRef.current = true;
@@ -75,43 +78,43 @@ export function useTrainingCapabilities({
       applyTrainingProfile(maxProfile);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [appliedSmartDefaultRef, applyTrainingProfile, capabilities, hideUnsupported]);
+  }, [appliedSmartDefaultRef, applyTrainingProfile, capabilities, effectiveHideUnsupported]);
 
   const baseModelCapMap = useMemo(
-    () => indexCapabilities(capabilities?.training.base_models),
-    [capabilities],
+    () => indexCapabilities(isRemoteTarget ? undefined : capabilities?.training.base_models),
+    [capabilities, isRemoteTarget],
   );
   const presetCapMap = useMemo(
-    () => indexCapabilities(capabilities?.training.vram_presets),
-    [capabilities],
+    () => indexCapabilities(isRemoteTarget ? undefined : capabilities?.training.vram_presets),
+    [capabilities, isRemoteTarget],
   );
   const dtypeCapMap = useMemo(
-    () => indexCapabilities(capabilities?.training.dtypes),
-    [capabilities],
+    () => indexCapabilities(isRemoteTarget ? undefined : capabilities?.training.dtypes),
+    [capabilities, isRemoteTarget],
   );
   const optimizerCapMap = useMemo(
-    () => indexCapabilities(capabilities?.training.optimizers),
-    [capabilities],
+    () => indexCapabilities(isRemoteTarget ? undefined : capabilities?.training.optimizers),
+    [capabilities, isRemoteTarget],
   );
 
   const filteredModels = useMemo(() => {
     const wrapped = (presetsData?.models ?? []).map((m) => ({ ...m, value: m.id }));
-    return filterOptionsByCapability(wrapped, baseModelCapMap, hideUnsupported);
-  }, [baseModelCapMap, hideUnsupported, presetsData?.models]);
+    return filterOptionsByCapability(wrapped, baseModelCapMap, effectiveHideUnsupported);
+  }, [baseModelCapMap, effectiveHideUnsupported, presetsData?.models]);
 
   const filteredPresets = useMemo(() => {
     const wrapped = (presetsData?.presets ?? []).map((p) => ({ ...p, value: p.id }));
-    return filterOptionsByCapability(wrapped, presetCapMap, hideUnsupported);
-  }, [hideUnsupported, presetCapMap, presetsData?.presets]);
+    return filterOptionsByCapability(wrapped, presetCapMap, effectiveHideUnsupported);
+  }, [effectiveHideUnsupported, presetCapMap, presetsData?.presets]);
 
   const filteredDtypes = useMemo(
-    () => filterOptionsByCapability(DTYPE_OPTIONS, dtypeCapMap, hideUnsupported),
-    [dtypeCapMap, hideUnsupported],
+    () => filterOptionsByCapability(DTYPE_OPTIONS, dtypeCapMap, effectiveHideUnsupported),
+    [dtypeCapMap, effectiveHideUnsupported],
   );
 
   const filteredOptimizers = useMemo(
-    () => filterOptionsByCapability(OPTIMIZER_OPTIONS, optimizerCapMap, hideUnsupported),
-    [hideUnsupported, optimizerCapMap],
+    () => filterOptionsByCapability(OPTIMIZER_OPTIONS, optimizerCapMap, effectiveHideUnsupported),
+    [effectiveHideUnsupported, optimizerCapMap],
   );
 
   const effectiveBaseModel = (

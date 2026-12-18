@@ -12,6 +12,7 @@ import { useMediaQuery } from "@/hooks/use-mobile";
 import type { StudioRoute } from "@/lib/router";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 import { recommendStepsForDataset } from "./studio/trainingConfigHelpers";
+import { ExecutionTargetCard } from "./studio/ExecutionTargetCard";
 import { TrainingHyperparamsCard } from "./studio/TrainingHyperparamsCard";
 import { TrainingIdentityCard } from "./studio/TrainingIdentityCard";
 import { TrainingProfileCard } from "./studio/TrainingProfileCard";
@@ -138,19 +139,38 @@ export function TrainingStudio({
                 </Alert>
               )}
 
-              <TrainingEngineCard
-                initialHealth={studio.presetsData?.engine_health ?? null}
-                customPath={studio.config.ai_toolkit_path ?? undefined}
-                onHealthChanged={studio.handleEngineHealthChanged}
-              />
-
-              <HardwareFilterNotice
-                hardware={caps.capabilities?.hardware}
-                hideUnsupported={caps.hideUnsupported}
-                hiddenCount={caps.totalHiddenCount}
-                unsupportedCount={caps.totalUnsupportedCount}
+              <ExecutionTargetCard
+                config={studio.config}
+                remoteConfig={studio.remoteConfig}
+                hasLocalGpu={(caps.capabilities?.hardware.gpu_vendor ?? "cpu") !== "cpu"}
+                onSelectTarget={(target) => {
+                  studio.setConfig((prev) => ({
+                    ...prev,
+                    engine: target === "remote" ? "remote" : undefined,
+                    dry_run:
+                      target === "remote" ? false : !studio.presetsData?.engine_health?.ready,
+                  }));
+                }}
                 onOpenSettings={onOpenSettings}
               />
+
+              {studio.config.engine !== "remote" && (
+                <>
+                  <TrainingEngineCard
+                    initialHealth={studio.presetsData?.engine_health ?? null}
+                    customPath={studio.config.ai_toolkit_path ?? undefined}
+                    onHealthChanged={studio.handleEngineHealthChanged}
+                  />
+
+                  <HardwareFilterNotice
+                    hardware={caps.capabilities?.hardware}
+                    hideUnsupported={caps.hideUnsupported}
+                    hiddenCount={caps.totalHiddenCount}
+                    unsupportedCount={caps.totalUnsupportedCount}
+                    onOpenSettings={onOpenSettings}
+                  />
+                </>
+              )}
 
               <TrainingProfileCard
                 hideUnsupported={caps.hideUnsupported}

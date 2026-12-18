@@ -364,6 +364,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Remote Server Config */
+        get: operations["getRemoteServerConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Remote Server Config */
+        patch: operations["updateRemoteServerConfig"];
+        trace?: never;
+    };
+    "/api/system/remote/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Probe Remote Server */
+        post: operations["probeRemoteServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/remote/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Update Remote Server */
+        post: operations["updateRemoteServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/datasets": {
         parameters: {
             query?: never;
@@ -2579,6 +2631,11 @@ export interface components {
             uptime_seconds: number;
             /** Data Dir */
             data_dir: string;
+            /**
+             * Auth Required
+             * @default false
+             */
+            auth_required: boolean;
         };
         /** HealthWarning */
         HealthWarning: {
@@ -2859,6 +2916,119 @@ export interface components {
             /** Percentage */
             percentage: number;
         };
+        /** RemoteServerConfigResponse */
+        RemoteServerConfigResponse: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /** Url */
+            url?: string | null;
+            /** Name */
+            name?: string | null;
+            /**
+             * Token Configured
+             * @default false
+             */
+            token_configured: boolean;
+            /** Token Preview */
+            token_preview?: string | null;
+        };
+        /** RemoteServerConfigUpdate */
+        RemoteServerConfigUpdate: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Url */
+            url?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Token */
+            token?: string | null;
+            /**
+             * Clear Token
+             * @default false
+             */
+            clear_token: boolean;
+        };
+        /** RemoteServerProbeRequest */
+        RemoteServerProbeRequest: {
+            /** Url */
+            url?: string | null;
+            /** Token */
+            token?: string | null;
+        };
+        /** RemoteServerProbeResponse */
+        RemoteServerProbeResponse: {
+            /** Reachable */
+            reachable: boolean;
+            /**
+             * Auth Required
+             * @default false
+             */
+            auth_required: boolean;
+            /**
+             * Auth Ok
+             * @default false
+             */
+            auth_ok: boolean;
+            /** Url */
+            url: string;
+            /** Remote Version */
+            remote_version?: string | null;
+            /**
+             * Local Version
+             * @default
+             */
+            local_version: string;
+            /**
+             * Version Mismatch
+             * @default false
+             */
+            version_mismatch: boolean;
+            /** Gpus */
+            gpus?: components["schemas"]["GpuInfo"][];
+            /** Recommended Vram Tier */
+            recommended_vram_tier?: ("cpu" | "8gb" | "12gb" | "16gb" | "24gb_plus") | null;
+            engine_health?: components["schemas"]["TrainingEngineHealth"] | null;
+            /**
+             * Can Remote Update
+             * @default false
+             */
+            can_remote_update: boolean;
+            remote_update_status?: components["schemas"]["HeadlessUpdateStatus"] | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** RemoteServerUpdateRequest */
+        RemoteServerUpdateRequest: {
+            /**
+             * Action
+             * @default install
+             * @enum {string}
+             */
+            action: "install" | "restart";
+            /** Url */
+            url?: string | null;
+            /** Token */
+            token?: string | null;
+        };
+        /** RemoteServerUpdateResponse */
+        RemoteServerUpdateResponse: {
+            /** Triggered */
+            triggered: boolean;
+            /**
+             * Restarting
+             * @default false
+             */
+            restarting: boolean;
+            status?: components["schemas"]["HeadlessUpdateStatus"] | null;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+        };
         /** ResolutionHealthStats */
         ResolutionHealthStats: {
             /** Target Resolution */
@@ -3099,7 +3269,7 @@ export interface components {
              */
             seed: number;
             /** Engine */
-            engine?: ("ai-toolkit" | "mflux") | null;
+            engine?: ("ai-toolkit" | "mflux" | "remote") | null;
             /** Ai Toolkit Path */
             ai_toolkit_path?: string | null;
             /**
@@ -3133,7 +3303,7 @@ export interface components {
              * @default ai-toolkit
              * @enum {string}
              */
-            engine: "ai-toolkit" | "mflux";
+            engine: "ai-toolkit" | "mflux" | "remote";
             /**
              * Installed
              * @default false
@@ -3356,7 +3526,7 @@ export interface components {
             /** Detail */
             detail: string;
             /** Action */
-            action?: ("open_dataset" | "open_hf_settings" | "open_models_settings" | "open_hf_repo" | "install_engine" | "switch_sdxl" | "enable_low_vram") | null;
+            action?: ("open_dataset" | "open_hf_settings" | "open_models_settings" | "open_remote_settings" | "open_hf_repo" | "install_engine" | "switch_sdxl" | "enable_low_vram") | null;
             /** Action Label */
             action_label?: string | null;
             /** Action Url */
@@ -4246,6 +4416,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HeadlessRestartResponse"];
+                };
+            };
+        };
+    };
+    getRemoteServerConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteServerConfigResponse"];
+                };
+            };
+        };
+    };
+    updateRemoteServerConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteServerConfigUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteServerConfigResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    probeRemoteServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RemoteServerProbeRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteServerProbeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateRemoteServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RemoteServerUpdateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteServerUpdateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5715,7 +6004,7 @@ export interface operations {
         parameters: {
             query?: {
                 custom_path?: string | null;
-                engine?: ("ai-toolkit" | "mflux") | null;
+                engine?: ("ai-toolkit" | "mflux" | "remote") | null;
             };
             header?: never;
             path?: never;

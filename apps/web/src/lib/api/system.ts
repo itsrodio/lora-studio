@@ -18,6 +18,12 @@ import type {
   ModelPathToggleRequest,
   ModelStorageResponse,
   ModelStorageUpdateRequest,
+  RemoteServerConfigResponse,
+  RemoteServerConfigUpdate,
+  RemoteServerProbeRequest,
+  RemoteServerProbeResponse,
+  RemoteServerUpdateRequest,
+  RemoteServerUpdateResponse,
   RuntimeInstallStatus,
   SystemInfoResponse,
 } from "./types";
@@ -103,4 +109,20 @@ export const systemApi = {
     request<HeadlessUpdateStatus>("/api/system/update/install", { method: "POST" }),
   restartForHeadlessUpdate: () =>
     request<HeadlessRestartResponse>("/api/system/update/restart", { method: "POST" }),
+  getRemoteServerConfig: () => request<RemoteServerConfigResponse>("/api/system/remote"),
+  updateRemoteServerConfig: (body: RemoteServerConfigUpdate) =>
+    request<RemoteServerConfigResponse>("/api/system/remote", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  probeRemoteServer: (body?: RemoteServerProbeRequest) =>
+    request<RemoteServerProbeResponse>("/api/system/remote/probe", {
+      method: "POST",
+      body: JSON.stringify(body ?? {}),
+    }),
+  updateRemoteServer: (body?: RemoteServerUpdateRequest) =>
+    request<RemoteServerUpdateResponse>("/api/system/remote/update", {
+      method: "POST",
+      body: JSON.stringify(body ?? {}),
+    }),
 };
