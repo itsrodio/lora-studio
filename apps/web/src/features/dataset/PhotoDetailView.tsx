@@ -405,6 +405,9 @@ export function PhotoDetailView({
             zoom={zoom}
             pan={pan}
             showCropOverlay={showCropOverlay}
+            prevItemId={prevItem?.id ?? null}
+            nextItemId={nextItem?.id ?? null}
+            onSelectPhoto={guardedSelectPhoto}
             onWheel={onStageWheel}
             onPointerDown={onStagePointerDown}
             onPointerMove={onStagePointerMove}
