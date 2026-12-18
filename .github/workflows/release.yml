@@ -161,7 +161,7 @@ jobs:
           projectPath: apps/desktop
           tauriScript: pnpm exec tauri
           releaseId: ${{ steps.resolve_release.outputs.release_id }}
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
           args: --config tauri.bundle-uv.conf.json ${{ matrix.args }}
 
   # 3. Headless Linux Bundles (WebUI dist + FastAPI backend + uv binary + install.sh)
