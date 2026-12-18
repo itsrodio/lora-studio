@@ -48,9 +48,9 @@ export function PhotoViewCanvas({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      onDoubleClick={onDoubleClick}
     >
       <div
+        onDoubleClick={onDoubleClick}
         className={`relative overflow-hidden rounded shadow-2xl transition-transform duration-75 motion-reduce:transition-none ${
           zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
         }`}
