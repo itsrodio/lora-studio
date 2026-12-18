@@ -19,6 +19,7 @@ from starlette.websockets import WebSocketDisconnect
 from backend import parse_cli_args
 from backend.app import _resolve_webui_dist_dir, create_app
 from backend.process_utils import apply_no_color_env, terminate_process_tree
+from backend.runners.remote.host_discovery import discover_host_urls
 from backend.runners.remote.schemas import RemoteServerProbeResponse
 from backend.runners.schemas import TrainingEngineHealth
 from backend.system.diagnostics.sanitizer import sanitize_diagnostic_text
@@ -557,6 +558,7 @@ def test_host_access_suggested_url_runpod_and_active_port(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("LORA_STUDIO_ACTIVE_PORT", "8421")
+    monkeypatch.delenv("LORA_STUDIO_PUBLIC_URL", raising=False)
     monkeypatch.setenv("RUNPOD_POD_ID", "pod123abc")
 
     res = api_client.get("/api/system/remote/host")
@@ -564,6 +566,7 @@ def test_host_access_suggested_url_runpod_and_active_port(
     body = res.json()
     assert body["default_port"] == 8421
     assert body["suggested_url"] == "https://pod123abc-8421.proxy.runpod.net"
+    assert body["suggested_url_source"] == "runpod"
 
     monkeypatch.delenv("RUNPOD_POD_ID", raising=False)
     res_local = api_client.get("/api/system/remote/host")
@@ -571,3 +574,103 @@ def test_host_access_suggested_url_runpod_and_active_port(
     local_url = res_local.json()["suggested_url"]
     assert local_url.startswith("http://")
     assert local_url.endswith(":8421")
+
+
+def test_host_discovery_public_url_override_takes_priority(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RUNPOD_POD_ID", "pod123abc")
+    monkeypatch.setenv("LORA_STUDIO_PUBLIC_URL", "https://gpu.mydomain.com/")
+    monkeypatch.setattr(
+        "backend.runners.remote.host_discovery._detect_tailscale_endpoints", lambda _p: []
+    )
+
+    urls = discover_host_urls(8420)
+    assert urls[0].url == "https://gpu.mydomain.com"
+    assert urls[0].source == "env"
+    assert any(u.source == "runpod" for u in urls)
+
+    # Invalid URL in LORA_STUDIO_PUBLIC_URL is ignored safely without crashing
+    monkeypatch.setenv("LORA_STUDIO_PUBLIC_URL", "ftp://not valid url")
+    fallback_urls = discover_host_urls(8420)
+    assert fallback_urls[0].source == "runpod"
+
+
+def test_host_discovery_vastai_and_hf_spaces(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LORA_STUDIO_PUBLIC_URL", raising=False)
+    monkeypatch.delenv("RUNPOD_POD_ID", raising=False)
+    monkeypatch.setattr(
+        "backend.runners.remote.host_discovery._detect_tailscale_endpoints", lambda _p: []
+    )
+    monkeypatch.setattr("backend.runners.remote.host_discovery._detect_lan_ipv4", lambda: None)
+
+    monkeypatch.setenv("PUBLIC_IPADDR", "198.51.100.42")
+    monkeypatch.setenv("VAST_TCP_PORT_8420", "41923")
+    monkeypatch.setenv("SPACE_HOST", "user-lora-studio.hf.space")
+
+    urls = discover_host_urls(8420)
+    assert [(u.source, u.url) for u in urls] == [
+        ("vastai", "http://198.51.100.42:41923"),
+        ("hf_spaces", "https://user-lora-studio.hf.space"),
+    ]
+
+    # Invalid mapped port is skipped cleanly
+    monkeypatch.setenv("VAST_TCP_PORT_8420", "99999")
+    urls_no_vast = discover_host_urls(8420)
+    assert [(u.source, u.url) for u in urls_no_vast] == [
+        ("hf_spaces", "https://user-lora-studio.hf.space"),
+    ]
+
+
+def test_host_discovery_tailscale_cli_and_cgnat_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LORA_STUDIO_PUBLIC_URL", raising=False)
+    monkeypatch.delenv("RUNPOD_POD_ID", raising=False)
+    monkeypatch.delenv("PUBLIC_IPADDR", raising=False)
+    monkeypatch.delenv("SPACE_HOST", raising=False)
+    monkeypatch.setattr(
+        "backend.runners.remote.host_discovery._detect_lan_ipv4", lambda: "192.168.1.50"
+    )
+
+    class _FakeProc:
+        returncode = 0
+        stdout = (
+            '{"Self": {"DNSName": "gpu-rig.tail1234.ts.net.", "TailscaleIPs": ["100.64.10.5"]}}'
+        )
+
+    monkeypatch.setattr(
+        "backend.runners.remote.host_discovery.shutil.which", lambda _n: "tailscale"
+    )
+    monkeypatch.setattr(
+        "backend.runners.remote.host_discovery.subprocess.run", lambda *_a, **_kw: _FakeProc()
+    )
+    monkeypatch.setattr("backend.runners.remote.host_discovery.psutil.net_if_addrs", dict)
+
+    urls = discover_host_urls(8420)
+    assert urls[0].source == "tailscale"
+    assert urls[0].url == "http://gpu-rig.tail1234.ts.net:8420"
+    assert any(u.url == "http://100.64.10.5:8420" and u.source == "tailscale" for u in urls)
+    assert any(u.url == "http://192.168.1.50:8420" and u.source == "lan" for u in urls)
+
+    # CGNAT interface fallback when tailscale CLI is missing
+    class _FakeAddr:
+        family = socket.AF_INET
+        address = "100.88.1.2"
+
+    monkeypatch.setattr("backend.runners.remote.host_discovery.shutil.which", lambda _n: None)
+    monkeypatch.setattr(
+        "backend.runners.remote.host_discovery.psutil.net_if_addrs",
+        lambda: {"tailscale0": [_FakeAddr()]},
+    )
+
+    cgnat_urls = discover_host_urls(8420)
+    assert cgnat_urls[0].source == "tailscale"
+    assert cgnat_urls[0].url == "http://100.88.1.2:8420"
+    assert cgnat_urls[1].source == "lan"
+
+
+def test_cli_public_url_flag_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LORA_STUDIO_PUBLIC_URL", raising=False)
+    args = parse_cli_args(["--public-url", "https://gpu.example.com"])
+    assert args.public_url == "https://gpu.example.com"

@@ -43,23 +43,18 @@ import {
   setApiAuthToken,
   type SystemInfoResponse,
 } from "@/lib/api";
-import { isTauriRuntime } from "@/lib/backend-lifecycle";
-import { downloadPairingFile, encodePairingCode, formatMaskedRemoteToken } from "./remote-pairing";
+import {
+  buildQuickPickUrls,
+  downloadPairingFile,
+  encodePairingCode,
+  formatMaskedRemoteToken,
+  suggestHostUrl,
+} from "./remote-pairing";
 import { useTokenSpoiler } from "./useTokenSpoiler";
 
 interface RemoteHostPanelProps {
   backendReady: boolean;
   systemInfo: SystemInfoResponse | null;
-}
-
-function suggestHostUrl(status: HostAccessStatusResponse): string {
-  if (!isTauriRuntime() && !import.meta.env.DEV) {
-    const { protocol, origin } = window.location;
-    if (protocol === "http:" || protocol === "https:") {
-      return origin.replace(/\/+$/, "");
-    }
-  }
-  return status.suggested_url || `http://127.0.0.1:${status.default_port || 8420}`;
 }
 
 export function RemoteHostPanel({ backendReady, systemInfo }: RemoteHostPanelProps) {
@@ -217,6 +212,8 @@ export function RemoteHostPanel({ backendReady, systemInfo }: RemoteHostPanelPro
   const tokenConfigured = Boolean(status?.token_configured);
   const isEnvPinned = status?.token_source === "env";
   const maskedToken = formatMaskedRemoteToken(status?.token_preview);
+  const quickPickUrls = buildQuickPickUrls(status);
+  const normalizedAdvertised = advertisedUrl.trim().replace(/\/+$/, "");
 
   return (
     <>
@@ -353,9 +350,31 @@ export function RemoteHostPanel({ backendReady, systemInfo }: RemoteHostPanelPro
             placeholder="http://192.168.1.50:8420 or https://your-pod.example.com"
             className="font-mono text-xs"
           />
+          {quickPickUrls.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] text-muted-foreground">Detected:</span>
+              {quickPickUrls.map((entry) => {
+                const selected = normalizedAdvertised === entry.url;
+                return (
+                  <Button
+                    key={entry.url}
+                    type="button"
+                    size="xs"
+                    variant={selected ? "secondary" : "outline"}
+                    className="h-5 max-w-full px-2 text-[10px]"
+                    onClick={() => setAdvertisedUrl(entry.url)}
+                    title={entry.url}
+                  >
+                    <span className="font-medium">{entry.label}</span>
+                    <span className="truncate font-mono text-muted-foreground">{entry.url}</span>
+                  </Button>
+                );
+              })}
+            </div>
+          )}
           <FieldDescription className="text-xs">
-            Adjust this to the LAN IP, Tailscale address, or public proxy URL reachable from your
-            client device.
+            Auto-detects RunPod, Vast.ai, Hugging Face Spaces, Tailscale, LAN IPv4, or{" "}
+            <code>LORA_STUDIO_PUBLIC_URL</code>. Adjust if using a custom reverse proxy.
           </FieldDescription>
         </Field>
 

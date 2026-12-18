@@ -64,6 +64,23 @@ class RemoteTokenRevealResponse(BaseModel):
     token: str | None = None
 
 
+HostUrlSource = Literal[
+    "env",
+    "runpod",
+    "vastai",
+    "hf_spaces",
+    "tailscale",
+    "lan",
+    "loopback",
+]
+
+
+class DetectedHostUrl(BaseModel):
+    url: str
+    source: HostUrlSource
+    label: str
+
+
 class HostAccessStatusResponse(BaseModel):
     token_configured: bool = False
     token_source: Literal["settings", "env", "none"] = "none"
@@ -71,6 +88,8 @@ class HostAccessStatusResponse(BaseModel):
     server_name: str = ""
     default_port: int = 8420
     suggested_url: str = ""
+    suggested_url_source: HostUrlSource = "loopback"
+    detected_urls: list[DetectedHostUrl] = Field(default_factory=list)
 
 
 class HostAccessTokenRevealResponse(BaseModel):

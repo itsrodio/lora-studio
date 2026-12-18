@@ -7,6 +7,7 @@ import sys
 import uvicorn
 
 from backend.app import app, create_app
+from backend.runners.remote.host_discovery import PUBLIC_URL_ENV_VAR
 from backend.system.auth import API_TOKEN_ENV_VAR
 from backend.system.updater import RESTART_EXIT_CODE, is_restart_requested, run_cli_update
 
@@ -48,6 +49,11 @@ def parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help=f"Bearer API token for remote access (default: {API_TOKEN_ENV_VAR})",
     )
+    parser.add_argument(
+        "--public-url",
+        default=None,
+        help=f"Explicit public base URL for client pairing (default: {PUBLIC_URL_ENV_VAR})",
+    )
     parser.add_argument("--reload", action="store_true", help="Enable auto-reload (dev only)")
     args = parser.parse_args(args_list)
     args.command = "serve"
@@ -60,6 +66,12 @@ def parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
         args.token = cleaned_token or None
     else:
         args.token = os.environ.get(API_TOKEN_ENV_VAR, "").strip() or None
+
+    if args.public_url is not None:
+        cleaned_public = args.public_url.strip()
+        args.public_url = cleaned_public or None
+    else:
+        args.public_url = os.environ.get(PUBLIC_URL_ENV_VAR, "").strip() or None
 
     if args.port is None:
         raw_port = os.environ.get("LORA_STUDIO_PORT", "").strip()
@@ -86,6 +98,8 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.token:
         os.environ[API_TOKEN_ENV_VAR] = args.token
+    if args.public_url:
+        os.environ[PUBLIC_URL_ENV_VAR] = args.public_url
     os.environ["LORA_STUDIO_ACTIVE_PORT"] = str(args.port)
 
     if args.host not in {"127.0.0.1", "localhost", "::1"} and not args.token:

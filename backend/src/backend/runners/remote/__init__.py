@@ -23,9 +23,11 @@ from backend.runners.remote.config import (
     update_remote_server_config,
 )
 from backend.runners.remote.schemas import (
+    DetectedHostUrl,
     HostAccessRotateResponse,
     HostAccessStatusResponse,
     HostAccessTokenRevealResponse,
+    HostUrlSource,
     RemoteServerConfigResponse,
     RemoteServerConfigUpdate,
     RemoteServerProbeRequest,
@@ -36,9 +38,11 @@ from backend.runners.remote.schemas import (
 )
 
 __all__ = [
+    "DetectedHostUrl",
     "HostAccessRotateResponse",
     "HostAccessStatusResponse",
     "HostAccessTokenRevealResponse",
+    "HostUrlSource",
     "RemoteApiError",
     "RemoteServerConfigResponse",
     "RemoteServerConfigUpdate",
