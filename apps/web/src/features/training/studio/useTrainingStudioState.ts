@@ -2,6 +2,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import {
   api,
   type DatasetSummary,
+  type IndexedModelInfo,
   type TrainingConfig,
   type TrainingEngineHealth,
   type TrainingJob,
@@ -23,21 +24,32 @@ interface UseTrainingStudioStateParams {
   initialDatasetId?: string | null;
   routeJobId: string | null;
   isActiveTab: boolean;
+  settingsVersion?: number;
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
   appliedSmartDefaultRef: RefObject<boolean>;
   onCloseMobileSidebar: () => void;
+}
+
+const TRAINABLE_COMPONENTS = new Set(["checkpoint", "transformer", "unet"]);
+
+function filterTrainableIndexedModels(models: IndexedModelInfo[]): IndexedModelInfo[] {
+  return models.filter(
+    (m) => m.format === "diffusers" || TRAINABLE_COMPONENTS.has(m.component ?? ""),
+  );
 }
 
 export function useTrainingStudioState({
   initialDatasetId,
   routeJobId,
   isActiveTab,
+  settingsVersion = 0,
   onNavigateRoute,
   appliedSmartDefaultRef,
   onCloseMobileSidebar,
 }: UseTrainingStudioStateParams) {
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [presetsData, setPresetsData] = useState<TrainingPresetsResponse | null>(null);
+  const [indexedModels, setIndexedModels] = useState<IndexedModelInfo[]>([]);
   const [jobs, setJobs] = useState<TrainingJob[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(
     () => routeJobId ?? readStoredString(UI_STORAGE_KEYS.trainingJobId),
@@ -133,14 +145,18 @@ export function useTrainingStudioState({
 
   const loadAll = useCallback(async () => {
     try {
-      const [dsList, presetRes, jobList] = await Promise.all([
+      const [dsList, presetRes, jobList, storageRes] = await Promise.all([
         api.listDatasets(),
         api.getTrainingPresets(),
         api.listTrainingJobs(),
+        api.getModelStorage().catch(() => null),
       ]);
       setDatasets(dsList);
       setPresetsData(presetRes);
       setJobs(jobList);
+      if (storageRes) {
+        setIndexedModels(filterTrainableIndexedModels(storageRes.models ?? []));
+      }
 
       if (selectedJobIdRef.current && !jobList.some((j) => j.id === selectedJobIdRef.current)) {
         setSelectedJobId(null);
@@ -184,7 +200,7 @@ export function useTrainingStudioState({
       void loadAll();
     }, 0);
     return () => window.clearTimeout(id);
-  }, [loadAll]);
+  }, [loadAll, settingsVersion]);
 
   // Refresh dataset list, synced trigger word, and preflight whenever user switches back to Training
   useEffect(() => {
@@ -243,8 +259,13 @@ export function useTrainingStudioState({
     [onCloseMobileSidebar, onNavigateRoute],
   );
 
+  const selectedModelMeta = presetsData?.models.find((m) => m.id === config.base_model);
   const effectivePromptsText =
-    customPromptsText ?? buildDefaultPromptsText(config.trigger_word ?? "");
+    customPromptsText ??
+    buildDefaultPromptsText(
+      config.trigger_word ?? "",
+      selectedModelMeta?.toolkit?.default_sample_prompts,
+    );
 
   const actions = useTrainingJobActions({
     config,
@@ -266,6 +287,7 @@ export function useTrainingStudioState({
   return {
     datasets,
     presetsData,
+    indexedModels,
     jobs,
     selectedJobId,
     mode,

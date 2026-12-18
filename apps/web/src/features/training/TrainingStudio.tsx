@@ -55,6 +55,7 @@ export function TrainingStudio({
     initialDatasetId,
     routeJobId,
     isActiveTab,
+    settingsVersion,
     onNavigateRoute,
     appliedSmartDefaultRef,
     onCloseMobileSidebar,
@@ -176,10 +177,12 @@ export function TrainingStudio({
                 selectedDataset={selectedDataset}
                 models={studio.presetsData?.models ?? []}
                 visibleModels={caps.filteredModels.visible}
+                indexedModels={studio.indexedModels}
                 effectiveBaseModel={caps.effectiveBaseModel}
                 selectedBaseModel={selectedBaseModel}
                 baseModelCapMap={caps.baseModelCapMap}
                 selectedModelCap={caps.selectedModelCap}
+                onOpenSettings={onOpenSettings}
               />
 
               <TrainingPreflightCard

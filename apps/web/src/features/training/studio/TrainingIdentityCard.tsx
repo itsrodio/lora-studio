@@ -1,15 +1,44 @@
 import type { Dispatch, SetStateAction } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { BaseModelOption, DatasetSummary, OptionCapability, TrainingConfig } from "@/lib/api";
+import type { SettingsScope } from "@/features/settings/SettingsModal";
+import type {
+  BaseModelOption,
+  DatasetSummary,
+  IndexedModelInfo,
+  OptionCapability,
+  TrainingConfig,
+} from "@/lib/api";
+import { CustomModelSourceField } from "./CustomModelSourceField";
+
+type BaseModelGroupKey = NonNullable<BaseModelOption["group"]>;
+
+const BASE_MODEL_GROUP_ORDER: readonly BaseModelGroupKey[] = [
+  "flux",
+  "sdxl",
+  "sd35",
+  "sd15",
+  "custom",
+];
+
+const BASE_MODEL_GROUP_LABELS: Record<BaseModelGroupKey, string> = {
+  flux: "FLUX.1 (12–24 GB VRAM)",
+  sdxl: "SDXL & Community Finetunes (8–12 GB VRAM)",
+  sd35: "Stable Diffusion 3.5",
+  sd15: "Stable Diffusion 1.5 (6–8 GB VRAM)",
+  custom: "Custom / Local Checkpoint",
+};
 
 interface TrainingIdentityCardProps {
   config: TrainingConfig;
@@ -18,10 +47,12 @@ interface TrainingIdentityCardProps {
   selectedDataset?: DatasetSummary;
   models: BaseModelOption[];
   visibleModels: Array<BaseModelOption & { value: string }>;
+  indexedModels: IndexedModelInfo[];
   effectiveBaseModel: NonNullable<TrainingConfig["base_model"]>;
   selectedBaseModel?: BaseModelOption;
   baseModelCapMap: Map<string, OptionCapability>;
   selectedModelCap?: OptionCapability;
+  onOpenSettings?: (scope: SettingsScope) => void;
 }
 
 export function TrainingIdentityCard({
@@ -31,10 +62,12 @@ export function TrainingIdentityCard({
   selectedDataset,
   models,
   visibleModels,
+  indexedModels,
   effectiveBaseModel,
   selectedBaseModel,
   baseModelCapMap,
   selectedModelCap,
+  onOpenSettings,
 }: TrainingIdentityCardProps) {
   return (
     <Card>
@@ -107,6 +140,10 @@ export function TrainingIdentityCard({
                   base_model: modelId,
                   steps: nextModel?.default_steps ?? c.steps,
                   learning_rate: nextModel?.default_lr ?? c.learning_rate,
+                  resolution: nextModel?.default_resolution ?? c.resolution,
+                  custom_model_path: modelId === "custom" ? c.custom_model_path : undefined,
+                  custom_model_arch:
+                    modelId === "custom" ? (c.custom_model_arch ?? "sdxl") : undefined,
                 }));
               }}
             >
@@ -118,24 +155,45 @@ export function TrainingIdentityCard({
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {visibleModels.map((m) => {
-                  const cap = baseModelCapMap.get(m.id);
-                  const tag =
-                    cap?.support === "unsupported"
-                      ? " · Unsupported"
-                      : cap?.support === "warning"
-                        ? " · Tight fit"
-                        : "";
+                {BASE_MODEL_GROUP_ORDER.map((group) => {
+                  const groupItems = visibleModels.filter((m) => (m.group ?? "sdxl") === group);
+                  if (groupItems.length === 0) return null;
                   return (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name} (min {m.min_vram_gb} GB
-                      {m.approx_size_gb ? ` · ~${m.approx_size_gb} GB` : ""}
-                      {m.gated ? " · Gated" : ""}){tag}
-                    </SelectItem>
+                    <SelectGroup key={group}>
+                      <SelectLabel>{BASE_MODEL_GROUP_LABELS[group]}</SelectLabel>
+                      {groupItems.map((m) => {
+                        const cap = baseModelCapMap.get(m.id);
+                        const tag =
+                          cap?.support === "unsupported"
+                            ? " · Unsupported"
+                            : cap?.support === "warning"
+                              ? " · Tight fit"
+                              : "";
+                        return (
+                          <SelectItem key={m.id} value={m.id}>
+                            {m.name} (min {m.min_vram_gb} GB
+                            {m.approx_size_gb ? ` · ~${m.approx_size_gb} GB` : ""}
+                            {m.gated ? " · Gated" : ""}){tag}
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectGroup>
                   );
                 })}
               </SelectContent>
             </Select>
+            {selectedBaseModel && (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                  {selectedBaseModel.recommended_captioner === "wd14"
+                    ? "Recommended captioner: WD14 Tagger"
+                    : "Recommended captioner: VLM"}
+                </Badge>
+                {selectedBaseModel.captioner_hint && (
+                  <span className="leading-snug">{selectedBaseModel.captioner_hint}</span>
+                )}
+              </div>
+            )}
             {selectedModelCap?.reason && (
               <p
                 className={`text-[11px] leading-snug ${
@@ -162,6 +220,14 @@ export function TrainingIdentityCard({
             />
           </Field>
         </div>
+
+        <CustomModelSourceField
+          config={config}
+          setConfig={setConfig}
+          selectedBaseModel={selectedBaseModel}
+          indexedModels={indexedModels}
+          onOpenSettings={onOpenSettings}
+        />
       </CardContent>
     </Card>
   );
