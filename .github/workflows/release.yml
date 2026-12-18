@@ -131,9 +131,9 @@ jobs:
           includeUpdaterJson: true
           args: --config tauri.bundle-uv.conf.json ${{ matrix.args }}
 
-  # 3. Headless Linux Bundle (WebUI dist + FastAPI backend + uv binary + install.sh)
+  # 3. Headless Linux Bundles (WebUI dist + FastAPI backend + uv binary + install.sh)
   build-headless:
-    name: Build Headless (Linux x86_64)
+    name: Build Headless (Linux x86_64 & aarch64)
     needs: release-please
     if: ${{ always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
@@ -157,26 +157,34 @@ jobs:
       - name: Build web static bundle
         run: pnpm run build:web
 
-      - name: Package headless tar.gz
+      - name: Package headless tar.gz bundles
         run: |
-          STAGE="headless-stage"
-          mkdir -p "$STAGE/bin" "$STAGE/backend"
+          for ARCH in x86_64 aarch64; do
+            STAGE="headless-stage-${ARCH}"
+            rm -rf "$STAGE"
+            mkdir -p "$STAGE/bin" "$STAGE/backend"
 
-          # Frontend static assets
-          cp -r apps/web/dist "$STAGE/dist"
+            # Frontend static assets
+            cp -r apps/web/dist "$STAGE/dist"
 
-          # Backend source & lockfile
-          cp backend/pyproject.toml backend/uv.lock backend/README.md backend/.python-version "$STAGE/backend/"
-          cp -r backend/src "$STAGE/backend/src"
+            # Backend source & lockfile
+            cp backend/pyproject.toml backend/uv.lock backend/README.md backend/.python-version "$STAGE/backend/"
+            cp -r backend/src "$STAGE/backend/src"
 
-          # Standalone uv binary for Linux x86_64
-          curl -fsSL https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz \
-            | tar -xz --strip-components=1 -C "$STAGE/bin" uv-x86_64-unknown-linux-gnu/uv
-          chmod +x "$STAGE/bin/uv"
+            # Standalone uv binary for target Linux architecture
+            curl -fsSL "https://github.com/astral-sh/uv/releases/latest/download/uv-${ARCH}-unknown-linux-gnu.tar.gz" \
+              | tar -xz --strip-components=1 -C "$STAGE/bin" "uv-${ARCH}-unknown-linux-gnu/uv"
+            chmod +x "$STAGE/bin/uv"
 
-          tar -czf lora-studio-headless-linux-x86_64.tar.gz -C "$STAGE" .
+            tar -czf "lora-studio-headless-linux-${ARCH}.tar.gz" -C "$STAGE" .
+          done
 
-      - name: Upload headless bundle & install.sh to Release
-        run: gh release upload "$TAG_NAME" lora-studio-headless-linux-x86_64.tar.gz scripts/install.sh --clobber
+      - name: Upload headless bundles & install.sh to Release
+        run: >
+          gh release upload "$TAG_NAME"
+          lora-studio-headless-linux-x86_64.tar.gz
+          lora-studio-headless-linux-aarch64.tar.gz
+          scripts/install.sh
+          --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

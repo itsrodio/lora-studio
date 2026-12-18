@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import platform
 import re
 import shutil
 import sys
@@ -19,6 +20,7 @@ from backend.system.ml_runtime import detect_torch_accelerator
 from backend.system.schemas import GpuVendor
 
 _DEFAULT_AI_TOOLKIT_REPO = "https://github.com/ostris/ai-toolkit.git"
+_PYTORCH_CU130_INDEX = "https://download.pytorch.org/whl/cu130"
 _PYTORCH_CU128_INDEX = "https://download.pytorch.org/whl/cu128"
 _PYTORCH_CU126_INDEX = "https://download.pytorch.org/whl/cu126"
 _PYTORCH_CU124_INDEX = "https://download.pytorch.org/whl/cu124"
@@ -68,10 +70,17 @@ def _parse_version_pair(raw: str | None) -> tuple[int, int] | None:
 def select_pytorch_cuda_index(
     cuda_version: str | None = None,
     compute_capability: str | None = None,
+    machine: str | None = None,
 ) -> tuple[str, str]:
     """Choose the best PyTorch CUDA wheel index for the detected NVIDIA driver & GPU."""
     cc = _parse_version_pair(compute_capability)
     cuda = _parse_version_pair(cuda_version)
+    arch = (machine if machine is not None else platform.machine()).strip().lower()
+
+    if arch in {"aarch64", "arm64"}:
+        if (cuda is not None and cuda >= (13, 0)) or (cc is not None and cc >= (12, 1)):
+            return (_PYTORCH_CU130_INDEX, "CUDA 13.0")
+        return (_PYTORCH_CU128_INDEX, "CUDA 12.8")
 
     if (cc is not None and cc >= (12, 0)) or (cuda is not None and cuda >= (12, 8)):
         return (_PYTORCH_CU128_INDEX, "CUDA 12.8")
@@ -122,6 +131,7 @@ def select_pytorch_index(
     rocm_version: str | None = None,
     gpu_architecture: str | None = None,
     platform_name: str | None = None,
+    machine: str | None = None,
 ) -> tuple[str | None, str, bool]:
     """Select the PyTorch wheel index for the detected GPU vendor or custom override."""
     custom_index = os.environ.get("LORA_STUDIO_PYTORCH_INDEX_URL", "").strip()
@@ -129,7 +139,11 @@ def select_pytorch_index(
         return (custom_index, "Custom PyTorch Index", "nightly" in custom_index.lower())
 
     if gpu_vendor == "nvidia":
-        url, label = select_pytorch_cuda_index(cuda_version, compute_capability)
+        url, label = select_pytorch_cuda_index(
+            cuda_version,
+            compute_capability,
+            machine=machine,
+        )
         return (url, label, False)
     if gpu_vendor == "amd":
         return select_pytorch_rocm_index(rocm_version, gpu_architecture, platform_name)
