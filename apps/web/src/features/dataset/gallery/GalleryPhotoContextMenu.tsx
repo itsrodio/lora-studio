@@ -82,7 +82,7 @@ export function GalleryPhotoContextMenu({
       {onUpscaleItems && (
         <ContextMenuItem onClick={() => onUpscaleItems(bulkTargetIds)}>
           <Maximize2 />
-          {isMultiSelected ? `Upscale (${bulkTargetIds.length} selected)` : "Upscale Photo"}
+          {isMultiSelected ? `Upscale (${bulkTargetIds.length} selected)` : "Upscale & Compare"}
         </ContextMenuItem>
       )}
       {onTransformImage && (

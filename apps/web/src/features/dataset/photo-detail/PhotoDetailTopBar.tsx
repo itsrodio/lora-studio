@@ -172,9 +172,9 @@ export function PhotoDetailTopBar({
                 <DropdownMenuItem onClick={() => onOpenUpscaleSingle(item.id)}>
                   <Maximize2 className="size-3.5 text-muted-foreground" />
                   <div className="min-w-0">
-                    <div className="text-xs font-medium">2. Upscale Photo</div>
+                    <div className="text-xs font-medium">2. Upscale &amp; Compare</div>
                     <div className="text-[11px] text-muted-foreground">
-                      Real-ESRGAN / UltraSharp / Lanczos
+                      Preview &amp; compare models before saving
                     </div>
                   </div>
                 </DropdownMenuItem>

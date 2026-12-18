@@ -260,3 +260,37 @@ def test_upscale_preview_rejects_invalid_session_or_item_mismatch(client: TestCl
     assert mismatch.status_code == 404
 
     client.delete(f"/api/datasets/{ds_id}/items/{item_a['id']}/upscale-preview/{session_id}")
+
+
+def test_get_active_upscale_preview_persists_until_discard_or_apply(client: TestClient) -> None:
+    ds_id, item = _create_dataset_with_image(client, width=48, height=48)
+    item_id = item["id"]
+
+    empty_res = client.get(f"/api/datasets/{ds_id}/items/{item_id}/upscale-preview/active")
+    assert empty_res.status_code == 200
+    assert empty_res.json() is None
+
+    start_res = client.post(
+        f"/api/datasets/{ds_id}/items/{item_id}/upscale-preview/start",
+        json={"models": ["lanczos"], "scale": 2},
+    )
+    assert start_res.status_code == 200
+    session_id = start_res.json()["session_id"]
+    final = _wait_preview_terminal(client, ds_id, item_id, session_id)
+    assert final["status"] == "completed"
+
+    # Reopening modal queries /active and recovers the cached session & candidates
+    active_res = client.get(f"/api/datasets/{ds_id}/items/{item_id}/upscale-preview/active")
+    assert active_res.status_code == 200
+    active_body = active_res.json()
+    assert active_body is not None
+    assert active_body["session_id"] == session_id
+    assert active_body["status"] == "completed"
+    assert active_body["candidates"][0]["status"] == "completed"
+
+    del_res = client.delete(f"/api/datasets/{ds_id}/items/{item_id}/upscale-preview/{session_id}")
+    assert del_res.status_code == 204
+
+    after_del = client.get(f"/api/datasets/{ds_id}/items/{item_id}/upscale-preview/active")
+    assert after_del.status_code == 200
+    assert after_del.json() is None

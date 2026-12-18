@@ -64,6 +64,7 @@ interface InspectorItemTabProps {
   activeItem: DatasetItem | null;
   imageRevision: number;
   onOpenPhoto: (itemId: string, mode?: "view" | "crop") => void;
+  onUpscaleItem?: (itemId: string) => void;
   onToggleExclude: (item: DatasetItem) => Promise<void>;
   onRevertOriginal: (itemId: string) => Promise<void>;
   onSaveCaption: (itemId: string, caption: string) => Promise<void>;
@@ -73,6 +74,7 @@ export function InspectorItemTab({
   activeItem,
   imageRevision,
   onOpenPhoto,
+  onUpscaleItem,
   onToggleExclude,
   onRevertOriginal,
   onSaveCaption,
@@ -124,6 +126,12 @@ export function InspectorItemTab({
             <Crop />
             {activeItem.crop ? "Edit Crop in Editor" : "Crop in Editor"}
           </ContextMenuItem>
+          {onUpscaleItem && (
+            <ContextMenuItem onClick={() => onUpscaleItem(activeItem.id)}>
+              <Maximize2 />
+              Upscale &amp; Compare
+            </ContextMenuItem>
+          )}
           <ContextMenuSeparator />
           <ContextMenuItem
             disabled={!activeItem.caption.trim()}
@@ -216,6 +224,18 @@ export function InspectorItemTab({
           <Maximize2 className="size-3" />
           Open Photo Editor
         </Button>
+        {onUpscaleItem && (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="col-span-2"
+            onClick={() => onUpscaleItem(activeItem.id)}
+          >
+            <Maximize2 className="size-3" />
+            Upscale &amp; Compare
+          </Button>
+        )}
         <Button
           type="button"
           size="xs"

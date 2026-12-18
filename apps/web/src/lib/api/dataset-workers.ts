@@ -72,6 +72,10 @@ export const datasetWorkersApi = {
   },
 
   // Single-photo multi-model upscale preview
+  getActiveUpscalePreview: (datasetId: string, itemId: string) =>
+    request<UpscalePreviewSessionStatus | null>(
+      `/api/datasets/${datasetId}/items/${itemId}/upscale-preview/active`,
+    ),
   startUpscalePreview: async (
     datasetId: string,
     itemId: string,

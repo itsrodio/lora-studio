@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   RotateCcw,
   RotateCw,
+  Sparkles,
   Undo2,
   ZoomIn,
   ZoomOut,
@@ -26,7 +27,7 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { ImageTransformRequest } from "@/lib/api";
+import type { ImageTransformRequest, UpscalePreviewSessionStatus } from "@/lib/api";
 
 interface PhotoStageToolbarProps {
   toolMode: "view" | "crop" | "compare";
@@ -37,6 +38,8 @@ interface PhotoStageToolbarProps {
   hasMultipleItems: boolean;
   zoom: number;
   transforming: boolean;
+  activePreview?: UpscalePreviewSessionStatus | null;
+  onOpenUpscale?: () => void;
   onToolModeChange: (mode: "view" | "crop" | "compare") => void;
   onRunTransform: (req: ImageTransformRequest) => Promise<void>;
   onToggleCropOverlay: () => void;
@@ -55,6 +58,8 @@ export function PhotoStageToolbar({
   hasMultipleItems,
   zoom,
   transforming,
+  activePreview,
+  onOpenUpscale,
   onToolModeChange,
   onRunTransform,
   onToggleCropOverlay,
@@ -215,6 +220,70 @@ export function PhotoStageToolbar({
             <TooltipContent>Restore unmodified original image</TooltipContent>
           </Tooltip>
         )}
+
+        {onOpenUpscale &&
+          (() => {
+            const candidates = activePreview?.candidates ?? [];
+            const isPreviewRunning = activePreview?.status === "running";
+            const readyCount = candidates.filter((c) => c.status === "completed").length;
+            const totalCount = candidates.length;
+            const doneCount = candidates.filter(
+              (c) => c.status === "completed" || c.status === "failed" || c.status === "cancelled",
+            ).length;
+
+            return (
+              <>
+                <Separator orientation="vertical" className="hidden h-4 sm:block" />
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant={isPreviewRunning || readyCount > 0 ? "secondary" : "outline"}
+                        onClick={onOpenUpscale}
+                        className={`text-[11px] ${
+                          isPreviewRunning
+                            ? "border-primary/40 bg-primary/10 text-primary"
+                            : readyCount > 0
+                              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : ""
+                        }`}
+                      />
+                    }
+                  >
+                    {isPreviewRunning ? (
+                      <>
+                        <Spinner className="size-3" />
+                        <span>
+                          Upscaling ({doneCount}/{totalCount})…
+                        </span>
+                      </>
+                    ) : readyCount > 0 ? (
+                      <>
+                        <Sparkles className="size-3" />
+                        <span>
+                          {readyCount} {readyCount === 1 ? "preview" : "previews"} ready
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="size-3" />
+                        <span>Upscale &amp; Compare</span>
+                      </>
+                    )}
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {isPreviewRunning
+                      ? "Open live upscale preview progress"
+                      : readyCount > 0
+                        ? "Review generated upscale previews & save"
+                        : "Preview & compare multiple upscalers before saving"}
+                  </TooltipContent>
+                </Tooltip>
+              </>
+            );
+          })()}
 
         {transforming && <Spinner className="size-3.5 text-primary" />}
       </div>

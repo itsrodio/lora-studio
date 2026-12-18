@@ -5,6 +5,7 @@ import { ACTIVE_JOBS_CHANGED_EVENT } from "@/lib/jobs-events";
 import type { StudioRoute } from "@/lib/router";
 import { taskKindLabel } from "@/lib/task-utils";
 import {
+  parseUpscalePreviewTask,
   resolveEndedTaskOutcome,
   stopTaskByKind,
   taskKey,
@@ -48,6 +49,13 @@ export function useActiveJobs(connected: boolean, onNavigateRoute: (route: Studi
         });
       } else if (status === "stopped") {
         toast.info(`${taskKindLabel(task.kind)} stopped: ${task.label}`);
+      } else if (parseUpscalePreviewTask(task)) {
+        toast.success(`Upscale previews ready: ${task.label}`, {
+          action: {
+            label: "Open Photo",
+            onClick: () => navigateToTask(task),
+          },
+        });
       } else {
         toast.success(`${taskKindLabel(task.kind)} finished: ${task.label}`);
       }

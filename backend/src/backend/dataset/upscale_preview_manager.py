@@ -87,6 +87,21 @@ class UpscalePreviewManager:
         with session.lock:
             return session.status.model_copy(deep=True)
 
+    def get_active_for_item(
+        self, dataset_id: str, item_id: str
+    ) -> UpscalePreviewSessionStatus | None:
+        with self._sessions_lock:
+            matching = [
+                sess
+                for sess in self._sessions.values()
+                if sess.status.dataset_id == dataset_id and sess.status.item_id == item_id
+            ]
+        if not matching:
+            return None
+        session = matching[-1]
+        with session.lock:
+            return session.status.model_copy(deep=True)
+
     async def _discard_existing_for_item(self, dataset_id: str, item_id: str) -> None:
         with self._sessions_lock:
             matching_ids = [

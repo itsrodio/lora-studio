@@ -68,7 +68,7 @@ export function ActiveJobRow({
                   type="button"
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={`${taskDestinationLabel(task.kind)} (${task.label})`}
+                  aria-label={`${taskDestinationLabel(task)} (${task.label})`}
                   onClick={() => onNavigate(task)}
                   className="size-5 text-muted-foreground hover:text-foreground"
                 />
@@ -76,7 +76,7 @@ export function ActiveJobRow({
             >
               <ArrowUpRight className="size-3" />
             </TooltipTrigger>
-            <TooltipContent>{taskDestinationLabel(task.kind)}</TooltipContent>
+            <TooltipContent>{taskDestinationLabel(task)}</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger

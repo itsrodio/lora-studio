@@ -895,6 +895,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Active Upscale Preview */
+        get: operations["getActiveUpscalePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/{session_id}/status": {
         parameters: {
             query?: never;
@@ -1165,6 +1182,8 @@ export interface components {
             total?: number | null;
             /** Dataset Id */
             dataset_id?: string | null;
+            /** Item Id */
+            item_id?: string | null;
         };
         /** ActiveTasksResponse */
         ActiveTasksResponse: {
@@ -5246,6 +5265,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpscalePreviewSessionStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getActiveUpscalePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpscalePreviewSessionStatus"] | null;
                 };
             };
             /** @description Validation Error */

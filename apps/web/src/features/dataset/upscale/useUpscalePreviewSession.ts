@@ -120,14 +120,56 @@ export function useUpscalePreviewSession({
     };
   }, []);
 
+  const connectPreviewStream = useCallback(
+    (sessionId: string) => {
+      sseRef.current?.close();
+      const url = resolveApiUrl(
+        `/api/datasets/${datasetId}/items/${item.id}/upscale-preview/${sessionId}/stream`,
+      );
+      const es = new EventSource(url);
+      sseRef.current = es;
+      es.onmessage = (event) => {
+        try {
+          const parsed = JSON.parse(event.data) as {
+            type: string;
+            status?: UpscalePreviewSessionStatus;
+          };
+          if (!parsed.status || !openRef.current) return;
+          setSession(parsed.status);
+          if (
+            parsed.type === "done" ||
+            parsed.type === "error" ||
+            parsed.status.status === "completed" ||
+            parsed.status.status === "failed" ||
+            parsed.status.status === "cancelled"
+          ) {
+            es.close();
+            sseRef.current = null;
+          }
+        } catch {
+          // ignore keepalive frames
+        }
+      };
+      es.onerror = () => {
+        es.close();
+        sseRef.current = null;
+      };
+    },
+    [datasetId, item.id],
+  );
+
   useEffect(() => {
     if (!open) {
       closeStreams();
       return;
     }
     let active = true;
-    void Promise.all([api.getSystemInfo(), api.getMlRuntimeStatus()])
-      .then(([sys, rt]) => {
+    void Promise.all([
+      api.getSystemInfo(),
+      api.getMlRuntimeStatus(),
+      api.getActiveUpscalePreview(datasetId, item.id),
+    ])
+      .then(([sys, rt, existing]) => {
         if (!active) return;
         setRuntimeReady(
           Boolean(sys.environment.torch_installed && sys.environment.spandrel_installed),
@@ -138,20 +180,27 @@ export function useUpscalePreviewSession({
             connectInstallStream();
           }
         }
+        if (existing) {
+          activeSessionRef.current = {
+            datasetId,
+            itemId: item.id,
+            sessionId: existing.session_id,
+          };
+          setSession(existing);
+          setScale(existing.scale);
+          setSelectedModels((existing.candidates ?? []).map((c) => c.model as UpscaleModelId));
+          setHasEditedSelection(true);
+          if (existing.status === "running") {
+            connectPreviewStream(existing.session_id);
+          }
+        }
       })
       .catch(() => {});
     return () => {
       active = false;
       closeStreams();
-      const pending = activeSessionRef.current;
-      if (pending) {
-        activeSessionRef.current = null;
-        void api
-          .discardUpscalePreview(pending.datasetId, pending.itemId, pending.sessionId)
-          .catch(() => {});
-      }
     };
-  }, [open, closeStreams, connectInstallStream]);
+  }, [open, datasetId, item.id, closeStreams, connectInstallStream, connectPreviewStream]);
 
   const completedCandidates = useMemo(
     () => (session?.candidates ?? []).filter((c) => c.status === "completed"),
@@ -217,44 +266,6 @@ export function useUpscalePreviewSession({
     [hasEditedSelection, recommendedModel],
   );
 
-  const connectPreviewStream = useCallback(
-    (sessionId: string) => {
-      sseRef.current?.close();
-      const url = resolveApiUrl(
-        `/api/datasets/${datasetId}/items/${item.id}/upscale-preview/${sessionId}/stream`,
-      );
-      const es = new EventSource(url);
-      sseRef.current = es;
-      es.onmessage = (event) => {
-        try {
-          const parsed = JSON.parse(event.data) as {
-            type: string;
-            status?: UpscalePreviewSessionStatus;
-          };
-          if (!parsed.status || !openRef.current) return;
-          setSession(parsed.status);
-          if (
-            parsed.type === "done" ||
-            parsed.type === "error" ||
-            parsed.status.status === "completed" ||
-            parsed.status.status === "failed" ||
-            parsed.status.status === "cancelled"
-          ) {
-            es.close();
-            sseRef.current = null;
-          }
-        } catch {
-          // ignore keepalive frames
-        }
-      };
-      es.onerror = () => {
-        es.close();
-        sseRef.current = null;
-      };
-    },
-    [datasetId, item.id],
-  );
-
   const startPreview = useCallback(async () => {
     if (effectiveSelectedModels.length === 0) return;
     setError(null);
@@ -263,15 +274,14 @@ export function useUpscalePreviewSession({
         models: effectiveSelectedModels,
         scale,
       });
-      if (!openRef.current) {
-        void api.discardUpscalePreview(datasetId, item.id, started.session_id).catch(() => {});
-        return;
-      }
       activeSessionRef.current = {
         datasetId,
         itemId: item.id,
         sessionId: started.session_id,
       };
+      if (!openRef.current) {
+        return;
+      }
       setSession(started);
       setLeftSourceId("original");
       setRightSourceId("original");
@@ -299,17 +309,28 @@ export function useUpscalePreviewSession({
     }
   }, []);
 
-  const discardSession = useCallback(async () => {
+  const closeModal = useCallback(() => {
+    closeStreams();
+    onCloseRef.current();
+  }, [closeStreams]);
+
+  const discardSession = useCallback(async (closeAfter = false) => {
     sseRef.current?.close();
     sseRef.current = null;
     const active = activeSessionRef.current;
     activeSessionRef.current = null;
+    setSession(null);
+    setLeftSourceId("original");
+    setRightSourceId("original");
+    setSelectedApplyModel(null);
     if (active) {
       await api
         .discardUpscalePreview(active.datasetId, active.itemId, active.sessionId)
         .catch(() => {});
     }
-    onCloseRef.current();
+    if (closeAfter) {
+      onCloseRef.current();
+    }
   }, []);
 
   const applyCandidate = useCallback(async () => {
@@ -380,5 +401,6 @@ export function useUpscalePreviewSession({
     stopPreview,
     applyCandidate,
     discardSession,
+    closeModal,
   };
 }

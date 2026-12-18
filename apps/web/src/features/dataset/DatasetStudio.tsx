@@ -225,6 +225,7 @@ export function DatasetStudio({
       onCloseAutoCrop={modalState.closeAutoCrop}
       onCloseUpscale={modalState.closeUpscale}
       onOpenSettings={onOpenSettings}
+      onSwitchToSingleUpscale={(itemId) => modalState.openUpscale([itemId])}
       onItemUpdated={modalState.handleModalItemUpdated}
       onUpscaleItemUpdated={modalState.handleUpscaleModalItemUpdated}
       onCompletedWithDatasets={modalState.handleModalCompletedWithDatasets}
@@ -309,6 +310,7 @@ export function DatasetStudio({
       undoStatus={data.undoStatus}
       onUndoBatch={mutations.handleUndoBatch}
       onOpenPhoto={navigateToPhoto}
+      onUpscaleItem={(id) => modalState.openUpscale([id])}
       onToggleExclude={mutations.handleToggleExclude}
       onRevertOriginal={(id) =>
         mutations.handleTransformImage(id, { operation: "revert_original" })

@@ -141,6 +141,7 @@ class ActiveTaskInfo(BaseModel):
     current: int | None = None
     total: int | None = None
     dataset_id: str | None = None
+    item_id: str | None = None
 
 
 class ActiveTasksResponse(BaseModel):

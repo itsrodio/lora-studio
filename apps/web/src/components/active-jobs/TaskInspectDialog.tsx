@@ -130,7 +130,7 @@ export function TaskInspectDialog({
               }}
             >
               <ArrowUpRight className="size-3.5" />
-              {taskDestinationLabel(task.kind)}
+              {taskDestinationLabel(task)}
             </Button>
 
             <div className="flex items-center gap-2">

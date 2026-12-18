@@ -5,8 +5,27 @@ export function taskKey(task: ActiveTaskInfo): string {
   return `${task.kind}:${task.id}`;
 }
 
-export function taskDestinationLabel(kind: ActiveTaskInfo["kind"]): string {
-  switch (kind) {
+export function parseUpscalePreviewTask(task: ActiveTaskInfo) {
+  if (
+    task.kind === "upscale" &&
+    task.id.startsWith("preview:") &&
+    task.dataset_id &&
+    task.item_id
+  ) {
+    return {
+      datasetId: task.dataset_id,
+      itemId: task.item_id,
+      sessionId: task.id.slice("preview:".length),
+    };
+  }
+  return null;
+}
+
+export function taskDestinationLabel(task: ActiveTaskInfo): string {
+  if (parseUpscalePreviewTask(task)) {
+    return "Go to Photo";
+  }
+  switch (task.kind) {
     case "autotag":
     case "autocrop":
     case "upscale":
@@ -48,10 +67,19 @@ export function progressBarClass(kind: ActiveTaskInfo["kind"], indeterminate: bo
 }
 
 export function taskToStudioRoute(task: ActiveTaskInfo): StudioRoute {
+  const preview = parseUpscalePreviewTask(task);
+  if (preview) {
+    return {
+      tab: "datasets",
+      datasetId: preview.datasetId,
+      itemId: preview.itemId,
+      view: "gallery",
+    };
+  }
   if (task.kind === "autotag" || task.kind === "autocrop" || task.kind === "upscale") {
     return {
       tab: "datasets",
-      datasetId: task.id,
+      datasetId: task.dataset_id ?? task.id,
       itemId: null,
       view: "gallery",
     };
@@ -150,7 +178,10 @@ export async function resolveEndedTaskOutcome(
         status = "stopped";
       }
     } else if (task.kind === "upscale") {
-      const st = await api.getUpscaleStatus(task.id);
+      const preview = parseUpscalePreviewTask(task);
+      const st = preview
+        ? await api.getUpscalePreviewStatus(preview.datasetId, preview.itemId, preview.sessionId)
+        : await api.getUpscaleStatus(task.id);
       if (st.status === "failed") {
         status = "failed";
         errorDetail = st.message ?? null;
@@ -175,6 +206,11 @@ export async function stopTaskByKind(task: ActiveTaskInfo): Promise<string> {
     return `Smart Auto-Crop stopped for "${task.label}"`;
   }
   if (task.kind === "upscale") {
+    const preview = parseUpscalePreviewTask(task);
+    if (preview) {
+      await api.stopUpscalePreview(preview.datasetId, preview.itemId, preview.sessionId);
+      return `Upscale preview stopped for "${task.label}" & VRAM released`;
+    }
     await api.stopUpscale(task.id);
     return `Upscaling stopped for "${task.label}" & VRAM released`;
   }

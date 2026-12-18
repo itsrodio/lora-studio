@@ -133,7 +133,9 @@ def collect_active_tasks() -> ActiveTasksResponse:
 
     for preview in upscale_preview_manager.list_active_sessions():
         ds = dataset_service.get_dataset(preview.dataset_id)
+        item = dataset_service.get_item(preview.dataset_id, preview.item_id)
         ds_label = ds.name if ds is not None else preview.dataset_id
+        label = f"{ds_label} · {item.filename}" if item is not None else ds_label
         total_models = len(preview.candidates)
         done_models = sum(
             1 for cand in preview.candidates if cand.status in ("completed", "failed", "cancelled")
@@ -147,14 +149,15 @@ def collect_active_tasks() -> ActiveTasksResponse:
         tasks.append(
             ActiveTaskInfo(
                 kind="upscale",
-                id=f"preview-{preview.session_id}",
-                label=ds_label,
+                id=f"preview:{preview.session_id}",
+                label=label,
                 subtitle=running_cand.model if running_cand else "Upscale Preview",
                 detail=preview.message or f"{done_models}/{total_models} models",
                 progress=progress,
                 current=done_models if total_models > 0 else None,
                 total=total_models if total_models > 0 else None,
                 dataset_id=preview.dataset_id,
+                item_id=preview.item_id,
             )
         )
 

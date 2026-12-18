@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { CompareControlsBar } from "@/features/dataset/compare/CompareControlsBar";
@@ -28,13 +28,16 @@ import { usePhotoViewport } from "@/features/dataset/photo-detail/usePhotoViewpo
 import { PhotoFilmstrip } from "@/features/dataset/PhotoFilmstrip";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import {
+  api,
   type CropBox,
   type DatasetItem,
   type DatasetSummary,
   type ImageTransformRequest,
   resolveApiUrl,
   type TagFrequency,
+  type UpscalePreviewSessionStatus,
 } from "@/lib/api";
+import { ACTIVE_JOBS_CHANGED_EVENT } from "@/lib/jobs-events";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 
 interface PhotoDetailViewProps {
@@ -97,6 +100,27 @@ export function PhotoDetailView({
   const [loupeZoom, setLoupeZoom] = useState<LoupeMagnification>(4);
   const [showCropOverlay, setShowCropOverlay] = useState(true);
   const [showFilmstrip, setShowFilmstrip] = useState(true);
+  const [activePreview, setActivePreview] = useState<UpscalePreviewSessionStatus | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadPreview = () => {
+      void api
+        .getActiveUpscalePreview(dataset.id, item.id)
+        .then((res) => {
+          if (active) setActivePreview(res);
+        })
+        .catch(() => {
+          if (active) setActivePreview(null);
+        });
+    };
+    loadPreview();
+    window.addEventListener(ACTIVE_JOBS_CHANGED_EVENT, loadPreview);
+    return () => {
+      active = false;
+      window.removeEventListener(ACTIVE_JOBS_CHANGED_EVENT, loadPreview);
+    };
+  }, [dataset.id, item.id, isExternalModalOpen]);
 
   const canCompareOriginal = Boolean(item.has_original_backup && item.original_url);
   const effectiveToolMode: "view" | "crop" | "compare" =
@@ -283,6 +307,8 @@ export function PhotoDetailView({
         hasMultipleItems={items.length > 1}
         zoom={zoom}
         transforming={transforming}
+        activePreview={activePreview}
+        onOpenUpscale={onOpenUpscaleSingle ? () => onOpenUpscaleSingle(item.id) : undefined}
         onToolModeChange={setToolMode}
         onRunTransform={runTransform}
         onToggleCropOverlay={() => setShowCropOverlay((v) => !v)}

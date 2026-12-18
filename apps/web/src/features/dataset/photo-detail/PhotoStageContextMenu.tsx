@@ -179,7 +179,7 @@ export function PhotoStageContextMenu({
             {onOpenUpscaleSingle && (
               <ContextMenuItem onClick={() => onOpenUpscaleSingle(item.id)}>
                 <Maximize2 />
-                Upscale Photo
+                Upscale &amp; Compare
               </ContextMenuItem>
             )}
             <ContextMenuItem onClick={() => onOpenAutotagSingle(item.id)}>

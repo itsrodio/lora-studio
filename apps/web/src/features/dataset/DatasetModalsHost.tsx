@@ -44,6 +44,7 @@ interface DatasetModalsHostProps {
   onCloseAutoCrop: () => void;
   onCloseUpscale: () => void;
   onOpenSettings?: (scope?: SettingsScope) => void;
+  onSwitchToSingleUpscale?: (itemId: string) => void;
   onItemUpdated: (item: DatasetItem) => void;
   onUpscaleItemUpdated: (item: DatasetItem) => void;
   onCompletedWithDatasets: () => void;
@@ -71,6 +72,7 @@ export function DatasetModalsHost({
   onCloseAutoCrop,
   onCloseUpscale,
   onOpenSettings,
+  onSwitchToSingleUpscale,
   onItemUpdated,
   onUpscaleItemUpdated,
   onCompletedWithDatasets,
@@ -82,6 +84,11 @@ export function DatasetModalsHost({
     ? (items.find((it) => it.id === singleUpscaleId) ??
       (detailItem?.id === singleUpscaleId ? detailItem : null))
     : null;
+  const sampleCompareItem =
+    (selectedIds.length > 0 ? items.find((it) => it.id === selectedIds[0]) : undefined) ??
+    items.find((it) => it.is_low_res && it.status !== "excluded") ??
+    items[0] ??
+    null;
 
   return (
     <Suspense fallback={null}>
@@ -146,6 +153,11 @@ export function DatasetModalsHost({
           defaultOnlySelected={Boolean(upscaleOverrideIds && upscaleOverrideIds.length > 0)}
           onClose={onCloseUpscale}
           onOpenSettings={onOpenSettings}
+          onOpenSampleCompare={
+            sampleCompareItem && onSwitchToSingleUpscale
+              ? () => onSwitchToSingleUpscale(sampleCompareItem.id)
+              : undefined
+          }
           onItemUpdated={onUpscaleItemUpdated}
           onCompleted={onCompletedContentsOnly}
         />

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, Maximize2 } from "lucide-react";
+import { ArrowLeftRight, Check, Maximize2, Square, Trash2 } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -133,6 +133,7 @@ export function UpscaleCompareModal({
   const leftSource = sourcesById.get(preview.leftSourceId) ?? sourcesById.get("original")!;
   const rightSource = sourcesById.get(preview.rightSourceId) ?? sourcesById.get("original")!;
   const applyCandidate = preview.completedCandidates.find((c) => c.model === preview.applyModel);
+  const isRunning = preview.session?.status === "running";
 
   const sourceOptions = Array.from(sourcesById.values());
 
@@ -140,7 +141,7 @@ export function UpscaleCompareModal({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) void preview.discardSession();
+        if (!next) preview.closeModal();
       }}
     >
       <DialogContent
@@ -345,15 +346,47 @@ export function UpscaleCompareModal({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={preview.applying}
-              onClick={() => void preview.discardSession()}
-            >
-              Discard &amp; Close
-            </Button>
+            {isRunning ? (
+              <>
+                <Button type="button" variant="outline" size="sm" onClick={preview.closeModal}>
+                  Run in Background
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => void preview.stopPreview()}
+                >
+                  <Square className="size-3.5" />
+                  Stop
+                </Button>
+              </>
+            ) : (
+              <>
+                {preview.session && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={preview.applying}
+                    onClick={() => void preview.discardSession(false)}
+                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Trash2 className="size-3.5" />
+                    Discard Previews
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={preview.applying}
+                  onClick={preview.closeModal}
+                >
+                  Close
+                </Button>
+              </>
+            )}
             <Button
               type="button"
               size="sm"

@@ -42,6 +42,18 @@ async def start_upscale_preview(
 
 
 @router.get(
+    "/{dataset_id}/items/{item_id}/upscale-preview/active",
+    response_model=UpscalePreviewSessionStatus | None,
+    operation_id="getActiveUpscalePreview",
+)
+def get_active_upscale_preview(
+    dataset_id: str,
+    item_id: str,
+) -> UpscalePreviewSessionStatus | None:
+    return upscale_preview_manager.get_active_for_item(dataset_id, item_id)
+
+
+@router.get(
     "/{dataset_id}/items/{item_id}/upscale-preview/{session_id}/status",
     response_model=UpscalePreviewSessionStatus,
     operation_id="getUpscalePreviewStatus",
