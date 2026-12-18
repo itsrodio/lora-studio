@@ -24,8 +24,8 @@
 
 ### Dataset Studio
 
-- **High-Speed Browsing:** Virtualized gallery, filmstrip navigation, and detailed image/caption inspector.
-- **Automated Pipelines:** Background workers for **auto-tagging**, **smart auto-cropping**, **upscaling**, and **duplicate detection**.
+- **High-Speed Browsing:** Virtualized gallery, photo viewer with filmstrip navigation, before/after comparison, and detailed image/caption inspector.
+- **Automated Pipelines:** Background workers for **auto-tagging & captioning** (WD14 v3, JoyCaption Beta One), **smart auto-cropping** (ONNX YOLO face/person detection with framing presets), **upscaling** (Nomos8k, LSDIR, AnimeSharp, HAT, DAT with multi-upscaler preview), and **duplicate detection**.
 - **Hardware-Aware Presets:** Speed/Quality profiles and automatic filtering of unsupported models or quantizations based on detected VRAM (with an optional **Advanced Mode** toggle in Settings).
 - **Resolution Planning:** Interactive aspect-ratio **bucket visualizer** to inspect dataset distribution before training.
 - **Flexible I/O:** Import from local folders or archives and export clean, ready-to-train datasets.
@@ -33,6 +33,7 @@
 ### Training Studio
 
 - **One-Click Engine Setup:** Managed installation and health verification of [ostris/ai-toolkit](https://github.com/ostris/ai-toolkit) inside its own isolated `uv` Python environment (`engines/ai-toolkit/.venv`).
+- **Base Model Catalog:** Declarative model registry with SDXL finetunes, FP8 Flux, and a **Custom Model** mode for local checkpoints or Hugging Face repos.
 - **Pre-Flight Checks & Presets:** Hardware-aware VRAM profiles, local model cache detection, gated Hugging Face repo checks, and validated YAML generation (plus a **dry-run** verification mode).
 - **Live Monitoring & Lifecycle:** Persistent `train.log` files, live SSE log streaming, intermediate sample previews, interactive loss charts, graceful stop/resume, and `.safetensors` artifact export.
 - **Actionable Troubleshooting:** Automatic failure classification (CUDA OOM, gated HF repos, rate limits, disk space, missing dependencies) with guided recovery actions.
@@ -57,6 +58,13 @@ Pre-built desktop installers are published on the [GitHub Releases](https://gith
 | :---------- | :--------------------- |
 | **Windows** | `.exe` (NSIS) · `.msi` |
 | **Linux**   | `.deb` · `.AppImage`   |
+
+### System Requirements
+
+- **OS:** Windows 10/11 (64-bit) or Linux (64-bit)
+- **GPU:** NVIDIA (CUDA) or AMD (ROCm) with **8 GB+ VRAM** recommended (12 GB+ for larger models and higher resolutions)
+- **Memory & Storage:** 16 GB+ system RAM and 20 GB+ free SSD space for base models, caches, and isolated Python environments
+- **Verified Hardware:** Tested end-to-end on **NVIDIA GeForce RTX 3070 (8 GB)** and **AMD Radeon RX 6700 XT (12 GB)**
 
 ### Try It With the Demo Dataset
 
@@ -122,7 +130,8 @@ pnpm dev:app
 - [x] Hardware capability engine with Speed/Quality profiles and Advanced Mode filtering
 - [x] Sanitized diagnostic bundle export and pre-filled GitHub Issue reporting
 - [x] AMD (ROCm) GPU telemetry and training support
-- [ ] Expanded base model catalog & Video LoRA workflows
+- [x] Expanded base model catalog (SDXL finetunes, FP8 Flux, custom model mode)
+- [ ] Video LoRA training workflows
 - [ ] Multi-language interface support (i18n)
 
 ## Contributing
