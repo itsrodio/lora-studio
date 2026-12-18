@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.5.0](https://github.com/itsrodio/lora-studio/compare/v1.4.0...v1.5.0) (2026-12-18)
+
+
+### 🚀 Features
+
+* **apple:** add Apple Silicon GPU detection, Dataset Studio acceleration, and macOS builds ([#65](https://github.com/itsrodio/lora-studio/issues/65)) ([73ff839](https://github.com/itsrodio/lora-studio/commit/73ff8395a311ffad6fbc75914f8f578175e41deb))
+* **headless:** add atomic self-updater, update CLI, and unified WebUI updates ([#68](https://github.com/itsrodio/lora-studio/issues/68)) ([9f26aa0](https://github.com/itsrodio/lora-studio/commit/9f26aa04d49d031b4ae71541b634147f3e5a6d98))
+* **headless:** add Linux aarch64 builds, DGX Spark support, and default port 8420     ([#63](https://github.com/itsrodio/lora-studio/issues/63)) ([80660df](https://github.com/itsrodio/lora-studio/commit/80660df915d4323648648efa7823ea8975b0e7e2))
+* **remote:** add Remote Headless GPU runner, 1-click pairing, and remote GPU status UI ([#70](https://github.com/itsrodio/lora-studio/issues/70)) ([125c76b](https://github.com/itsrodio/lora-studio/commit/125c76bc7392f3e99b655c35555359c9eb3e0197))
+* **remote:** expand host URL auto-detection for Vast.ai, HF Spaces, Tailscale, and public URL overrides ([#71](https://github.com/itsrodio/lora-studio/issues/71)) ([4ddc749](https://github.com/itsrodio/lora-studio/commit/4ddc7491717a2d4d4760d027dd8935b14f09136e))
+* **training:** add TrainingBackend abstraction and Apple Silicon mflux runner ([#66](https://github.com/itsrodio/lora-studio/issues/66)) ([740f050](https://github.com/itsrodio/lora-studio/commit/740f05042e1d7e9f91c5c92c647c1c69220280cd))
+
+
+### 🐛 Bug Fixes
+
+* **backend:** avoid interpolating token env var in startup warning ([#74](https://github.com/itsrodio/lora-studio/issues/74)) ([0f59bce](https://github.com/itsrodio/lora-studio/commit/0f59bce7d4bf887a6f0eff17c1abfc627cf61255))
+* **headless:** harden cloud installer, launcher env isolation, and bundled uv discovery ([#72](https://github.com/itsrodio/lora-studio/issues/72)) ([2e2167b](https://github.com/itsrodio/lora-studio/commit/2e2167bbae9e6d01864777ef5b7f88a14cbf0fdc))
+* **macos:** enable ad-hoc code signing and document Sequoia Gatekeeper steps ([#67](https://github.com/itsrodio/lora-studio/issues/67)) ([ff6319e](https://github.com/itsrodio/lora-studio/commit/ff6319e9b9699eeb51fe32988cff62e037e235a3))
+* **remote:** authenticate Headless WebUI SSE/media via HttpOnly session cookie and add token unlock screen ([#73](https://github.com/itsrodio/lora-studio/issues/73)) ([ab31f04](https://github.com/itsrodio/lora-studio/commit/ab31f04e4664a8fe72473ee8b11fb6ff53346ab2))
+
+
+### 🎨 UI
+
+* **headless:** add ASCII banner and colorized output to install.sh ([#69](https://github.com/itsrodio/lora-studio/issues/69)) ([48aa3b3](https://github.com/itsrodio/lora-studio/commit/48aa3b3fa500626d215c71c618b6bba4472a9d64))
+
+
+### ⚙️ CI
+
+* **workflows:** harden release workflow and add CodeQL advanced setup ([#75](https://github.com/itsrodio/lora-studio/issues/75)) ([5bc0ae6](https://github.com/itsrodio/lora-studio/commit/5bc0ae600d60b275d8fcbdf422d120675f6596df))
+
 ## [1.4.0](https://github.com/itsrodio/lora-studio/compare/v1.3.0...v1.4.0) (2026-12-18)
 
 
