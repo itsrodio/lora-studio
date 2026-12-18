@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -16,6 +18,12 @@ import yaml
 from fastapi.testclient import TestClient
 
 from backend.app import create_app
+from backend.db import init_db
+from backend.system.auth import (
+    generate_host_api_token,
+    invalidate_host_api_token_cache,
+    revoke_host_api_token,
+)
 from backend.system.updater import (
     RESTART_EXIT_CODE,
     detect_platform_key,
@@ -316,3 +324,133 @@ def test_install_script_cli_ui_and_no_color_support() -> None:
 
     if sys.platform.startswith("linux"):
         subprocess.run(["bash", "-n", str(install_sh)], check=True)
+
+
+def test_install_script_cloud_hardening() -> None:
+    install_sh = _REPO_ROOT / "scripts" / "install.sh"
+    raw = install_sh.read_bytes()
+    assert b"\r\n" not in raw
+
+    text = raw.decode("utf-8")
+    assert "/usr/local/bin" in text
+    assert "$(id -u)" in text
+    assert "wget" in text
+    assert "ca-certificates" in text
+    assert "unset VIRTUAL_ENV CONDA_PREFIX" in text
+    assert "LORA_STUDIO_UV_BIN" in text
+    assert "LORA_STUDIO_DATA_DIR" in text
+    assert "8420" in text
+    assert "ssh -L 8420:127.0.0.1:8420" in text
+
+
+def test_find_uv_discovers_bundled_headless_binary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend.system.ml_runtime.venv import find_uv
+
+    bin_name = "uv.exe" if sys.platform == "win32" else "uv"
+    install_dir = tmp_path / "headless-install"
+    expected_uv = install_dir / "current" / "bin" / bin_name
+    expected_uv.parent.mkdir(parents=True)
+    expected_uv.write_text("#!/bin/sh\n", encoding="utf-8")
+
+    empty_home = tmp_path / "empty-home"
+    empty_home.mkdir()
+
+    monkeypatch.delenv("LORA_STUDIO_UV_BIN", raising=False)
+    monkeypatch.setenv("LORA_STUDIO_INSTALL_DIR", str(install_dir))
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    monkeypatch.setattr(Path, "home", classmethod(lambda _cls: empty_home))
+
+    assert find_uv() == str(expected_uv)
+
+
+def test_uv_and_installer_subprocesses_strip_inherited_python_env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend.runners.engine_installer.manager import TrainingEngineManager
+    from backend.system.ml_runtime.manager import MlRuntimeManager
+    from backend.system.updater.core import run_uv_sync_for_release
+
+    inherited_keys = (
+        "VIRTUAL_ENV",
+        "CONDA_PREFIX",
+        "CONDA_DEFAULT_ENV",
+        "PYTHONHOME",
+        "PYTHONPATH",
+    )
+    for key in inherited_keys:
+        monkeypatch.setenv(key, f"/foreign/{key.lower()}")
+
+    captured_envs: list[dict[str, str]] = []
+
+    class _FakeProc:
+        def __init__(self) -> None:
+            self.pid = 12345
+            self.stdout = io.StringIO("")
+
+        def poll(self) -> int:
+            return 0
+
+        def wait(self, timeout: float | None = None) -> int:
+            _ = timeout
+            return 0
+
+    def _fake_popen(*_args: object, **kwargs: object) -> _FakeProc:
+        env = kwargs.get("env")
+        assert isinstance(env, dict)
+        captured_envs.append(dict(env))
+        return _FakeProc()
+
+    monkeypatch.setattr(subprocess, "Popen", _fake_popen)
+
+    run_uv_sync_for_release(tmp_path / "uv", tmp_path / "backend")
+
+    loop = asyncio.new_event_loop()
+    try:
+        ml_mgr = MlRuntimeManager()
+        ml_mgr._run_cmd(loop, ["uv", "--version"], "Checking uv...", 0, 10)
+
+        engine_mgr = TrainingEngineManager()
+        engine_mgr._run_cmd(
+            loop,
+            ["uv", "--version"],
+            stage="preparing",
+            step_msg="Checking uv...",
+            start_pct=0,
+            end_pct=10,
+        )
+    finally:
+        loop.close()
+
+    assert len(captured_envs) == 3
+    for env in captured_envs:
+        for key in inherited_keys:
+            assert key not in env
+
+
+def test_cli_main_suppresses_no_token_warning_when_db_token_configured(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import backend
+
+    monkeypatch.setenv("LORA_STUDIO_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("LORA_STUDIO_API_TOKEN", raising=False)
+    invalidate_host_api_token_cache()
+    init_db()
+    generate_host_api_token()
+
+    monkeypatch.setattr(backend.uvicorn, "run", lambda *_a, **_kw: None)
+    monkeypatch.setattr(backend, "is_restart_requested", lambda: False)
+
+    backend.main(["--host", "0.0.0.0", "--port", "8420"])
+    assert "without --token" not in capsys.readouterr().err
+
+    revoke_host_api_token()
+    backend.main(["--host", "0.0.0.0", "--port", "8420"])
+    assert "without --token" in capsys.readouterr().err
+    invalidate_host_api_token_cache()

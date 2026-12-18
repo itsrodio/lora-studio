@@ -13,6 +13,7 @@ from backend.config import get_engines_dir
 from backend.process_utils import (
     apply_no_color_env,
     clean_subprocess_line,
+    strip_inherited_python_env,
     terminate_process_tree,
 )
 from backend.runners.ai_toolkit.config_builder import (
@@ -70,8 +71,7 @@ def run_ai_toolkit_subprocess(
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     if venv_dir is not None:
-        env.pop("PYTHONPATH", None)
-        env.pop("PYTHONHOME", None)
+        strip_inherited_python_env(env)
         env["VIRTUAL_ENV"] = str(venv_dir)
         bin_dir = venv_dir / ("Scripts" if sys.platform == "win32" else "bin")
         if bin_dir.is_dir():

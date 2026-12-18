@@ -2,9 +2,25 @@
 set -euo pipefail
 
 REPO="itsrodio/lora-studio"
-INSTALL_DIR="${LORA_STUDIO_DIR:-$HOME/.local/share/lora-studio}"
-BIN_DIR="${LORA_STUDIO_BIN_DIR:-$HOME/.local/bin}"
 VERSION="${LORA_STUDIO_VERSION:-latest}"
+
+CUSTOM_INSTALL_DIR=0
+if [ -n "${LORA_STUDIO_DIR:-}" ]; then
+  CUSTOM_INSTALL_DIR=1
+  INSTALL_DIR="${LORA_STUDIO_DIR}"
+else
+  INSTALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/lora-studio"
+fi
+
+if [ -n "${LORA_STUDIO_BIN_DIR:-}" ]; then
+  BIN_DIR="${LORA_STUDIO_BIN_DIR}"
+elif [ "$(id -u)" -eq 0 ] && { [ -w /usr/local/bin ] || { [ ! -e /usr/local/bin ] && [ -w /usr/local ]; }; }; then
+  BIN_DIR="/usr/local/bin"
+elif [ -d /usr/local/bin ] && [ -w /usr/local/bin ]; then
+  BIN_DIR="/usr/local/bin"
+else
+  BIN_DIR="$HOME/.local/bin"
+fi
 
 # Color detection following https://no-color.org/
 USE_COLOR=0
@@ -110,11 +126,45 @@ case "$RAW_ARCH" in
     ;;
 esac
 
-for cmd in curl tar; do
-  if ! command -v "$cmd" >/dev/null 2>&1; then
-    die "Required command '${cmd}' was not found in PATH."
+if ! command -v tar >/dev/null 2>&1; then
+  die "Required command 'tar' was not found in PATH. Install it first (e.g.: apt-get update && apt-get install -y tar)."
+fi
+
+DOWNLOADER=""
+if command -v curl >/dev/null 2>&1; then
+  DOWNLOADER="curl"
+elif command -v wget >/dev/null 2>&1; then
+  DOWNLOADER="wget"
+else
+  die "Neither 'curl' nor 'wget' was found in PATH. Install one first (e.g.: apt-get update && apt-get install -y curl ca-certificates)."
+fi
+
+download_file() {
+  local url="$1"
+  local dest="$2"
+  local rc=0
+  if [ "$DOWNLOADER" = "curl" ]; then
+    set +e
+    curl -fsSL "$url" -o "$dest"
+    rc=$?
+    set -e
+    if [ "$rc" -eq 60 ] || [ "$rc" -eq 77 ]; then
+      die "HTTPS certificate verification failed (curl exit ${rc}). Install CA certificates (e.g.: apt-get update && apt-get install -y ca-certificates)."
+    elif [ "$rc" -ne 0 ]; then
+      die "Download failed from ${url} (curl exit ${rc})."
+    fi
+  else
+    set +e
+    wget -qO "$dest" "$url"
+    rc=$?
+    set -e
+    if [ "$rc" -eq 5 ]; then
+      die "HTTPS certificate verification failed (wget exit ${rc}). Install CA certificates (e.g.: apt-get update && apt-get install -y ca-certificates)."
+    elif [ "$rc" -ne 0 ]; then
+      die "Download failed from ${url} (wget exit ${rc})."
+    fi
   fi
-done
+}
 
 ARCHIVE_NAME="lora-studio-headless-linux-${ARCH}.tar.gz"
 if [ "$VERSION" = "latest" ]; then
@@ -134,7 +184,10 @@ mkdir -p "${INSTALL_DIR}/releases" "$BIN_DIR"
 STAGE_DIR="$(mktemp -d "${INSTALL_DIR}/releases/.tmp.XXXXXX")"
 trap 'rm -rf "$STAGE_DIR"' EXIT
 
-curl -fsSL "$ARCHIVE_URL" | tar -xz -C "$STAGE_DIR"
+ARCHIVE_FILE="$STAGE_DIR/.bundle.tar.gz"
+download_file "$ARCHIVE_URL" "$ARCHIVE_FILE"
+tar -xzf "$ARCHIVE_FILE" -C "$STAGE_DIR"
+rm -f "$ARCHIVE_FILE"
 
 if [ "$VERSION" = "latest" ]; then
   PKG_VER="$(sed -n 's/^version = "\(.*\)"/\1/p' "$STAGE_DIR/backend/pyproject.toml" | head -n 1 || true)"
@@ -149,6 +202,7 @@ fi
 ok "Extracted release ${RELEASE_TAG}"
 
 step 2 4 "Syncing Python environment with bundled uv (${RELEASE_TAG})..."
+unset VIRTUAL_ENV CONDA_PREFIX CONDA_DEFAULT_ENV PYTHONHOME PYTHONPATH
 "$STAGE_DIR/bin/uv" sync --directory "$STAGE_DIR/backend" --locked --no-dev
 ok "Python environment ready"
 
@@ -164,12 +218,18 @@ mv -Tf "$TMP_LINK" "${INSTALL_DIR}/current"
 ok "Activated releases/${RELEASE_TAG} ${ICON_ARROW} current"
 
 step 4 4 "Installing launcher command..."
-cat > "$BIN_DIR/lora-studio" <<EOF
-#!/usr/bin/env bash
-set -euo pipefail
-INSTALL_DIR="${INSTALL_DIR}"
+{
+  printf '#!/usr/bin/env bash\n'
+  printf 'set -euo pipefail\n'
+  printf 'INSTALL_DIR=%q\n' "${INSTALL_DIR}"
+} > "$BIN_DIR/lora-studio"
+if [ "$CUSTOM_INSTALL_DIR" -eq 1 ]; then
+  cat >> "$BIN_DIR/lora-studio" <<'EOF'
+export LORA_STUDIO_DATA_DIR="${LORA_STUDIO_DATA_DIR:-${INSTALL_DIR}}"
 EOF
+fi
 cat >> "$BIN_DIR/lora-studio" <<'EOF'
+unset VIRTUAL_ENV CONDA_PREFIX CONDA_DEFAULT_ENV PYTHONHOME PYTHONPATH
 export LORA_STUDIO_INSTALL_DIR="${INSTALL_DIR}"
 while true; do
   CURRENT="${INSTALL_DIR}/current"
@@ -177,6 +237,7 @@ while true; do
     CURRENT="${INSTALL_DIR}"
   fi
   export LORA_STUDIO_DIST="${CURRENT}/dist"
+  export LORA_STUDIO_UV_BIN="${CURRENT}/bin/uv"
   set +e
   "${CURRENT}/bin/uv" run --directory "${CURRENT}/backend" --no-sync backend "$@"
   rc=$?
@@ -203,9 +264,28 @@ printf '    %slora-studio update%s                       %s# update headless ins
 printf '    %slora-studio update --check%s               %s# check for available updates%s\n' "${CYAN}" "${RESET}" "${DIM}" "${RESET}"
 printf '  %sOverride via --port / --host or LORA_STUDIO_PORT / LORA_STUDIO_HOST.%s\n' "${DIM}" "${RESET}"
 
+printf '\n  %sCloud GPUs (RunPod / Vast.ai):%s\n' "${BOLD}" "${RESET}"
+printf '    %s• Expose TCP/HTTP port 8420 in your pod settings so --host 0.0.0.0 is reachable externally.%s\n' "${DIM}" "${RESET}"
+printf '    %s• Or keep ports private via SSH tunnel: %sssh -L 8420:127.0.0.1:8420 <user>@<host>%s\n' "${DIM}" "${CYAN}" "${RESET}"
+if [ -d /workspace ] && [ -w /workspace ]; then
+  case "$INSTALL_DIR" in
+    /workspace|/workspace/*) ;;
+    *)
+      printf '    %s• Persistent /workspace detected — to store releases & data there, run:%s\n' "${DIM}" "${RESET}"
+      printf '      %scurl -fsSL https://github.com/%s/releases/latest/download/install.sh | LORA_STUDIO_DIR=/workspace/lora-studio bash%s\n' "${CYAN}" "${REPO}" "${RESET}"
+      ;;
+  esac
+fi
+
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
   printf '\n'
   warn "${BIN_DIR} is not in your PATH. Add it with:"
   printf '    %sexport PATH="%s:$PATH"%s\n' "${BOLD}" "${BIN_DIR}" "${RESET}"
+else
+  RESOLVED_BIN="$(command -v lora-studio 2>/dev/null || true)"
+  if [ -n "$RESOLVED_BIN" ] && [ "$RESOLVED_BIN" != "${BIN_DIR}/lora-studio" ]; then
+    printf '\n'
+    warn "Another 'lora-studio' binary at ${RESOLVED_BIN} shadows ${BIN_DIR}/lora-studio in PATH."
+  fi
 fi
 printf '\n'

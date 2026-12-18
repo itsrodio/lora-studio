@@ -17,6 +17,7 @@ from backend.path_safety import safe_subpath
 from backend.process_utils import (
     apply_no_color_env,
     clean_subprocess_line,
+    strip_inherited_python_env,
     terminate_process_tree,
 )
 from backend.runners.ai_toolkit.storage import _find_latest_safetensors, _scan_samples
@@ -150,8 +151,7 @@ def run_mflux_subprocess(
     if health.engine_path:
         venv_dir = Path(health.engine_path) / ".venv"
         if venv_dir.is_dir():
-            env.pop("PYTHONPATH", None)
-            env.pop("PYTHONHOME", None)
+            strip_inherited_python_env(env)
             env["VIRTUAL_ENV"] = str(venv_dir)
             bin_dir = venv_dir / ("Scripts" if sys.platform == "win32" else "bin")
             if bin_dir.is_dir():

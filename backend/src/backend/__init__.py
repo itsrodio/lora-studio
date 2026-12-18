@@ -8,7 +8,7 @@ import uvicorn
 
 from backend.app import app, create_app
 from backend.runners.remote.host_discovery import PUBLIC_URL_ENV_VAR
-from backend.system.auth import API_TOKEN_ENV_VAR
+from backend.system.auth import API_TOKEN_ENV_VAR, get_configured_api_token
 from backend.system.updater import RESTART_EXIT_CODE, is_restart_requested, run_cli_update
 
 DEFAULT_HOST = "127.0.0.1"
@@ -102,7 +102,11 @@ def main(argv: list[str] | None = None) -> None:
         os.environ[PUBLIC_URL_ENV_VAR] = args.public_url
     os.environ["LORA_STUDIO_ACTIVE_PORT"] = str(args.port)
 
-    if args.host not in {"127.0.0.1", "localhost", "::1"} and not args.token:
+    if (
+        args.host not in {"127.0.0.1", "localhost", "::1"}
+        and not args.token
+        and not get_configured_api_token()
+    ):
         print(
             f"[LoRA Studio] Warning: listening on {args.host} without --token / "
             f"{API_TOKEN_ENV_VAR}. Anyone who can reach port {args.port} can access the API.",
