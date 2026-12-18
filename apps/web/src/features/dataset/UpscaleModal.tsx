@@ -16,10 +16,17 @@ import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  UPSCALE_GROUP_LABELS,
+  UPSCALE_GROUP_ORDER,
+  UPSCALE_MODELS,
+} from "@/features/dataset/upscale/upscaleOptions";
 import {
   WorkerJobProgressCard,
   WorkerModalFooter,
@@ -47,13 +54,6 @@ interface UpscaleModalProps {
   onItemUpdated: (item: DatasetItem) => void;
   onCompleted: () => void;
 }
-
-const UPSCALE_MODELS: Array<{ value: NonNullable<UpscaleStartRequest["model"]>; label: string }> = [
-  { value: "realesrgan_x2", label: "Real-ESRGAN 2× (AI · Natural Photos)" },
-  { value: "realesrgan_x4", label: "Real-ESRGAN 4× (AI · Heavy Upscale)" },
-  { value: "ultrasharp_x4", label: "4x-UltraSharp (AI · Crisp Details)" },
-  { value: "lanczos", label: "Fast Lanczos + Sharpen (Offline · No GPU)" },
-];
 
 export function UpscaleModal({
   open,
@@ -100,6 +100,7 @@ export function UpscaleModal({
   ) as NonNullable<UpscaleStartRequest["model"]>;
   const effectiveScale = manualScale ?? activeProfile?.scale ?? 2;
   const selectedModelCap = modelCapMap.get(effectiveModel);
+  const selectedModelOption = UPSCALE_MODELS.find((o) => o.value === effectiveModel);
 
   const handleTierChange = (nextTier: QualitySpeedTier) => {
     setQualityTier(nextTier);
@@ -215,29 +216,40 @@ export function UpscaleModal({
                 disabled={isRunning || (hideUnsupported && filteredModels.visible.length <= 1)}
               >
                 <SelectTrigger id="upscale-model" className="w-full">
-                  <SelectValue>
-                    {UPSCALE_MODELS.find((o) => o.value === effectiveModel)?.label ??
-                      effectiveModel}
-                  </SelectValue>
+                  <SelectValue>{selectedModelOption?.label ?? effectiveModel}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {filteredModels.visible.map((opt) => {
-                    const cap = modelCapMap.get(opt.value);
-                    const tag =
-                      cap?.support === "unsupported"
-                        ? " · Unsupported"
-                        : cap?.support === "warning"
-                          ? " · Slow on CPU"
-                          : "";
+                  {UPSCALE_GROUP_ORDER.map((group) => {
+                    const groupItems = filteredModels.visible.filter((o) => o.group === group);
+                    if (groupItems.length === 0) return null;
                     return (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                        {tag}
-                      </SelectItem>
+                      <SelectGroup key={group}>
+                        <SelectLabel>{UPSCALE_GROUP_LABELS[group]}</SelectLabel>
+                        {groupItems.map((opt) => {
+                          const cap = modelCapMap.get(opt.value);
+                          const tag =
+                            cap?.support === "unsupported"
+                              ? " · Unsupported"
+                              : cap?.support === "warning"
+                                ? " · Slow on CPU"
+                                : "";
+                          return (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                              {tag}
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectGroup>
                     );
                   })}
                 </SelectContent>
               </Select>
+              {selectedModelOption?.description && (
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  {selectedModelOption.description}
+                </p>
+              )}
               {selectedModelCap?.reason && (
                 <p
                   className={`text-[11px] leading-snug ${
