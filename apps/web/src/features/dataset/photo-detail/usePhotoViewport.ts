@@ -6,7 +6,7 @@ interface UsePhotoViewportParams {
   itemSyncKey: string;
   imageWidth: number;
   imageHeight: number;
-  toolMode: "view" | "crop";
+  toolMode: "view" | "crop" | "compare";
   showFilmstrip: boolean;
 }
 
@@ -127,7 +127,9 @@ export function usePhotoViewport({
     stageViewportRef,
     fittedDimensions,
     zoom,
+    setZoom,
     pan,
+    setPan,
     adjustZoom,
     zoomInStep,
     resetZoom,

@@ -240,6 +240,7 @@ export function DatasetStudio({
         tags={data.tags}
         imageRevisions={data.imageRevisions}
         isActiveTab={isActiveTab}
+        isExternalModalOpen={modalState.hasBlockingModal}
         initialToolMode={modalState.photoInitialToolMode}
         onBack={() => {
           modalState.setPhotoInitialToolMode("view");

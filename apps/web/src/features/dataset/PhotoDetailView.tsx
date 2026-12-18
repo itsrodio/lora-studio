@@ -1,6 +1,12 @@
 import { useCallback, useMemo, useState } from "react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { CompareControlsBar } from "@/features/dataset/compare/CompareControlsBar";
+import {
+  type CompareViewMode,
+  ImageCompareCanvas,
+} from "@/features/dataset/compare/ImageCompareCanvas";
+import type { LoupeMagnification } from "@/features/dataset/compare/ImageCompareLoupe";
 import { PhotoConfirmDialogs } from "@/features/dataset/photo-detail/PhotoConfirmDialogs";
 import { PhotoCropCanvas } from "@/features/dataset/photo-detail/PhotoCropCanvas";
 import { PhotoCropStrip } from "@/features/dataset/photo-detail/PhotoCropStrip";
@@ -39,6 +45,7 @@ interface PhotoDetailViewProps {
   imageRevision: number;
   imageRevisions?: Record<string, number>;
   isActiveTab: boolean;
+  isExternalModalOpen?: boolean;
   initialToolMode?: "view" | "crop";
   onBack: () => void;
   onSelectPhoto: (itemId: string) => void;
@@ -60,6 +67,7 @@ export function PhotoDetailView({
   imageRevision,
   imageRevisions,
   isActiveTab,
+  isExternalModalOpen = false,
   initialToolMode = "view",
   onBack,
   onSelectPhoto,
@@ -83,9 +91,16 @@ export function PhotoDetailView({
     enabled: isLgUp,
   });
 
-  const [toolMode, setToolMode] = useState<"view" | "crop">(initialToolMode);
+  const [toolMode, setToolMode] = useState<"view" | "crop" | "compare">(initialToolMode);
+  const [compareMode, setCompareMode] = useState<CompareViewMode>("slider");
+  const [loupeEnabled, setLoupeEnabled] = useState(false);
+  const [loupeZoom, setLoupeZoom] = useState<LoupeMagnification>(4);
   const [showCropOverlay, setShowCropOverlay] = useState(true);
   const [showFilmstrip, setShowFilmstrip] = useState(true);
+
+  const canCompareOriginal = Boolean(item.has_original_backup && item.original_url);
+  const effectiveToolMode: "view" | "crop" | "compare" =
+    toolMode === "compare" && !canCompareOriginal ? "view" : toolMode;
 
   const itemSyncKey = `${item.id}:${item.width}x${item.height}:${JSON.stringify(item.crop ?? null)}`;
 
@@ -93,7 +108,9 @@ export function PhotoDetailView({
     stageViewportRef,
     fittedDimensions,
     zoom,
+    setZoom,
     pan,
+    setPan,
     adjustZoom,
     zoomInStep,
     resetZoom,
@@ -106,7 +123,7 @@ export function PhotoDetailView({
     itemSyncKey,
     imageWidth: item.width,
     imageHeight: item.height,
-    toolMode,
+    toolMode: effectiveToolMode,
     showFilmstrip,
   });
 
@@ -208,8 +225,8 @@ export function PhotoDetailView({
 
   usePhotoDetailShortcuts({
     isActiveTab,
-    isModalOpen: confirmDeleteOpen || confirmApplyCropOpen,
-    toolMode,
+    isModalOpen: confirmDeleteOpen || confirmApplyCropOpen || isExternalModalOpen,
+    toolMode: effectiveToolMode,
     cropOrientation,
     item,
     prevItemId: prevItem?.id ?? null,
@@ -233,6 +250,12 @@ export function PhotoDetailView({
     return imageRevision > 0 ? `${base}?v=${imageRevision}` : base;
   }, [item.image_url, imageRevision]);
 
+  const originalImageUrl = useMemo(() => {
+    if (!item.original_url) return null;
+    const base = resolveApiUrl(item.original_url);
+    return imageRevision > 0 ? `${base}?v=${imageRevision}` : base;
+  }, [item.original_url, imageRevision]);
+
   const draftTags = useMemo(() => parseTags(captionDraft), [captionDraft]);
   const draftTagSet = useMemo(() => new Set(draftTags.map((t) => t.toLowerCase())), [draftTags]);
 
@@ -252,9 +275,9 @@ export function PhotoDetailView({
   const stageSection = (
     <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-muted/20">
       <PhotoStageToolbar
-        toolMode={toolMode}
+        toolMode={effectiveToolMode}
         hasCrop={Boolean(item.crop)}
-        hasOriginalBackup={item.has_original_backup}
+        hasOriginalBackup={canCompareOriginal}
         showCropOverlay={showCropOverlay}
         showFilmstrip={showFilmstrip}
         hasMultipleItems={items.length > 1}
@@ -269,7 +292,7 @@ export function PhotoDetailView({
         onToggleFilmstrip={() => setShowFilmstrip((v) => !v)}
       />
 
-      {toolMode === "crop" && (
+      {effectiveToolMode === "crop" && (
         <PhotoCropStrip
           activeAspectFamilyId={parsedCropAspect.family.id}
           cropOrientation={cropOrientation}
@@ -282,15 +305,31 @@ export function PhotoDetailView({
         />
       )}
 
+      {effectiveToolMode === "compare" && canCompareOriginal && (
+        <CompareControlsBar
+          viewMode={compareMode}
+          onViewModeChange={setCompareMode}
+          loupeEnabled={loupeEnabled}
+          onToggleLoupe={() => setLoupeEnabled((v) => !v)}
+          loupeZoom={loupeZoom}
+          onLoupeZoomChange={setLoupeZoom}
+          zoom={zoom}
+          onAdjustZoom={adjustZoom}
+          onZoomInStep={zoomInStep}
+          onResetZoom={resetZoom}
+        />
+      )}
+
       <PhotoStageContextMenu
         item={item}
-        toolMode={toolMode}
+        toolMode={effectiveToolMode}
         showCropOverlay={showCropOverlay}
         zoom={zoom}
         pan={pan}
         transforming={transforming}
         captionDraft={captionDraft}
         onToggleToolMode={() => setToolMode((m) => (m === "view" ? "crop" : "view"))}
+        onEnterCompareMode={canCompareOriginal ? () => setToolMode("compare") : undefined}
         onShowCropOverlayChange={setShowCropOverlay}
         onZoomInStep={zoomInStep}
         onAdjustZoom={adjustZoom}
@@ -302,7 +341,7 @@ export function PhotoDetailView({
         onToggleExclude={onToggleExclude}
         onRequestDelete={() => setConfirmDeleteOpen(true)}
       >
-        {toolMode === "view" ? (
+        {effectiveToolMode === "view" ? (
           <PhotoViewCanvas
             stageViewportRef={stageViewportRef}
             fittedDimensions={fittedDimensions}
@@ -316,6 +355,33 @@ export function PhotoDetailView({
             onPointerMove={onStagePointerMove}
             onPointerUp={onStagePointerUp}
             onDoubleClick={onStageDoubleClick}
+          />
+        ) : effectiveToolMode === "compare" && originalImageUrl ? (
+          <ImageCompareCanvas
+            left={{
+              id: "original",
+              label: "Original",
+              url: originalImageUrl,
+              width: item.width,
+              height: item.height,
+            }}
+            right={{
+              id: "current",
+              label: "Current",
+              sublabel: `${item.width}×${item.height}`,
+              url: imageUrl,
+              width: item.width,
+              height: item.height,
+            }}
+            viewMode={compareMode}
+            loupeEnabled={loupeEnabled}
+            loupeZoom={loupeZoom}
+            zoom={zoom}
+            pan={pan}
+            onAdjustZoom={adjustZoom}
+            onSetZoom={setZoom}
+            onPanChange={setPan}
+            onResetZoom={resetZoom}
           />
         ) : (
           <PhotoCropCanvas

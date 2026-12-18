@@ -1,4 +1,5 @@
 import {
+  Columns2,
   Copy,
   Crop,
   Eye,
@@ -33,13 +34,14 @@ import type { DatasetItem, ImageTransformRequest } from "@/lib/api";
 interface PhotoStageContextMenuProps {
   children: ReactNode;
   item: DatasetItem;
-  toolMode: "view" | "crop";
+  toolMode: "view" | "crop" | "compare";
   showCropOverlay: boolean;
   zoom: number;
   pan: { x: number; y: number };
   transforming: boolean;
   captionDraft: string;
   onToggleToolMode: () => void;
+  onEnterCompareMode?: () => void;
   onShowCropOverlayChange: (checked: boolean) => void;
   onZoomInStep: () => void;
   onAdjustZoom: (delta: number) => void;
@@ -62,6 +64,7 @@ export function PhotoStageContextMenu({
   transforming,
   captionDraft,
   onToggleToolMode,
+  onEnterCompareMode,
   onShowCropOverlayChange,
   onZoomInStep,
   onAdjustZoom,
@@ -84,6 +87,12 @@ export function PhotoStageContextMenu({
           {toolMode === "view" ? "Switch to Crop Mode" : "Switch to View Mode"}
           <ContextMenuShortcut>C</ContextMenuShortcut>
         </ContextMenuItem>
+        {item.has_original_backup && onEnterCompareMode && toolMode !== "compare" && (
+          <ContextMenuItem onClick={onEnterCompareMode}>
+            <Columns2 />
+            Compare with Original
+          </ContextMenuItem>
+        )}
         {item.crop && toolMode === "view" && (
           <ContextMenuCheckboxItem
             checked={showCropOverlay}

@@ -1,4 +1,5 @@
 import {
+  Columns2,
   Crop,
   FlipHorizontal,
   FlipVertical,
@@ -28,7 +29,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { ImageTransformRequest } from "@/lib/api";
 
 interface PhotoStageToolbarProps {
-  toolMode: "view" | "crop";
+  toolMode: "view" | "crop" | "compare";
   hasCrop: boolean;
   hasOriginalBackup: boolean;
   showCropOverlay: boolean;
@@ -36,7 +37,7 @@ interface PhotoStageToolbarProps {
   hasMultipleItems: boolean;
   zoom: number;
   transforming: boolean;
-  onToolModeChange: (mode: "view" | "crop") => void;
+  onToolModeChange: (mode: "view" | "crop" | "compare") => void;
   onRunTransform: (req: ImageTransformRequest) => Promise<void>;
   onToggleCropOverlay: () => void;
   onAdjustZoom: (delta: number) => void;
@@ -71,7 +72,7 @@ export function PhotoStageToolbar({
           spacing={0}
           value={[toolMode]}
           onValueChange={(vals) => {
-            const next = vals[0] as "view" | "crop" | undefined;
+            const next = vals[0] as "view" | "crop" | "compare" | undefined;
             if (next) onToolModeChange(next);
           }}
         >
@@ -83,6 +84,12 @@ export function PhotoStageToolbar({
             <Crop className="size-3" />
             Crop
           </ToggleGroupItem>
+          {hasOriginalBackup && (
+            <ToggleGroupItem value="compare" className="text-xs">
+              <Columns2 className="size-3" />
+              Compare
+            </ToggleGroupItem>
+          )}
         </ToggleGroup>
 
         <Separator orientation="vertical" className="hidden h-4 sm:block" />
