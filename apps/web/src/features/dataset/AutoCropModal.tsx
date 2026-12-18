@@ -17,10 +17,20 @@ import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  ASPECT_OPTIONS,
+  AUTOCROP_GROUP_LABELS,
+  AUTOCROP_GROUP_ORDER,
+  AUTOCROP_MODEL_OPTIONS,
+  FRAMING_PRESET_OPTIONS,
+  isYoloAutoCropModel,
+} from "@/features/dataset/autocrop/autocropOptions";
 import { Slider } from "@/components/ui/slider";
 import {
   WorkerJobProgressCard,
@@ -48,25 +58,6 @@ interface AutoCropModalProps {
   onCompleted: () => void;
 }
 
-const MODEL_OPTIONS: Array<{ value: NonNullable<AutoCropStartRequest["model"]>; label: string }> = [
-  { value: "florence2", label: "Florence-2 Subject Grounding (AI · Best)" },
-  { value: "heuristic", label: "Fast Local Saliency (Offline · No GPU)" },
-];
-
-const ASPECT_OPTIONS: Array<{ value: NonNullable<AutoCropStartRequest["aspect"]>; label: string }> =
-  [
-    { value: "auto_bucket", label: "Auto (Closest Trainer Bucket)" },
-    { value: "1:1", label: "1:1 Square" },
-    { value: "4:5", label: "4:5 Portrait" },
-    { value: "3:4", label: "3:4 Portrait" },
-    { value: "2:3", label: "2:3 Portrait" },
-    { value: "9:16", label: "9:16 Vertical" },
-    { value: "5:4", label: "5:4 Landscape" },
-    { value: "4:3", label: "4:3 Landscape" },
-    { value: "3:2", label: "3:2 Landscape" },
-    { value: "16:9", label: "16:9 Widescreen" },
-  ];
-
 export function AutoCropModal({
   open,
   datasetId,
@@ -82,6 +73,8 @@ export function AutoCropModal({
     null,
   );
   const [aspect, setAspect] = useState<NonNullable<AutoCropStartRequest["aspect"]>>("auto_bucket");
+  const [framingPreset, setFramingPreset] =
+    useState<NonNullable<AutoCropStartRequest["framing_preset"]>>("auto");
   const [subjectPrompt, setSubjectPrompt] = useState("person, face");
   const [padding, setPadding] = useState(0.18);
   const [overwriteExisting, setOverwriteExisting] = useState(false);
@@ -98,7 +91,7 @@ export function AutoCropModal({
     [capabilities],
   );
   const filteredModels = useMemo(
-    () => filterOptionsByCapability(MODEL_OPTIONS, modelCapMap, hideUnsupported),
+    () => filterOptionsByCapability(AUTOCROP_MODEL_OPTIONS, modelCapMap, hideUnsupported),
     [hideUnsupported, modelCapMap],
   );
   const desiredModel = (manualModel ?? activeProfile?.model ?? "florence2") as NonNullable<
@@ -110,6 +103,8 @@ export function AutoCropModal({
       : (pickRecommendedOption(filteredModels.visible, modelCapMap) ?? desiredModel)
   ) as NonNullable<AutoCropStartRequest["model"]>;
   const selectedModelCap = modelCapMap.get(effectiveModel);
+  const selectedModelOption = AUTOCROP_MODEL_OPTIONS.find((o) => o.value === effectiveModel);
+  const isYolo = isYoloAutoCropModel(effectiveModel);
 
   const handleTierChange = (nextTier: QualitySpeedTier) => {
     setQualityTier(nextTier);
@@ -119,6 +114,7 @@ export function AutoCropModal({
   const {
     jobStatus,
     setJobStatus,
+    systemInfo,
     runtimeReady: vlmReady,
     installStatus,
     error,
@@ -152,6 +148,8 @@ export function AutoCropModal({
       const status = await api.startAutoCrop(datasetId, {
         model: effectiveModel,
         aspect,
+        framing_preset: framingPreset,
+        confidence_threshold: 0.35,
         subject_prompt: subjectPrompt.trim() || "person, face",
         padding,
         overwrite_existing: overwriteExisting,
@@ -171,7 +169,9 @@ export function AutoCropModal({
   const isRunning = jobStatus?.status === "running";
   const isCompleted = jobStatus?.status === "completed";
   const isInstalling = installStatus?.status === "installing";
-  const needsRuntime = effectiveModel === "florence2" && vlmReady === false;
+  const onnxReady = systemInfo ? Boolean(systemInfo.environment.onnxruntime_installed) : null;
+  const needsRuntime =
+    (effectiveModel === "florence2" && vlmReady === false) || (isYolo && onnxReady === false);
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -223,34 +223,48 @@ export function AutoCropModal({
                 disabled={isRunning || (hideUnsupported && filteredModels.visible.length <= 1)}
               >
                 <SelectTrigger id="autocrop-model" className="w-full">
-                  <SelectValue>
-                    {MODEL_OPTIONS.find((o) => o.value === effectiveModel)?.label ?? effectiveModel}
-                  </SelectValue>
+                  <SelectValue>{selectedModelOption?.label ?? effectiveModel}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {filteredModels.visible.map((opt) => {
-                    const cap = modelCapMap.get(opt.value);
-                    const tag =
-                      cap?.support === "unsupported"
-                        ? " · Unsupported"
-                        : cap?.support === "warning"
-                          ? " · Slow / Low VRAM"
-                          : "";
+                  {AUTOCROP_GROUP_ORDER.map((group) => {
+                    const groupItems = filteredModels.visible.filter((o) => o.group === group);
+                    if (groupItems.length === 0) return null;
                     return (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                        {tag}
-                      </SelectItem>
+                      <SelectGroup key={group}>
+                        <SelectLabel>{AUTOCROP_GROUP_LABELS[group]}</SelectLabel>
+                        {groupItems.map((opt) => {
+                          const cap = modelCapMap.get(opt.value);
+                          const tag =
+                            cap?.support === "unsupported"
+                              ? " · Unsupported"
+                              : cap?.support === "warning"
+                                ? " · Slow / Low VRAM"
+                                : "";
+                          return (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                              {tag}
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectGroup>
                     );
                   })}
                 </SelectContent>
               </Select>
+              {selectedModelOption?.description && (
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  {selectedModelOption.description}
+                </p>
+              )}
               {selectedModelCap?.reason && (
                 <p
                   className={`text-[11px] leading-snug ${
                     selectedModelCap.support === "unsupported"
                       ? "text-destructive"
-                      : "text-amber-600 dark:text-amber-400"
+                      : selectedModelCap.support === "warning"
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-muted-foreground"
                   }`}
                 >
                   {selectedModelCap.reason}
@@ -285,18 +299,47 @@ export function AutoCropModal({
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="autocrop-subject" className="text-xs text-muted-foreground">
-                Target Subject (Florence-2)
+              <FieldLabel htmlFor="autocrop-framing" className="text-xs text-muted-foreground">
+                Framing Preset
               </FieldLabel>
-              <Input
-                id="autocrop-subject"
-                type="text"
-                value={subjectPrompt}
-                onChange={(e) => setSubjectPrompt(e.target.value)}
-                placeholder="person, face"
-                disabled={isRunning || effectiveModel !== "florence2"}
-              />
+              <Select
+                value={framingPreset}
+                onValueChange={(v) => {
+                  if (v) setFramingPreset(v as NonNullable<AutoCropStartRequest["framing_preset"]>);
+                }}
+                disabled={isRunning || effectiveModel === "heuristic"}
+              >
+                <SelectTrigger id="autocrop-framing" className="w-full">
+                  <SelectValue>
+                    {FRAMING_PRESET_OPTIONS.find((o) => o.value === framingPreset)?.label ??
+                      framingPreset}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {FRAMING_PRESET_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </Field>
+
+            {effectiveModel === "florence2" && (
+              <Field className="sm:col-span-2">
+                <FieldLabel htmlFor="autocrop-subject" className="text-xs text-muted-foreground">
+                  Target Subject (Florence-2)
+                </FieldLabel>
+                <Input
+                  id="autocrop-subject"
+                  type="text"
+                  value={subjectPrompt}
+                  onChange={(e) => setSubjectPrompt(e.target.value)}
+                  placeholder="person, face"
+                  disabled={isRunning}
+                />
+              </Field>
+            )}
           </div>
 
           <Field>
@@ -358,10 +401,16 @@ export function AutoCropModal({
 
           {needsRuntime && (
             <WorkerRuntimeInstallAlert
-              title="PyTorch + Transformers runtime not installed yet"
+              title={
+                isYolo
+                  ? "ONNX Runtime (for YOLO Auto-Crop) not installed yet"
+                  : "PyTorch + Transformers runtime not installed yet"
+              }
               description={
                 <p>
-                  Install the isolated ML runtime for Florence-2 subject grounding, or switch to{" "}
+                  {isYolo
+                    ? "Install or update the isolated ML runtime to enable ONNX YOLO face/person detection, or switch to "
+                    : "Install the isolated ML runtime for Florence-2 subject grounding, or switch to "}
                   <Button
                     type="button"
                     variant="link"
@@ -379,6 +428,7 @@ export function AutoCropModal({
               }
               installStatus={installStatus}
               isInstalling={isInstalling}
+              installButtonLabel={isYolo ? "Update ML Runtime" : undefined}
               onInstall={() => void handleInstallRuntime()}
             />
           )}

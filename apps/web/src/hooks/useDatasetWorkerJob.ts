@@ -36,6 +36,7 @@ export function useDatasetWorkerJob({
   pollStatusOnStreamError = false,
 }: UseDatasetWorkerJobOptions) {
   const [jobStatus, setJobStatus] = useState<WorkerJobStatus | null>(null);
+  const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
   const [runtimeReady, setRuntimeReady] = useState<boolean | null>(null);
   const [installStatus, setInstallStatus] = useState<RuntimeInstallStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +133,12 @@ export function useDatasetWorkerJob({
           setInstallStatus(parsed.status);
           if (parsed.status.status === "ready") {
             setRuntimeReady(true);
+            void api
+              .getSystemInfo()
+              .then((freshSys) => {
+                if (openRef.current) setSystemInfo(freshSys);
+              })
+              .catch(() => {});
             es.close();
             installSseRef.current = null;
           } else if (parsed.status.status === "failed") {
@@ -163,6 +170,7 @@ export function useDatasetWorkerJob({
     ])
       .then(([sys, rt, st]) => {
         if (!active) return;
+        setSystemInfo(sys);
         const ready = isRuntimeReadyRef.current(sys);
         setRuntimeReady(ready);
         onRuntimeDetectedRef.current?.(ready);
@@ -216,6 +224,7 @@ export function useDatasetWorkerJob({
   return {
     jobStatus,
     setJobStatus,
+    systemInfo,
     runtimeReady,
     installStatus,
     error,
