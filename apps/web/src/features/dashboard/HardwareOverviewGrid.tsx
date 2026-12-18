@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Cpu, HardDrive, Thermometer, Zap } from "lucide-react";
+import { Cpu, Gauge, HardDrive, Thermometer, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -102,15 +102,17 @@ export function HardwareOverviewGrid({ systemInfo }: HardwareOverviewGridProps) 
             </div>
 
             <div className="grid grid-cols-3 gap-3">
-              <Card size="sm" className="bg-muted/30">
+              <Card size="sm" className={vendorTheme.statCardClass}>
                 <CardContent className="space-y-1">
-                  <div className="text-[11px] text-muted-foreground">GPU Load</div>
+                  <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <Gauge className="size-3" /> GPU Load
+                  </div>
                   <div className="text-lg font-semibold tabular-nums">
                     {gpu.utilization_pct ?? "—"}%
                   </div>
                 </CardContent>
               </Card>
-              <Card size="sm" className="bg-muted/30">
+              <Card size="sm" className={vendorTheme.statCardClass}>
                 <CardContent className="space-y-1">
                   <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
                     <Thermometer className="size-3" /> Temp
@@ -120,7 +122,7 @@ export function HardwareOverviewGrid({ systemInfo }: HardwareOverviewGridProps) 
                   </div>
                 </CardContent>
               </Card>
-              <Card size="sm" className="bg-muted/30">
+              <Card size="sm" className={vendorTheme.statCardClass}>
                 <CardContent className="space-y-1">
                   <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
                     <Zap className="size-3" /> Power

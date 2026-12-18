@@ -7,6 +7,7 @@ export interface GpuVendorTheme {
   dotClass: string;
   badgeClass: string;
   cardAccentClass: string;
+  statCardClass: string;
 }
 
 const GPU_VENDOR_THEMES: Record<GpuVendor, GpuVendorTheme> = {
@@ -16,6 +17,7 @@ const GPU_VENDOR_THEMES: Record<GpuVendor, GpuVendorTheme> = {
     badgeClass: "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
     cardAccentClass:
       "ring-emerald-500/25 bg-gradient-to-br from-emerald-500/[0.05] via-transparent to-transparent",
+    statCardClass: "bg-emerald-500/[0.04] ring-emerald-500/15",
   },
   amd: {
     label: "AMD",
@@ -23,6 +25,7 @@ const GPU_VENDOR_THEMES: Record<GpuVendor, GpuVendorTheme> = {
     badgeClass: "border-red-500/30 bg-red-500/15 text-red-600 dark:text-red-400",
     cardAccentClass:
       "ring-red-500/25 bg-gradient-to-br from-red-500/[0.06] via-transparent to-transparent",
+    statCardClass: "bg-red-500/[0.04] ring-red-500/15",
   },
   intel: {
     label: "Intel",
@@ -30,6 +33,7 @@ const GPU_VENDOR_THEMES: Record<GpuVendor, GpuVendorTheme> = {
     badgeClass: "border-sky-500/30 bg-sky-500/15 text-sky-600 dark:text-sky-400",
     cardAccentClass:
       "ring-sky-500/25 bg-gradient-to-br from-sky-500/[0.05] via-transparent to-transparent",
+    statCardClass: "bg-sky-500/[0.04] ring-sky-500/15",
   },
   apple: {
     label: "Apple",
@@ -37,12 +41,14 @@ const GPU_VENDOR_THEMES: Record<GpuVendor, GpuVendorTheme> = {
     badgeClass: "border-zinc-500/30 bg-zinc-500/15 text-zinc-600 dark:text-zinc-300",
     cardAccentClass:
       "ring-zinc-400/25 bg-gradient-to-br from-zinc-400/[0.05] via-transparent to-transparent",
+    statCardClass: "bg-zinc-400/[0.05] ring-zinc-400/15",
   },
   cpu: {
     label: "CPU",
     dotClass: "bg-emerald-500 shadow-[0_0_8px_#10b981]",
     badgeClass: "border-border bg-secondary text-secondary-foreground",
     cardAccentClass: "",
+    statCardClass: "bg-muted/30",
   },
 };
 
