@@ -46,6 +46,7 @@ from backend.dataset.schemas.core import (
 )
 from backend.dataset.schemas.jobs import (
     AutoCropAspect,
+    AutoCropFramingPreset,
     AutoCropJobStatus,
     AutoCropModel,
     AutoCropStartRequest,
@@ -69,6 +70,7 @@ from backend.dataset.schemas.jobs import (
 __all__ = [
     "AnalyzeDatasetResult",
     "AutoCropAspect",
+    "AutoCropFramingPreset",
     "AutoCropJobStatus",
     "AutoCropModel",
     "AutoCropStartRequest",

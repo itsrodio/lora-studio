@@ -100,6 +100,7 @@ def run_vlm_install_steps(
             "protobuf",
             "safetensors",
             "spandrel",
+            "onnxruntime",
         ]
         install_bnb = gpu_vendor == "nvidia" or (
             gpu_vendor == "amd" and sys.platform.startswith("linux")

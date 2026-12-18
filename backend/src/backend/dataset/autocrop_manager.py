@@ -59,6 +59,8 @@ class AutoCropManager(BaseDatasetWorkerManager[AutoCropJobStatus]):
             "dataset_id": dataset_id,
             "model": req.model,
             "aspect": req.aspect,
+            "framing_preset": req.framing_preset,
+            "confidence_threshold": req.confidence_threshold,
             "subject_prompt": req.subject_prompt,
             "padding": req.padding,
             "offline_first": settings.hf_offline_first,

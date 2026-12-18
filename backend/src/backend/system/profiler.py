@@ -57,6 +57,7 @@ def _collect_environment() -> EnvironmentInfo:
     transformers_installed = bool(ml_info["transformers_installed"])
     bitsandbytes_installed = bool(ml_info["bitsandbytes_installed"])
     spandrel_installed = bool(ml_info["spandrel_installed"])
+    onnxruntime_installed = bool(ml_info.get("onnxruntime_installed", False))
 
     if not torch_installed and importlib.util.find_spec("torch") is not None:
         torch_installed = True
@@ -74,6 +75,8 @@ def _collect_environment() -> EnvironmentInfo:
         bitsandbytes_installed = importlib.util.find_spec("bitsandbytes") is not None
     if not spandrel_installed:
         spandrel_installed = importlib.util.find_spec("spandrel") is not None
+    if not onnxruntime_installed:
+        onnxruntime_installed = importlib.util.find_spec("onnxruntime") is not None
 
     from backend.runners.engine_installer import inspect_ai_toolkit_engine
 
@@ -90,6 +93,7 @@ def _collect_environment() -> EnvironmentInfo:
         transformers_installed=transformers_installed,
         bitsandbytes_installed=bitsandbytes_installed,
         spandrel_installed=spandrel_installed,
+        onnxruntime_installed=onnxruntime_installed,
         ml_venv_path=ml_info["python_path"],
         ai_toolkit_installed=engine_health.installed,
         ai_toolkit_ready=engine_health.ready,

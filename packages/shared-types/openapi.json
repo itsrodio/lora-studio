@@ -3186,6 +3186,10 @@
             "type": "string",
             "enum": [
               "florence2",
+              "yolo_face",
+              "yolo_person",
+              "yolo_anime_face",
+              "yolo_anime_person",
               "heuristic"
             ],
             "title": "Model",
@@ -3207,6 +3211,24 @@
             ],
             "title": "Aspect",
             "default": "auto_bucket"
+          },
+          "framing_preset": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "headshot",
+              "upper_body",
+              "full_body"
+            ],
+            "title": "Framing Preset",
+            "default": "auto"
+          },
+          "confidence_threshold": {
+            "type": "number",
+            "maximum": 0.9,
+            "minimum": 0.1,
+            "title": "Confidence Threshold",
+            "default": 0.35
           },
           "subject_prompt": {
             "type": "string",
@@ -5408,6 +5430,11 @@
           "spandrel_installed": {
             "type": "boolean",
             "title": "Spandrel Installed",
+            "default": false
+          },
+          "onnxruntime_installed": {
+            "type": "boolean",
+            "title": "Onnxruntime Installed",
             "default": false
           },
           "ml_venv_path": {

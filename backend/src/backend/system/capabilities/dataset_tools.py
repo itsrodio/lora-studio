@@ -9,7 +9,13 @@ from backend.workers._upscale_registry import UPSCALE_MODEL_SPECS
 
 
 def _build_autocrop_models(*, has_gpu: bool, vram_gb: float) -> list[OptionCapability]:
+    cpu_reason = None if has_gpu else "Runs fast on CPU via ONNX Runtime (~40ms/image)."
+    yolo_caps = [
+        OptionCapability(id=model_id, support="supported", reason=cpu_reason)
+        for model_id in ("yolo_face", "yolo_person", "yolo_anime_face", "yolo_anime_person")
+    ]
     return [
+        *yolo_caps,
         OptionCapability(
             id="florence2",
             support="supported" if (has_gpu and vram_gb >= 3.5) else "unsupported",
