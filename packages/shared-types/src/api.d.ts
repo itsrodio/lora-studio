@@ -3219,7 +3219,7 @@ export interface components {
              * @default realesrgan_x2
              * @enum {string}
              */
-            model: "realesrgan_x2" | "realesrgan_x4" | "ultrasharp_x4" | "lanczos";
+            model: "realesrgan_x2" | "realesrgan_x4" | "ultrasharp_x4" | "nomos8k_sc_x4" | "lsdir_x4" | "animesharp_x4" | "realesrgan_anime_x4" | "nomos8k_dat_x4" | "nomos8k_hat_x4" | "lanczos";
             /**
              * Scale
              * @default 2
