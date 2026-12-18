@@ -5,6 +5,7 @@ import {
   EyeOff,
   FileUp,
   KeyRound,
+  Pencil,
   RefreshCw,
   Trash2,
 } from "lucide-react";
@@ -61,6 +62,8 @@ export function RemoteClientPanel({ backendReady }: RemoteClientPanelProps) {
       </div>
     );
   }
+
+  const showingSavedSpoiler = client.hasSavedToken && !client.editingToken;
 
   return (
     <>
@@ -198,7 +201,7 @@ export function RemoteClientPanel({ backendReady }: RemoteClientPanelProps) {
           </div>
 
           <div className="flex items-center gap-1.5">
-            {client.hasSavedToken ? (
+            {showingSavedSpoiler ? (
               <InputGroup className="flex-1">
                 <Tooltip>
                   <TooltipTrigger
@@ -267,18 +270,47 @@ export function RemoteClientPanel({ backendReady }: RemoteClientPanelProps) {
               </InputGroup>
             )}
 
-            {client.hasSavedToken && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={client.saving}
-                onClick={() => client.setConfirmClearOpen(true)}
-                title="Remove saved token"
-              >
-                <Trash2 className="size-3.5" />
-                Clear
-              </Button>
+            {showingSavedSpoiler ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={client.saving}
+                  onClick={() => {
+                    client.setTokenInput("");
+                    client.setEditingToken(true);
+                  }}
+                >
+                  <Pencil className="size-3.5" />
+                  Replace
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={client.saving}
+                  onClick={() => client.setConfirmClearOpen(true)}
+                  title="Remove saved token"
+                >
+                  <Trash2 className="size-3.5" />
+                  Clear
+                </Button>
+              </>
+            ) : (
+              client.hasSavedToken && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    client.setTokenInput("");
+                    client.setEditingToken(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+              )
             )}
           </div>
           <FieldDescription className="text-xs">
@@ -287,26 +319,51 @@ export function RemoteClientPanel({ backendReady }: RemoteClientPanelProps) {
           </FieldDescription>
         </Field>
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!backendReady || client.probing}
-            onClick={() => void client.handleTestConnection()}
-          >
-            {client.probing ? <Spinner className="size-3.5" /> : <RefreshCw className="size-3.5" />}
-            Test Connection
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!backendReady || client.saving}
-            onClick={() => void client.saveAndProbe()}
-          >
-            {client.saving && <Spinner className="size-3.5" />}
-            Save &amp; Connect
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div>
+            {client.hasSavedConfig && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                disabled={!backendReady || client.saving}
+                onClick={() => client.setConfirmRemoveOpen(true)}
+              >
+                <Trash2 className="size-3.5" />
+                Remove Server
+              </Button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {client.hasUnsavedChanges && (
+              <span className="text-[11px] text-amber-600 dark:text-amber-400">Unsaved edits</span>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!backendReady || client.probing}
+              onClick={() => void client.handleTestConnection()}
+            >
+              {client.probing ? (
+                <Spinner className="size-3.5" />
+              ) : (
+                <RefreshCw className="size-3.5" />
+              )}
+              Test Connection
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!backendReady || client.saving}
+              onClick={() => void client.saveAndProbe()}
+            >
+              {client.saving && <Spinner className="size-3.5" />}
+              Save &amp; Connect
+            </Button>
+          </div>
         </div>
 
         {client.probe && (
@@ -340,6 +397,32 @@ export function RemoteClientPanel({ backendReady }: RemoteClientPanelProps) {
             >
               {client.saving && <Spinner className="size-3.5" />}
               Remove token
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={client.confirmRemoveOpen} onOpenChange={client.setConfirmRemoveOpen}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove Remote GPU configuration?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This clears the saved remote URL, display label, and API Bearer token, and disables
+              Remote GPU execution.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel size="sm" disabled={client.saving}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              size="sm"
+              disabled={client.saving}
+              onClick={() => void client.handleRemoveServer()}
+            >
+              {client.saving && <Spinner className="size-3.5" />}
+              Remove server
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

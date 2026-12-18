@@ -17,7 +17,7 @@ from PIL import Image
 from starlette.websockets import WebSocketDisconnect
 
 from backend import parse_cli_args
-from backend.app import create_app
+from backend.app import _resolve_webui_dist_dir, create_app
 from backend.process_utils import apply_no_color_env, terminate_process_tree
 from backend.runners.remote.schemas import RemoteServerProbeResponse
 from backend.runners.schemas import TrainingEngineHealth
@@ -533,3 +533,20 @@ def test_client_remote_token_reveal_and_sanitizer(api_client: TestClient) -> Non
     assert "eyJ1cmwiOi" not in cleaned
     assert "lsr_<redacted>" in cleaned
     assert "lorastudio-remote:v1:<redacted>" in cleaned
+
+
+def test_resolve_webui_dist_dir_prefers_env_and_falls_back_to_repo_dist(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    custom_dist = tmp_path / "custom_dist"
+    custom_dist.mkdir()
+    monkeypatch.setenv("LORA_STUDIO_DIST", str(custom_dist))
+    assert _resolve_webui_dist_dir() == custom_dist.resolve()
+
+    monkeypatch.delenv("LORA_STUDIO_DIST", raising=False)
+    repo_dist = Path(__file__).resolve().parents[2] / "apps" / "web" / "dist"
+    if (repo_dist / "index.html").is_file():
+        assert _resolve_webui_dist_dir() == repo_dist.resolve()
+    else:
+        assert _resolve_webui_dist_dir() is None

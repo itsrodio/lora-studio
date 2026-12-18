@@ -11,6 +11,7 @@ export function useRemoteClientSettings(backendReady: boolean) {
   const [urlInput, setUrlInput] = useState("");
   const [nameInput, setNameInput] = useState("");
   const [tokenInput, setTokenInput] = useState("");
+  const [editingToken, setEditingToken] = useState(false);
   const [showNewToken, setShowNewToken] = useState(false);
   const [pairingInput, setPairingInput] = useState("");
   const [loading, setLoading] = useState(backendReady);
@@ -18,6 +19,7 @@ export function useRemoteClientSettings(backendReady: boolean) {
   const [probing, setProbing] = useState(false);
   const [updatingRemote, setUpdatingRemote] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [probe, setProbe] = useState<RemoteServerProbeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,11 +90,13 @@ export function useRemoteClientSettings(backendReady: boolean) {
     url?: string;
     name?: string;
     token?: string;
+    clear_token?: boolean;
   }) => {
     const nextEnabled = overrides?.enabled ?? enabled;
     const nextUrl = (overrides?.url ?? urlInput).trim();
     const nextName = (overrides?.name ?? nameInput).trim();
     const nextToken = (overrides?.token ?? tokenInput).trim();
+    const nextClearToken = Boolean(overrides?.clear_token);
 
     setError(null);
     setSaving(true);
@@ -101,11 +105,12 @@ export function useRemoteClientSettings(backendReady: boolean) {
         enabled: nextEnabled,
         url: nextUrl,
         name: nextName,
-        clear_token: false,
+        clear_token: nextClearToken,
         ...(nextToken ? { token: nextToken } : {}),
       });
       syncFromConfig(updated);
       setTokenInput("");
+      setEditingToken(false);
       setShowNewToken(false);
       resetSpoiler();
       notifyRemoteServerChanged();
@@ -143,6 +148,7 @@ export function useRemoteClientSettings(backendReady: boolean) {
         url: bundle.url,
         name: bundle.name ?? nameInput,
         token: bundle.token,
+        clear_token: !bundle.token,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to import pairing config");
@@ -161,6 +167,7 @@ export function useRemoteClientSettings(backendReady: boolean) {
       const updated = await api.updateRemoteServerConfig({ clear_token: true });
       setConfig(updated);
       setTokenInput("");
+      setEditingToken(false);
       setShowNewToken(false);
       resetSpoiler();
       setConfirmClearOpen(false);
@@ -168,6 +175,33 @@ export function useRemoteClientSettings(backendReady: boolean) {
       toast.info("Cleared saved remote API token");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to clear token");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveServer = async () => {
+    setError(null);
+    setSaving(true);
+    try {
+      const updated = await api.updateRemoteServerConfig({
+        enabled: false,
+        url: "",
+        name: "",
+        clear_token: true,
+      });
+      syncFromConfig(updated);
+      setTokenInput("");
+      setEditingToken(false);
+      setShowNewToken(false);
+      setPairingInput("");
+      setProbe(null);
+      resetSpoiler();
+      setConfirmRemoveOpen(false);
+      notifyRemoteServerChanged();
+      toast.success("Remote GPU configuration removed");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to remove remote configuration");
     } finally {
       setSaving(false);
     }
@@ -227,6 +261,15 @@ export function useRemoteClientSettings(backendReady: boolean) {
     }
   };
 
+  const hasSavedToken = Boolean(config?.token_configured);
+  const hasSavedConfig = Boolean(
+    config?.url || config?.name || config?.token_configured || config?.enabled,
+  );
+  const hasUnsavedChanges =
+    Boolean(tokenInput.trim()) ||
+    urlInput.trim() !== (config?.url ?? "") ||
+    nameInput.trim() !== (config?.name ?? "");
+
   return {
     config,
     enabled,
@@ -236,6 +279,8 @@ export function useRemoteClientSettings(backendReady: boolean) {
     setNameInput,
     tokenInput,
     setTokenInput,
+    editingToken,
+    setEditingToken,
     showNewToken,
     setShowNewToken,
     pairingInput,
@@ -246,16 +291,21 @@ export function useRemoteClientSettings(backendReady: boolean) {
     updatingRemote,
     confirmClearOpen,
     setConfirmClearOpen,
+    confirmRemoveOpen,
+    setConfirmRemoveOpen,
     probe,
     error,
     spoiler,
-    hasSavedToken: Boolean(config?.token_configured),
+    hasSavedToken,
+    hasSavedConfig,
+    hasUnsavedChanges,
     maskedToken: formatMaskedRemoteToken(config?.token_preview),
     handleToggleEnabled,
     saveAndProbe,
     applyPairingPayload,
     handleImportFile,
     handleClearToken,
+    handleRemoveServer,
     handleTestConnection,
     handleRemoteUpdate,
   };
