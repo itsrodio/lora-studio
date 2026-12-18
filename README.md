@@ -69,6 +69,42 @@ Pre-built desktop installers are published on the [GitHub Releases](https://gith
 >   1. Try opening **LoRA Studio** once, then click **Done** / **Cancel** on the Gatekeeper dialog (do **not** choose _Move to Trash_).
 >   2. Open **System Settings → Privacy & Security**, scroll down to **Security**, click **Open Anyway**, and confirm with your password or Touch ID.
 
+### Headless Linux & Cloud GPUs
+
+Install and run LoRA Studio on a remote Linux server or cloud GPU pod (RunPod, Vast.ai, Lambda, DGX Spark) with a single command:
+
+```bash
+curl -fsSL https://github.com/itsrodio/lora-studio/releases/latest/download/install.sh | bash
+```
+
+When run as `root` (common in cloud pods) or when `/usr/local/bin` is writable, the `lora-studio` launcher is placed in `/usr/local/bin/lora-studio` so it is immediately available on `PATH`.
+
+- **Persistent `/workspace` storage (RunPod / Vast.ai):** Container root filesystems (`/` and `/root`) are often small or ephemeral across pod restarts. Store releases, the SQLite database, datasets, and ML engines on `/workspace`:
+
+  ```bash
+  curl -fsSL https://github.com/itsrodio/lora-studio/releases/latest/download/install.sh | LORA_STUDIO_DIR=/workspace/lora-studio bash
+
+  # Optional: keep Hugging Face and uv caches on the persistent volume too
+  export HF_HOME=/workspace/.cache/huggingface
+  export UV_CACHE_DIR=/workspace/.cache/uv
+  ```
+
+> [!IMPORTANT]
+> **Expose HTTP/TCP port `8420` in your cloud provider's pod/instance settings** (for example, on RunPod: _Edit Pod → Expose HTTP Ports → `8420`_; on Vast.ai: expose port `8420`). Listening on `--host 0.0.0.0` inside a container is not reachable from outside until the cloud proxy or firewall forwards port `8420`.
+
+- **Start for remote access & self-update:**
+
+  ```bash
+  lora-studio --host 0.0.0.0 --port 8420   # expose headless API/UI (auto-detects RunPod/Vast.ai URLs)
+  lora-studio update                       # atomic self-update to the latest release
+  ```
+
+- **Private SSH tunnel (no public ports):** Forward port `8420` over SSH and connect your local Desktop client to `http://127.0.0.1:8420`:
+
+  ```bash
+  ssh -L 8420:127.0.0.1:8420 <user>@<host>
+  ```
+
 ### System Requirements
 
 - **OS:** Windows 10/11 (64-bit), Linux (`x86_64` / `aarch64` headless), or macOS 14+ (Apple Silicon M1–M4+)
