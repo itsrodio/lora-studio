@@ -30,7 +30,18 @@ AutoCropAspect = Literal[
     "9:16",
     "16:9",
 ]
-UpscaleModel = Literal["realesrgan_x2", "realesrgan_x4", "ultrasharp_x4", "lanczos"]
+UpscaleModel = Literal[
+    "realesrgan_x2",
+    "realesrgan_x4",
+    "ultrasharp_x4",
+    "nomos8k_sc_x4",
+    "lsdir_x4",
+    "animesharp_x4",
+    "realesrgan_anime_x4",
+    "nomos8k_dat_x4",
+    "nomos8k_hat_x4",
+    "lanczos",
+]
 ExportFormat = Literal["flat", "kohya", "huggingface"]
 ExportImageFormat = Literal["original", "png", "jpg", "webp"]
 

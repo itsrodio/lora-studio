@@ -20,15 +20,15 @@ from PIL import Image, ImageFilter, ImageOps
 
 try:
     from backend.workers._common import emit
+    from backend.workers._upscale_registry import UPSCALE_MODEL_SPECS
 except ImportError:
     from _common import emit  # type: ignore[no-redef]
+    from _upscale_registry import UPSCALE_MODEL_SPECS  # type: ignore[no-redef]
 
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 _MODEL_REGISTRY: dict[str, tuple[str, str]] = {
-    "realesrgan_x2": ("ai-forever/Real-ESRGAN", "RealESRGAN_x2.pth"),
-    "realesrgan_x4": ("ai-forever/Real-ESRGAN", "RealESRGAN_x4.pth"),
-    "ultrasharp_x4": ("Kim2091/UltraSharp", "4x-UltraSharp.pth"),
+    model_id: (spec.hf_repo, spec.filename) for model_id, spec in UPSCALE_MODEL_SPECS.items()
 }
 
 
@@ -80,6 +80,57 @@ def _run_lanczos(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
         )
 
 
+def compute_padded_dimensions(
+    h: int,
+    w: int,
+    *,
+    multiple_of: int = 1,
+    minimum: int = 0,
+    square: bool = False,
+) -> tuple[int, int]:
+    """Return (pad_bottom, pad_right) needed to satisfy Spandrel size_requirements."""
+    target_h = max(h, minimum)
+    target_w = max(w, minimum)
+    if multiple_of > 1:
+        target_h = ((target_h + multiple_of - 1) // multiple_of) * multiple_of
+        target_w = ((target_w + multiple_of - 1) // multiple_of) * multiple_of
+    if square:
+        side = max(target_h, target_w)
+        target_h = side
+        target_w = side
+    return (target_h - h, target_w - w)
+
+
+def _infer_tile_with_padding(
+    model: Any,
+    tile_cpu: Any,
+    model_scale: int,
+    *,
+    device: str,
+    use_fp16: bool,
+    multiple_of: int = 1,
+    minimum: int = 0,
+    square: bool = False,
+) -> Any:
+    import torch  # type: ignore[import-not-found]
+    import torch.nn.functional as F  # type: ignore[import-not-found]
+
+    _, _, th, tw = tile_cpu.shape
+    pad_h, pad_w = compute_padded_dimensions(
+        th, tw, multiple_of=multiple_of, minimum=minimum, square=square
+    )
+    tile = tile_cpu.to(device, dtype=torch.float16 if use_fp16 else torch.float32)
+    if pad_h > 0 or pad_w > 0:
+        pad_mode = "reflect" if (pad_w < tw and pad_h < th) else "replicate"
+        tile = F.pad(tile, (0, pad_w, 0, pad_h), mode=pad_mode)
+    with torch.inference_mode():
+        out = model(tile)
+    del tile
+    if pad_h > 0 or pad_w > 0:
+        out = out[:, :, : th * model_scale, : tw * model_scale]
+    return out.clamp(0.0, 1.0).float().cpu()
+
+
 def _tiled_upscale_tensor(
     model: Any,
     cpu_tensor: Any,
@@ -89,17 +140,25 @@ def _tiled_upscale_tensor(
     use_fp16: bool,
     tile_size: int = 512,
     overlap: int = 32,
+    multiple_of: int = 1,
+    minimum: int = 0,
+    square: bool = False,
 ) -> Any:
     """Upscale a CPU float32 tensor tile-by-tile on GPU to keep VRAM bounded on large photos."""
     import torch  # type: ignore[import-not-found]
 
     _, c, h, w = cpu_tensor.shape
     if h <= tile_size and w <= tile_size:
-        tile = cpu_tensor.to(device, dtype=torch.float16 if use_fp16 else torch.float32)
-        with torch.inference_mode():
-            out_tile = model(tile).clamp(0.0, 1.0).float().cpu()
-        del tile
-        return out_tile
+        return _infer_tile_with_padding(
+            model,
+            cpu_tensor,
+            model_scale,
+            device=device,
+            use_fp16=use_fp16,
+            multiple_of=multiple_of,
+            minimum=minimum,
+            square=square,
+        )
 
     out = torch.zeros((1, c, h * model_scale, w * model_scale), dtype=torch.float32)
     step = max(64, tile_size - overlap * 2)
@@ -111,12 +170,16 @@ def _tiled_upscale_tensor(
             x1 = min(w, x + step + overlap)
             y1 = min(h, y + step + overlap)
 
-            tile = cpu_tensor[:, :, y0:y1, x0:x1].to(
-                device, dtype=torch.float16 if use_fp16 else torch.float32
+            tile_out = _infer_tile_with_padding(
+                model,
+                cpu_tensor[:, :, y0:y1, x0:x1],
+                model_scale,
+                device=device,
+                use_fp16=use_fp16,
+                multiple_of=multiple_of,
+                minimum=minimum,
+                square=square,
             )
-            with torch.inference_mode():
-                tile_out = model(tile).clamp(0.0, 1.0).float().cpu()
-            del tile
 
             valid_x0 = (x - x0) * model_scale
             valid_y0 = (y - y0) * model_scale
@@ -140,7 +203,8 @@ def _run_spandrel(items: list[dict[str, Any]], cfg: dict[str, Any], model_key: s
     import torch  # type: ignore[import-not-found]
     from huggingface_hub import hf_hub_download  # type: ignore[import-not-found]
 
-    repo_id, filename = _MODEL_REGISTRY[model_key]
+    spec = UPSCALE_MODEL_SPECS[model_key]
+    repo_id, filename = spec.hf_repo, spec.filename
     offline_first = bool(cfg.get("offline_first", True))
     req_scale = int(cfg.get("scale", 2))
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -161,6 +225,10 @@ def _run_spandrel(items: list[dict[str, Any]], cfg: dict[str, Any], model_key: s
     descriptor = spandrel.ModelLoader(device=device).load_from_file(weights_path)
     descriptor.eval()
     model_scale = int(getattr(descriptor, "scale", 4) or 4)
+    size_reqs = getattr(descriptor, "size_requirements", None)
+    multiple_of = int(getattr(size_reqs, "multiple_of", 1) or 1)
+    minimum = int(getattr(size_reqs, "minimum", 0) or 0)
+    square = bool(getattr(size_reqs, "square", False))
     use_fp16 = device == "cuda" and bool(getattr(descriptor, "supports_half", False))
     if use_fp16:
         descriptor.model.half()
@@ -184,6 +252,11 @@ def _run_spandrel(items: list[dict[str, Any]], cfg: dict[str, Any], model_key: s
                 model_scale,
                 device=device,
                 use_fp16=use_fp16,
+                tile_size=spec.tile_size,
+                overlap=spec.overlap,
+                multiple_of=multiple_of,
+                minimum=minimum,
+                square=square,
             )
             out_np = (
                 (out_tensor.squeeze(0).permute(1, 2, 0).numpy() * 255.0)

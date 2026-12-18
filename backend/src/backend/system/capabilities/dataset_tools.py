@@ -5,6 +5,7 @@ from backend.system.schemas import (
     OptionCapability,
     UpscaleProfilePreset,
 )
+from backend.workers._upscale_registry import UPSCALE_MODEL_SPECS
 
 
 def _build_autocrop_models(*, has_gpu: bool, vram_gb: float) -> list[OptionCapability]:
@@ -82,63 +83,43 @@ def _build_autocrop_profiles(*, has_gpu: bool, vram_gb: float) -> list[AutocropP
 
 
 def _build_upscale_models(*, has_gpu: bool, vram_gb: float) -> list[OptionCapability]:
-    return [
-        OptionCapability(
-            id="realesrgan_x2",
-            support="supported" if (has_gpu and vram_gb >= 3.5) else "unsupported",
-            reason_code=(
-                "ok"
-                if (has_gpu and vram_gb >= 3.5)
-                else ("cpu_slow" if not has_gpu else "insufficient_vram")
-            ),
-            reason=(
-                None
-                if (has_gpu and vram_gb >= 3.5)
-                else (
-                    "AI upscaling on CPU is very slow; use Lanczos or enable Advanced Mode."
-                    if not has_gpu
-                    else f"Requires ≥4 GB VRAM (detected {vram_gb:.1f} GB)."
+    caps: list[OptionCapability] = []
+    for spec in UPSCALE_MODEL_SPECS.values():
+        min_vram = float(spec.min_vram_gb) - 0.5
+        supported = has_gpu and vram_gb >= min_vram
+        if supported:
+            reason_code = "ok"
+            reason = None
+        elif not has_gpu:
+            if spec.min_vram_gb <= 4:
+                reason_code = "cpu_slow"
+                reason = "AI upscaling on CPU is very slow; use Lanczos or enable Advanced Mode."
+            else:
+                reason_code = "no_gpu"
+                reason = (
+                    f"{spec.name} requires an NVIDIA CUDA or AMD ROCm GPU "
+                    f"with ≥{spec.min_vram_gb} GB VRAM."
                 )
-            ),
-            recommended=has_gpu and 3.5 <= vram_gb < 5.5,
-        ),
-        OptionCapability(
-            id="realesrgan_x4",
-            support="supported" if (has_gpu and vram_gb >= 5.5) else "unsupported",
-            reason_code=(
-                "ok"
-                if (has_gpu and vram_gb >= 5.5)
-                else ("no_gpu" if not has_gpu else "insufficient_vram")
-            ),
-            reason=(
-                None
-                if (has_gpu and vram_gb >= 5.5)
-                else (
-                    "4× AI upscaling requires an NVIDIA CUDA or AMD ROCm GPU with ≥6 GB VRAM."
-                    if not has_gpu
-                    else f"4× AI upscaling requires ≥6 GB VRAM (detected {vram_gb:.1f} GB)."
-                )
-            ),
-        ),
-        OptionCapability(
-            id="ultrasharp_x4",
-            support="supported" if (has_gpu and vram_gb >= 5.5) else "unsupported",
-            reason_code=(
-                "ok"
-                if (has_gpu and vram_gb >= 5.5)
-                else ("no_gpu" if not has_gpu else "insufficient_vram")
-            ),
-            reason=(
-                None
-                if (has_gpu and vram_gb >= 5.5)
-                else (
-                    "4× UltraSharp requires an NVIDIA CUDA or AMD ROCm GPU with ≥6 GB VRAM."
-                    if not has_gpu
-                    else f"4× UltraSharp requires ≥6 GB VRAM (detected {vram_gb:.1f} GB)."
-                )
-            ),
-            recommended=has_gpu and vram_gb >= 5.5,
-        ),
+        else:
+            reason_code = "insufficient_vram"
+            reason = (
+                f"{spec.name} requires ≥{spec.min_vram_gb} GB VRAM (detected {vram_gb:.1f} GB)."
+            )
+
+        recommended = (spec.id == "realesrgan_x2" and has_gpu and 3.5 <= vram_gb < 5.5) or (
+            spec.id == "ultrasharp_x4" and has_gpu and vram_gb >= 5.5
+        )
+        caps.append(
+            OptionCapability(
+                id=spec.id,
+                support="supported" if supported else "unsupported",
+                reason_code=reason_code,
+                reason=reason,
+                recommended=recommended,
+            )
+        )
+
+    caps.append(
         OptionCapability(
             id="lanczos",
             support="unsupported" if (has_gpu and vram_gb >= 3.5) else "supported",
@@ -149,8 +130,9 @@ def _build_upscale_models(*, has_gpu: bool, vram_gb: float) -> list[OptionCapabi
                 else None
             ),
             recommended=not (has_gpu and vram_gb >= 3.5),
-        ),
-    ]
+        )
+    )
+    return caps
 
 
 def _build_upscale_profiles(*, has_gpu: bool, vram_gb: float) -> list[UpscaleProfilePreset]:
