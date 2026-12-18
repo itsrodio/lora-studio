@@ -77,6 +77,42 @@ class RuntimeInstallStatus(BaseModel):
     error: str | None = None
 
 
+HeadlessUpdatePhase = Literal[
+    "idle",
+    "unsupported",
+    "checking",
+    "up-to-date",
+    "available",
+    "downloading",
+    "syncing",
+    "ready-to-restart",
+    "restarting",
+    "error",
+]
+
+
+class HeadlessUpdateStatus(BaseModel):
+    supported: bool = False
+    can_install: bool = False
+    unsupported_reason: str | None = None
+    current_version: str = ""
+    status: HeadlessUpdatePhase = "idle"
+    available_version: str | None = None
+    release_date: str | None = None
+    release_notes: str | None = None
+    downloaded_bytes: int = 0
+    total_bytes: int | None = None
+    progress_pct: int | None = None
+    message: str = ""
+    error: str | None = None
+    last_checked_at: str | None = None
+
+
+class HeadlessRestartResponse(BaseModel):
+    restarting: bool
+    message: str
+
+
 class SystemInfoResponse(BaseModel):
     gpus: list[GpuInfo] = Field(default_factory=list)
     gpu_error: str | None = None

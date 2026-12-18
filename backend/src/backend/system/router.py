@@ -27,6 +27,8 @@ from backend.system.schemas import (
     DiagnosticReportRequest,
     DiagnosticReportResponse,
     HardwareCapabilitiesResponse,
+    HeadlessRestartResponse,
+    HeadlessUpdateStatus,
     HealthResponse,
     HfTokenRevealResponse,
     HfTokenValidationRequest,
@@ -46,6 +48,7 @@ from backend.system.settings import (
     validate_hf_token,
 )
 from backend.system.tasks import collect_active_tasks, stop_all_active_tasks
+from backend.system.updater import headless_update_manager
 
 router = APIRouter(tags=["system"])
 
@@ -283,6 +286,58 @@ def get_active_tasks() -> ActiveTasksResponse:
 )
 async def stop_active_tasks() -> ActiveTasksResponse:
     return await stop_all_active_tasks()
+
+
+@router.get(
+    "/api/system/update/status",
+    response_model=HeadlessUpdateStatus,
+    operation_id="getHeadlessUpdateStatus",
+)
+def get_headless_update_status() -> HeadlessUpdateStatus:
+    return headless_update_manager.get_status()
+
+
+@router.post(
+    "/api/system/update/check",
+    response_model=HeadlessUpdateStatus,
+    operation_id="checkHeadlessUpdate",
+)
+async def check_headless_update() -> HeadlessUpdateStatus:
+    return await asyncio.to_thread(headless_update_manager.check_for_updates_sync)
+
+
+@router.post(
+    "/api/system/update/install",
+    response_model=HeadlessUpdateStatus,
+    operation_id="installHeadlessUpdate",
+)
+async def install_headless_update() -> HeadlessUpdateStatus:
+    try:
+        return await headless_update_manager.start_install()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/api/system/update/stream", include_in_schema=False)
+async def stream_headless_update() -> StreamingResponse:
+    return StreamingResponse(
+        headless_update_manager.subscribe(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post(
+    "/api/system/update/restart",
+    response_model=HeadlessRestartResponse,
+    operation_id="restartForHeadlessUpdate",
+)
+def restart_for_headless_update() -> HeadlessRestartResponse:
+    return headless_update_manager.request_restart()
 
 
 @router.websocket("/api/system/ws")

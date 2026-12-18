@@ -34,18 +34,56 @@ else
 fi
 
 echo "==> Installing LoRA Studio (${VERSION}, linux-${ARCH}) into ${INSTALL_DIR}..."
-mkdir -p "$INSTALL_DIR" "$BIN_DIR"
+mkdir -p "${INSTALL_DIR}/releases" "$BIN_DIR"
 
-curl -fsSL "$ARCHIVE_URL" | tar -xz -C "$INSTALL_DIR"
+STAGE_DIR="$(mktemp -d "${INSTALL_DIR}/releases/.tmp.XXXXXX")"
+trap 'rm -rf "$STAGE_DIR"' EXIT
 
-echo "==> Syncing Python environment with bundled uv..."
-"$INSTALL_DIR/bin/uv" sync --directory "$INSTALL_DIR/backend" --locked --no-dev
+curl -fsSL "$ARCHIVE_URL" | tar -xz -C "$STAGE_DIR"
+
+if [ "$VERSION" = "latest" ]; then
+  PKG_VER="$(sed -n 's/^version = "\(.*\)"/\1/p' "$STAGE_DIR/backend/pyproject.toml" | head -n 1 || true)"
+  if [ -n "$PKG_VER" ]; then
+    RELEASE_TAG="v${PKG_VER}"
+  else
+    RELEASE_TAG="latest"
+  fi
+else
+  RELEASE_TAG="$VERSION"
+fi
+
+echo "==> Syncing Python environment with bundled uv (${RELEASE_TAG})..."
+"$STAGE_DIR/bin/uv" sync --directory "$STAGE_DIR/backend" --locked --no-dev
+
+RELEASE_DIR="${INSTALL_DIR}/releases/${RELEASE_TAG}"
+rm -rf "$RELEASE_DIR"
+mv "$STAGE_DIR" "$RELEASE_DIR"
+trap - EXIT
+
+TMP_LINK="${INSTALL_DIR}/.current.tmp.$$"
+ln -sfn "$RELEASE_DIR" "$TMP_LINK"
+mv -Tf "$TMP_LINK" "${INSTALL_DIR}/current"
 
 cat > "$BIN_DIR/lora-studio" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-export LORA_STUDIO_DIST="${INSTALL_DIR}/dist"
-exec "${INSTALL_DIR}/bin/uv" run --directory "${INSTALL_DIR}/backend" --no-sync backend "\$@"
+INSTALL_DIR="${INSTALL_DIR}"
+export LORA_STUDIO_INSTALL_DIR="\${INSTALL_DIR}"
+while true; do
+  CURRENT="\${INSTALL_DIR}/current"
+  if [ ! -d "\${CURRENT}" ]; then
+    CURRENT="\${INSTALL_DIR}"
+  fi
+  export LORA_STUDIO_DIST="\${CURRENT}/dist"
+  set +e
+  "\${CURRENT}/bin/uv" run --directory "\${CURRENT}/backend" --no-sync backend "\$@"
+  rc=\$?
+  set -e
+  if [ "\$rc" -ne 42 ]; then
+    exit "\$rc"
+  fi
+  echo "==> Restarting LoRA Studio after update..."
+done
 EOF
 chmod +x "$BIN_DIR/lora-studio"
 
@@ -53,6 +91,7 @@ echo ""
 echo "==> Done! Start LoRA Studio with:"
 echo "  lora-studio                                # http://127.0.0.1:8420"
 echo "  lora-studio --host 0.0.0.0 --port 8420     # remote / headless access"
+echo "  lora-studio update                         # update headless installation via CLI"
 echo "  (Override via --port or LORA_STUDIO_PORT env var)"
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
   echo "Note: add ${BIN_DIR} to your PATH:"
