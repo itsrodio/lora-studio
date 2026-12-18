@@ -296,6 +296,8 @@ export function PhotoDetailView({
         onAdjustZoom={adjustZoom}
         onResetZoom={resetZoom}
         onRunTransform={runTransform}
+        onOpenAutoCropSingle={onOpenAutoCropSingle}
+        onOpenUpscaleSingle={onOpenUpscaleSingle}
         onOpenAutotagSingle={onOpenAutotagSingle}
         onToggleExclude={onToggleExclude}
         onRequestDelete={() => setConfirmDeleteOpen(true)}
