@@ -105,8 +105,11 @@ def run_vlm_install_steps(
         install_bnb = gpu_vendor == "nvidia" or (
             gpu_vendor == "amd" and sys.platform.startswith("linux")
         )
+        install_mlx_vlm = gpu_vendor == "apple" and sys.platform == "darwin"
         if install_bnb:
             vlm_pkgs.append("bitsandbytes>=0.45.0")
+        if install_mlx_vlm:
+            vlm_pkgs.append("mlx-vlm")
         if gpu_vendor == "nvidia" and sys.platform == "win32":
             vlm_pkgs.append("triton-windows")
 
@@ -127,13 +130,16 @@ def run_vlm_install_steps(
             vlm_cmd.extend(["--constraint", str(constraints_file)])
         vlm_cmd.extend(vlm_pkgs)
 
+        extra_label = (
+            ", bitsandbytes (4-bit)"
+            if install_bnb
+            else (", mlx-vlm (4-bit MLX)" if install_mlx_vlm else "")
+        )
         try:
             manager._run_cmd(
                 loop,
                 vlm_cmd,
-                "Installing Transformers, Accelerate"
-                + (", bitsandbytes (4-bit)" if install_bnb else "")
-                + ", and VLM helpers...",
+                f"Installing Transformers, Accelerate{extra_label}, and VLM helpers...",
                 65,
                 98,
             )

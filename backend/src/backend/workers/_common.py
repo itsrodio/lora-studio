@@ -45,6 +45,41 @@ def transformers_dtype_kwarg(transformers_mod: Any) -> str:
     return "torch_dtype"
 
 
+def select_torch_device(torch_mod: Any) -> str:
+    """Return the best available PyTorch accelerator ('cuda' -> 'mps' -> 'cpu')."""
+    cuda_mod = getattr(torch_mod, "cuda", None)
+    if cuda_mod is not None and getattr(cuda_mod, "is_available", lambda: False)():
+        return "cuda"
+    backends_mod = getattr(torch_mod, "backends", None)
+    mps_mod = getattr(backends_mod, "mps", None) if backends_mod is not None else None
+    if mps_mod is not None and getattr(mps_mod, "is_available", lambda: False)():
+        return "mps"
+    return "cpu"
+
+
+def empty_device_cache(torch_mod: Any, device: str) -> None:
+    """Release cached allocator memory for CUDA or Apple Metal MPS devices."""
+    if device == "cuda":
+        cuda_mod = getattr(torch_mod, "cuda", None)
+        if cuda_mod is not None and hasattr(cuda_mod, "empty_cache"):
+            cuda_mod.empty_cache()
+    elif device == "mps":
+        mps_mod = getattr(torch_mod, "mps", None)
+        if mps_mod is not None and hasattr(mps_mod, "empty_cache"):
+            mps_mod.empty_cache()
+
+
+def select_onnx_providers(ort_mod: Any) -> list[str]:
+    """Prefer CoreML on Apple Silicon when available, falling back to CPU."""
+    available: list[str] = list(getattr(ort_mod, "get_available_providers", list)())
+    providers: list[str] = []
+    if "CoreMLExecutionProvider" in available:
+        providers.append("CoreMLExecutionProvider")
+    if "CPUExecutionProvider" in available or not providers:
+        providers.append("CPUExecutionProvider")
+    return providers
+
+
 def best_4bit_compute_dtype(torch_mod: Any) -> Any:
     """Use bfloat16 on Ampere+ GPUs, falling back to float16 on older CUDA cards."""
     if (

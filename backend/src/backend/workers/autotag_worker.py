@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 try:
+    from backend.workers._autotag_mlx import _run_qwen25vl_mlx
     from backend.workers._autotag_utils import (
         _format_worker_error,
         _heuristic_caption,
@@ -26,6 +27,7 @@ try:
     from backend.workers._autotag_wd14 import _run_wd14
     from backend.workers._common import emit, from_pretrained_cached
 except ImportError:
+    from _autotag_mlx import _run_qwen25vl_mlx  # type: ignore[no-redef]
     from _autotag_utils import (  # type: ignore[no-redef]
         _format_worker_error,
         _heuristic_caption,
@@ -88,6 +90,28 @@ def main() -> int:
                 else "SmilingWolf/wd-eva02-large-tagger-v3"
             )
             _run_wd14(items, manifest, default_model_id=default_repo)
+        elif (
+            model_name in ("qwen25vl3b", "qwen25vl")
+            and str(manifest.get("quantization") or "4bit") == "4bit"
+            and sys.platform == "darwin"
+        ):
+            if importlib.util.find_spec("mlx_vlm") is None:
+                emit(
+                    {
+                        "type": "error",
+                        "message": (
+                            f"4-bit '{model_name}' on Apple Silicon requires mlx-vlm in ml-venv. "
+                            "Click 'Install/Update ML Runtime' or switch quantization to bf16."
+                        ),
+                    }
+                )
+                return 2
+            default_repo = (
+                "Qwen/Qwen2.5-VL-3B-Instruct"
+                if model_name == "qwen25vl3b"
+                else "Qwen/Qwen2.5-VL-7B-Instruct"
+            )
+            _run_qwen25vl_mlx(items, manifest, default_model_id=default_repo)
         else:
             has_torch = importlib.util.find_spec("torch") is not None
             has_transformers = importlib.util.find_spec("transformers") is not None

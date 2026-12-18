@@ -28,6 +28,7 @@ try:
         emit,
         from_pretrained_cached,
         patch_florence2_transformers_compat,
+        select_torch_device,
         tie_florence2_weights,
         transformers_dtype_kwarg,
     )
@@ -42,6 +43,7 @@ except ImportError:
         emit,
         from_pretrained_cached,
         patch_florence2_transformers_compat,
+        select_torch_device,
         tie_florence2_weights,
         transformers_dtype_kwarg,
     )
@@ -58,8 +60,8 @@ def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     patch_florence2_transformers_compat()
 
     model_id = cfg.get("hf_model_id") or "microsoft/Florence-2-base"
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    dtype = torch.float16 if device == "cuda" else torch.float32
+    device = select_torch_device(torch)
+    dtype = torch.float16 if device != "cpu" else torch.float32
     offline_first = bool(cfg.get("offline_first", True))
 
     emit({"type": "status", "message": f"Loading {model_id} on {device} for subject detection..."})

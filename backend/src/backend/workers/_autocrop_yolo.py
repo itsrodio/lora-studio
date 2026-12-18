@@ -13,13 +13,13 @@ try:
         _compute_crop_from_bbox,
         _heuristic_detect_bbox,
     )
-    from backend.workers._common import emit
+    from backend.workers._common import emit, select_onnx_providers
 except ImportError:
     from _autocrop_geometry import (  # type: ignore[no-redef]
         _compute_crop_from_bbox,
         _heuristic_detect_bbox,
     )
-    from _common import emit  # type: ignore[no-redef]
+    from _common import emit, select_onnx_providers  # type: ignore[no-redef]
 
 
 @dataclass(frozen=True)
@@ -208,7 +208,7 @@ def _run_yolo(items: list[dict[str, Any]], cfg: dict[str, Any], model_key: str) 
     emit({"type": "status", "message": f"Loading {spec.filename} ({spec.hf_repo})..."})
     model_path = _download_onnx_cached(spec.hf_repo, spec.filename, offline_first=offline_first)
 
-    session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
+    session = ort.InferenceSession(model_path, providers=select_onnx_providers(ort))
     input_meta = session.get_inputs()[0]
     input_name = input_meta.name
     shape = getattr(input_meta, "shape", None) or [1, 3, 640, 640]

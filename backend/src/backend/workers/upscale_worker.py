@@ -19,10 +19,10 @@ from typing import Any
 from PIL import Image, ImageFilter, ImageOps
 
 try:
-    from backend.workers._common import emit
+    from backend.workers._common import emit, empty_device_cache, select_torch_device
     from backend.workers._upscale_registry import UPSCALE_MODEL_SPECS
 except ImportError:
-    from _common import emit  # type: ignore[no-redef]
+    from _common import emit, empty_device_cache, select_torch_device  # type: ignore[no-redef]
     from _upscale_registry import UPSCALE_MODEL_SPECS  # type: ignore[no-redef]
 
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -207,7 +207,7 @@ def _run_spandrel(items: list[dict[str, Any]], cfg: dict[str, Any], model_key: s
     repo_id, filename = spec.hf_repo, spec.filename
     offline_first = bool(cfg.get("offline_first", True))
     req_scale = int(cfg.get("scale", 2))
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = select_torch_device(torch)
 
     emit({"type": "status", "message": f"Loading {filename} ({repo_id})..."})
     weights_path: str
@@ -229,7 +229,7 @@ def _run_spandrel(items: list[dict[str, Any]], cfg: dict[str, Any], model_key: s
     multiple_of = int(getattr(size_reqs, "multiple_of", 1) or 1)
     minimum = int(getattr(size_reqs, "minimum", 0) or 0)
     square = bool(getattr(size_reqs, "square", False))
-    use_fp16 = device == "cuda" and bool(getattr(descriptor, "supports_half", False))
+    use_fp16 = device != "cpu" and bool(getattr(descriptor, "supports_half", False))
     if use_fp16:
         descriptor.model.half()
 
@@ -264,8 +264,7 @@ def _run_spandrel(items: list[dict[str, Any]], cfg: dict[str, Any], model_key: s
                 .astype(np.uint8)
             )
             del cpu_tensor, out_tensor
-            if device == "cuda":
-                torch.cuda.empty_cache()
+            empty_device_cache(torch, device)
             up_img = Image.fromarray(out_np, mode="RGB")
 
             if req_scale != model_scale:

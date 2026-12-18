@@ -39,6 +39,20 @@ def append_gpu_checks(
                 ),
             )
         )
+    elif primary_gpu.vendor == "apple":
+        checks.append(
+            TrainingPreflightCheck(
+                id="gpu",
+                status="blocker",
+                title=f"Apple Silicon ({primary_gpu.name}) is accelerated for Dataset Studio",
+                detail=(
+                    "Local LoRA training via ostris/ai-toolkit currently requires an NVIDIA CUDA "
+                    "or AMD ROCm GPU. You can prepare datasets locally and enable Dry-Run "
+                    "Verification to validate the training pipeline."
+                ),
+            )
+        )
+        return False, vram_gb, ram_gb
     elif primary_gpu.vendor == "amd":
         arch = (primary_gpu.architecture or "").lower()
         is_windows = sys_info.environment.os_name.lower() == "windows"
