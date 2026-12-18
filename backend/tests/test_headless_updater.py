@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import subprocess
+import sys
 import tarfile
 import time
 from collections.abc import Iterator
@@ -295,3 +297,22 @@ def test_install_script_and_release_workflow_support_headless_self_update() -> N
     steps_text = "\n".join(str(step.get("run", "")) for step in headless_job["steps"])
     assert "headless-latest.json" in steps_text
     assert "sha256" in steps_text
+
+
+def test_install_script_cli_ui_and_no_color_support() -> None:
+    install_sh = _REPO_ROOT / "scripts" / "install.sh"
+    raw = install_sh.read_bytes()
+    assert b"\r\n" not in raw
+
+    text = raw.decode("utf-8")
+    assert "NO_COLOR" in text
+    assert "FORCE_COLOR" in text
+    assert "TERM:-" in text
+    assert "-t 1" in text
+    assert "print_banner" in text
+    assert "Headless Linux Installer" in text
+    assert "step 1 4" in text
+    assert "step 4 4" in text
+
+    if sys.platform.startswith("linux"):
+        subprocess.run(["bash", "-n", str(install_sh)], check=True)
