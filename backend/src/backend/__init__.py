@@ -109,7 +109,8 @@ def main(argv: list[str] | None = None) -> None:
     ):
         print(
             f"[LoRA Studio] Warning: listening on {args.host} without --token / "
-            f"{API_TOKEN_ENV_VAR}. Anyone who can reach port {args.port} can access the API.",
+            "LORA_STUDIO_API_TOKEN. Anyone who can reach port "
+            f"{args.port} can access the API.",
             file=sys.stderr,
         )
 
