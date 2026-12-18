@@ -114,6 +114,41 @@ def test_install_script_supports_x86_64_and_aarch64() -> None:
     assert "x86_64|amd64" in text
     assert "aarch64|arm64" in text
     assert "lora-studio-headless-linux-${ARCH}.tar.gz" in text
+    assert "8188" not in text
+    assert "8420" in text
+    assert "LORA_STUDIO_PORT" in text
+
+
+def test_headless_cli_default_port_and_env_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend import DEFAULT_HOST, DEFAULT_PORT, parse_cli_args
+
+    monkeypatch.delenv("LORA_STUDIO_HOST", raising=False)
+    monkeypatch.delenv("LORA_STUDIO_PORT", raising=False)
+
+    defaults = parse_cli_args([])
+    assert defaults.host == DEFAULT_HOST == "127.0.0.1"
+    assert defaults.port == DEFAULT_PORT == 8420
+
+    monkeypatch.setenv("LORA_STUDIO_HOST", "0.0.0.0")
+    monkeypatch.setenv("LORA_STUDIO_PORT", "9123")
+    from_env = parse_cli_args([])
+    assert from_env.host == "0.0.0.0"
+    assert from_env.port == 9123
+
+    overridden = parse_cli_args(["--host", "127.0.0.1", "--port", "8421"])
+    assert overridden.host == "127.0.0.1"
+    assert overridden.port == 8421
+
+    monkeypatch.setenv("LORA_STUDIO_PORT", "not-a-port")
+    with pytest.raises(SystemExit) as bad_env:
+        parse_cli_args([])
+    assert bad_env.value.code == 2
+
+    with pytest.raises(SystemExit) as bad_range:
+        parse_cli_args(["--port", "70000"])
+    assert bad_range.value.code == 2
 
 
 def test_release_workflow_packages_headless_x86_64_and_aarch64() -> None:

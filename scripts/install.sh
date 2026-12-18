@@ -50,7 +50,10 @@ EOF
 chmod +x "$BIN_DIR/lora-studio"
 
 echo ""
-echo "==> Done! Run: lora-studio --port 8188"
+echo "==> Done! Start LoRA Studio with:"
+echo "  lora-studio                                # http://127.0.0.1:8420"
+echo "  lora-studio --host 0.0.0.0 --port 8420     # remote / headless access"
+echo "  (Override via --port or LORA_STUDIO_PORT env var)"
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
   echo "Note: add ${BIN_DIR} to your PATH:"
   echo "  export PATH=\"${BIN_DIR}:\$PATH\""
