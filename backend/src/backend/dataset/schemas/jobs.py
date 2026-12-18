@@ -17,7 +17,15 @@ AutotagModel = Literal[
 AutotagQuantization = Literal["4bit", "bf16", "fp16", "none"]
 AutotagPromptStyle = Literal["detailed", "booru_tags", "concise"]
 AutotagStatusType = Literal["idle", "running", "completed", "cancelled", "failed"]
-AutoCropModel = Literal["florence2", "heuristic"]
+AutoCropModel = Literal[
+    "florence2",
+    "yolo_face",
+    "yolo_person",
+    "yolo_anime_face",
+    "yolo_anime_person",
+    "heuristic",
+]
+AutoCropFramingPreset = Literal["auto", "headshot", "upper_body", "full_body"]
 AutoCropAspect = Literal[
     "auto_bucket",
     "1:1",
@@ -82,6 +90,8 @@ class AutotagJobStatus(WorkerJobStatus):
 class AutoCropStartRequest(BaseModel):
     model: AutoCropModel = "florence2"
     aspect: AutoCropAspect = "auto_bucket"
+    framing_preset: AutoCropFramingPreset = "auto"
+    confidence_threshold: float = Field(default=0.35, ge=0.1, le=0.9)
     subject_prompt: str = Field(default="person, face", max_length=200)
     padding: float = Field(default=0.18, ge=0.0, le=0.5)
     overwrite_existing: bool = False

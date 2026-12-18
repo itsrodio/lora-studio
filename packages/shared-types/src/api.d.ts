@@ -1181,13 +1181,24 @@ export interface components {
              * @default florence2
              * @enum {string}
              */
-            model: "florence2" | "heuristic";
+            model: "florence2" | "yolo_face" | "yolo_person" | "yolo_anime_face" | "yolo_anime_person" | "heuristic";
             /**
              * Aspect
              * @default auto_bucket
              * @enum {string}
              */
             aspect: "auto_bucket" | "1:1" | "4:5" | "5:4" | "3:4" | "4:3" | "2:3" | "3:2" | "9:16" | "16:9";
+            /**
+             * Framing Preset
+             * @default auto
+             * @enum {string}
+             */
+            framing_preset: "auto" | "headshot" | "upper_body" | "full_body";
+            /**
+             * Confidence Threshold
+             * @default 0.35
+             */
+            confidence_threshold: number;
             /**
              * Subject Prompt
              * @default person, face
@@ -2145,6 +2156,11 @@ export interface components {
              * @default false
              */
             spandrel_installed: boolean;
+            /**
+             * Onnxruntime Installed
+             * @default false
+             */
+            onnxruntime_installed: boolean;
             /** Ml Venv Path */
             ml_venv_path?: string | null;
             /**

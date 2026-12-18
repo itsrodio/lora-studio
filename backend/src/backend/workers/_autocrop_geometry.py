@@ -46,28 +46,93 @@ def _choose_aspect(aspect: str, img_w: int, img_h: int) -> tuple[float, str]:
     return best_ratio, best_label
 
 
+def adjust_bbox_for_framing(
+    img_w: int,
+    img_h: int,
+    bbox: tuple[float, float, float, float] | None,
+    *,
+    framing_preset: str = "auto",
+    bbox_kind: str = "person",
+) -> tuple[float, float, float, float] | None:
+    """Adapt a detected face or person bounding box to the requested framing preset."""
+    if bbox is None or framing_preset == "auto":
+        return bbox
+
+    bx1, by1, bx2, by2 = bbox
+    bw = max(1.0, bx2 - bx1)
+    bh = max(1.0, by2 - by1)
+
+    if bbox_kind == "face":
+        if framing_preset == "headshot":
+            nx1, ny1 = bx1 - bw * 0.55, by1 - bh * 0.65
+            nx2, ny2 = bx2 + bw * 0.55, by2 + bh * 0.55
+        elif framing_preset == "upper_body":
+            nx1, ny1 = bx1 - bw * 1.25, by1 - bh * 0.75
+            nx2, ny2 = bx2 + bw * 1.25, by2 + bh * 2.65
+        elif framing_preset == "full_body":
+            nx1, ny1 = bx1 - bw * 2.0, by1 - bh * 0.8
+            nx2, ny2 = bx2 + bw * 2.0, by2 + bh * 5.5
+        else:
+            return bbox
+    else:
+        if framing_preset == "headshot":
+            ny2 = by1 + bh * 0.35
+            if bw > bh * 0.45:
+                cx = (bx1 + bx2) / 2.0
+                half_w = (bw * 0.7) / 2.0
+                nx1, nx2 = cx - half_w, cx + half_w
+            else:
+                nx1, nx2 = bx1, bx2
+            ny1 = by1
+        elif framing_preset == "upper_body":
+            nx1, ny1, nx2, ny2 = bx1, by1, bx2, by1 + bh * 0.58
+        elif framing_preset == "full_body":
+            return bbox
+        else:
+            return bbox
+
+    cx1 = _clamp(nx1, 0.0, float(max(0, img_w - 1)))
+    cy1 = _clamp(ny1, 0.0, float(max(0, img_h - 1)))
+    cx2 = _clamp(nx2, cx1 + 1.0, float(img_w))
+    cy2 = _clamp(ny2, cy1 + 1.0, float(img_h))
+    return (cx1, cy1, cx2, cy2)
+
+
 def _compute_crop_from_bbox(
     img_w: int,
     img_h: int,
     bbox: tuple[float, float, float, float] | None,
     aspect: str,
     padding: float,
+    *,
+    framing_preset: str = "auto",
+    bbox_kind: str = "person",
 ) -> dict[str, Any]:
     """Compute a normalized CropBox covering the detected subject bbox with breathing room."""
     target_ratio, aspect_label = _choose_aspect(aspect, img_w, img_h)
+    adjusted_bbox = adjust_bbox_for_framing(
+        img_w,
+        img_h,
+        bbox,
+        framing_preset=framing_preset,
+        bbox_kind=bbox_kind,
+    )
 
-    if bbox is None:
+    if adjusted_bbox is None:
         bx1, by1, bx2, by2 = img_w * 0.15, img_h * 0.10, img_w * 0.85, img_h * 0.90
     else:
-        bx1, by1, bx2, by2 = bbox
+        bx1, by1, bx2, by2 = adjusted_bbox
 
     bw = max(1.0, bx2 - bx1)
     bh = max(1.0, by2 - by1)
+    effective_padding = (
+        padding * 0.5 if (framing_preset != "auto" and bbox_kind == "face") else padding
+    )
 
     # Give slightly extra headroom above subject so heads/hair aren't clipped
-    pad_x = bw * padding
-    pad_top = bh * (padding * 1.15)
-    pad_bottom = bh * (padding * 0.85)
+    pad_x = bw * effective_padding
+    pad_top = bh * (effective_padding * 1.15)
+    pad_bottom = bh * (effective_padding * 0.85)
 
     px1 = max(0.0, bx1 - pad_x)
     py1 = max(0.0, by1 - pad_top)
@@ -163,13 +228,22 @@ def _heuristic_detect_bbox(img: Image.Image) -> tuple[float, float, float, float
 def _run_heuristic(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     aspect = str(cfg.get("aspect", "auto_bucket"))
     padding = float(cfg.get("padding", 0.18))
+    framing_preset = str(cfg.get("framing_preset", "auto"))
     total = len(items)
     emit({"type": "status", "message": f"Computing smart saliency crops for {total} image(s)..."})
     for idx, item in enumerate(items, start=1):
         with Image.open(Path(item["source_path"])) as raw:
             img = ImageOps.exif_transpose(raw).convert("RGB")
             bbox = _heuristic_detect_bbox(img)
-            crop = _compute_crop_from_bbox(img.width, img.height, bbox, aspect, padding)
+            crop = _compute_crop_from_bbox(
+                img.width,
+                img.height,
+                bbox,
+                aspect,
+                padding,
+                framing_preset=framing_preset,
+                bbox_kind="person",
+            )
         emit(
             {
                 "type": "item",

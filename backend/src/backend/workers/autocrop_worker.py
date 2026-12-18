@@ -23,6 +23,7 @@ try:
         _heuristic_detect_bbox,
         _run_heuristic,
     )
+    from backend.workers._autocrop_yolo import YOLO_AUTOCROP_REGISTRY, _run_yolo
     from backend.workers._common import (
         emit,
         from_pretrained_cached,
@@ -36,6 +37,7 @@ except ImportError:
         _heuristic_detect_bbox,
         _run_heuristic,
     )
+    from _autocrop_yolo import YOLO_AUTOCROP_REGISTRY, _run_yolo  # type: ignore[no-redef]
     from _common import (  # type: ignore[no-redef]
         emit,
         from_pretrained_cached,
@@ -85,6 +87,7 @@ def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
 
     aspect = str(cfg.get("aspect", "auto_bucket"))
     padding = float(cfg.get("padding", 0.18))
+    framing_preset = str(cfg.get("framing_preset", "auto"))
     subject_prompt = str(cfg.get("subject_prompt") or "person, face").strip()
     total = len(items)
     emit({"type": "status", "message": f"Detecting subjects (1/{total})..."})
@@ -137,7 +140,15 @@ def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
         else:
             chosen_bbox = _heuristic_detect_bbox(img)
 
-        crop = _compute_crop_from_bbox(orig_w, orig_h, chosen_bbox, aspect, padding)
+        crop = _compute_crop_from_bbox(
+            orig_w,
+            orig_h,
+            chosen_bbox,
+            aspect,
+            padding,
+            framing_preset=framing_preset,
+            bbox_kind="person",
+        )
         emit(
             {
                 "type": "item",
@@ -165,6 +176,24 @@ def main() -> int:
     try:
         if model_name == "heuristic":
             _run_heuristic(items, manifest)
+        elif model_name in YOLO_AUTOCROP_REGISTRY:
+            missing_yolo = [
+                pkg
+                for pkg in ("onnxruntime", "huggingface_hub", "numpy")
+                if importlib.util.find_spec(pkg) is None
+            ]
+            if missing_yolo:
+                emit(
+                    {
+                        "type": "error",
+                        "message": (
+                            f"YOLO Auto-Crop '{model_name}' requires {', '.join(missing_yolo)} in "
+                            "ml-venv. Click 'Update ML Runtime' or switch to Fast Local Saliency."
+                        ),
+                    }
+                )
+                return 2
+            _run_yolo(items, manifest, model_name)
         elif model_name == "florence2":
             if (
                 importlib.util.find_spec("torch") is None

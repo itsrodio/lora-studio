@@ -36,6 +36,7 @@ def inspect_ml_venv() -> dict[str, Any]:
             "transformers_installed": False,
             "bitsandbytes_installed": False,
             "spandrel_installed": False,
+            "onnxruntime_installed": False,
         }
 
     venv_dir = get_ml_venv_dir()
@@ -74,6 +75,7 @@ def inspect_ml_venv() -> dict[str, Any]:
         "transformers_installed": _has_pkg("transformers"),
         "bitsandbytes_installed": _has_pkg("bitsandbytes"),
         "spandrel_installed": _has_pkg("spandrel"),
+        "onnxruntime_installed": _has_pkg("onnxruntime"),
     }
 
 

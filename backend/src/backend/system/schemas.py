@@ -58,6 +58,7 @@ class EnvironmentInfo(BaseModel):
     transformers_installed: bool = False
     bitsandbytes_installed: bool = False
     spandrel_installed: bool = False
+    onnxruntime_installed: bool = False
     ml_venv_path: str | None = None
     ai_toolkit_installed: bool = False
     ai_toolkit_ready: bool = False
