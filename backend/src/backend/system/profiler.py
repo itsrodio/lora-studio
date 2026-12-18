@@ -4,6 +4,7 @@ import contextlib
 import importlib.metadata
 import importlib.util
 import platform
+import sys
 import threading
 import time
 import warnings
@@ -12,7 +13,8 @@ from datetime import UTC, datetime
 import psutil
 
 from backend.system.gpu_amd import collect_amd_gpus
-from backend.system.ml_runtime import detect_torch_accelerator, inspect_ml_venv
+from backend.system.gpu_apple import collect_apple_gpus
+from backend.system.ml_runtime import detect_torch_accelerator, detect_torch_mps, inspect_ml_venv
 from backend.system.schemas import (
     CpuInfo,
     EnvironmentInfo,
@@ -54,8 +56,10 @@ def _collect_environment() -> EnvironmentInfo:
     torch_version: str | None = ml_info["torch_version"]
     torch_cuda = bool(ml_info["torch_cuda_available"])
     torch_rocm = bool(ml_info.get("torch_rocm_available", False))
+    torch_mps = bool(ml_info.get("torch_mps_available", False))
     transformers_installed = bool(ml_info["transformers_installed"])
     bitsandbytes_installed = bool(ml_info["bitsandbytes_installed"])
+    mlx_vlm_installed = bool(ml_info.get("mlx_vlm_installed", False))
     spandrel_installed = bool(ml_info["spandrel_installed"])
     onnxruntime_installed = bool(ml_info.get("onnxruntime_installed", False))
 
@@ -64,15 +68,19 @@ def _collect_environment() -> EnvironmentInfo:
         try:
             torch_version = importlib.metadata.version("torch")
             torch_cuda, torch_rocm = detect_torch_accelerator(torch_version)
+            torch_mps = detect_torch_mps(torch_version)
         except importlib.metadata.PackageNotFoundError:
             torch_version = "installed"
             torch_cuda = False
             torch_rocm = False
+            torch_mps = False
 
     if not transformers_installed:
         transformers_installed = importlib.util.find_spec("transformers") is not None
     if not bitsandbytes_installed:
         bitsandbytes_installed = importlib.util.find_spec("bitsandbytes") is not None
+    if not mlx_vlm_installed:
+        mlx_vlm_installed = importlib.util.find_spec("mlx_vlm") is not None
     if not spandrel_installed:
         spandrel_installed = importlib.util.find_spec("spandrel") is not None
     if not onnxruntime_installed:
@@ -90,8 +98,10 @@ def _collect_environment() -> EnvironmentInfo:
         torch_version=torch_version,
         torch_cuda_available=torch_cuda,
         torch_rocm_available=torch_rocm,
+        torch_mps_available=torch_mps,
         transformers_installed=transformers_installed,
         bitsandbytes_installed=bitsandbytes_installed,
+        mlx_vlm_installed=mlx_vlm_installed,
         spandrel_installed=spandrel_installed,
         onnxruntime_installed=onnxruntime_installed,
         ml_venv_path=ml_info["python_path"],
@@ -213,6 +223,11 @@ def _collect_nvidia_gpus() -> tuple[list[GpuInfo], str | None]:
 
 
 def _collect_gpus() -> tuple[list[GpuInfo], str | None]:
+    if sys.platform == "darwin":
+        apple_gpus, _ = collect_apple_gpus()
+        if apple_gpus:
+            return apple_gpus, None
+
     nvidia_gpus, _ = _collect_nvidia_gpus()
     if nvidia_gpus:
         return nvidia_gpus, None
@@ -221,7 +236,7 @@ def _collect_gpus() -> tuple[list[GpuInfo], str | None]:
     if amd_gpus:
         return amd_gpus, None
 
-    return [], "No NVIDIA (NVML) or AMD (ROCm) GPU detected"
+    return [], "No NVIDIA (NVML), AMD (ROCm), or Apple Silicon (Metal) GPU detected"
 
 
 def compute_vram_tier(gpus: list[GpuInfo]) -> VramTier:

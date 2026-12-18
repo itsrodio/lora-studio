@@ -41,8 +41,11 @@ function buildRuntimeEntries(
     ? "CUDA"
     : env.torch_rocm_available
       ? "ROCm"
-      : "CPU";
+      : env.torch_mps_available
+        ? "MPS"
+        : "CPU";
   const isWindowsAmd = primaryGpuVendor === "amd" && env.os_name.toLowerCase() === "windows";
+  const isApple = primaryGpuVendor === "apple";
   return [
     {
       label: "PyTorch",
@@ -58,23 +61,33 @@ function buildRuntimeEntries(
         ? "Florence-2 / Qwen2.5-VL ready"
         : "Heuristic captioner active",
     },
-    {
-      label: "bitsandbytes (4-bit)",
-      ready: env.bitsandbytes_installed,
-      detail: env.bitsandbytes_installed
-        ? "4-bit quantization available"
-        : isWindowsAmd
-          ? "Not available on Windows AMD (uses fp16/bf16)"
-          : "Needed for 4-bit VLM on 8-12GB",
-    },
+    isApple
+      ? {
+          label: "MLX VLM (4-bit)",
+          ready: Boolean(env.mlx_vlm_installed),
+          detail: env.mlx_vlm_installed
+            ? "4-bit MLX Qwen2.5-VL ready"
+            : "Needed for 4-bit Qwen2.5-VL on Apple Silicon",
+        }
+      : {
+          label: "bitsandbytes (4-bit)",
+          ready: env.bitsandbytes_installed,
+          detail: env.bitsandbytes_installed
+            ? "4-bit quantization available"
+            : isWindowsAmd
+              ? "Not available on Windows AMD (uses fp16/bf16)"
+              : "Needed for 4-bit VLM on 8-12GB",
+        },
     {
       label: "ostris/ai-toolkit",
       ready: Boolean(env.ai_toolkit_ready),
       detail: env.ai_toolkit_ready
         ? (env.ai_toolkit_path ?? "Ready")
-        : env.ai_toolkit_installed
-          ? "Installed · dependencies incomplete"
-          : "Not installed · one-click install available",
+        : isApple
+          ? "Requires CUDA or ROCm GPU (Dataset Studio accelerated)"
+          : env.ai_toolkit_installed
+            ? "Installed · dependencies incomplete"
+            : "Not installed · one-click install available",
     },
   ];
 }
@@ -159,8 +172,10 @@ export function RuntimeReadinessCard({
 }: RuntimeReadinessCardProps) {
   const env = systemInfo.environment;
   const primaryGpuVendor = systemInfo.gpus?.[0]?.vendor;
-  const needsVlmRuntime = !env.torch_installed || !env.transformers_installed;
-  const needsTrainingEngine = !env.ai_toolkit_ready;
+  const isApple = primaryGpuVendor === "apple";
+  const needsVlmRuntime =
+    !env.torch_installed || !env.transformers_installed || (isApple && !env.mlx_vlm_installed);
+  const needsTrainingEngine = !env.ai_toolkit_ready && !isApple;
   const isInstalling = installStatus?.status === "installing";
   const isInstallingEngine = engineInstallStatus?.status === "installing";
 

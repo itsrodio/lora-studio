@@ -17,6 +17,7 @@ try:
         emit,
         from_pretrained_cached,
         patch_florence2_transformers_compat,
+        select_torch_device,
         tie_florence2_weights,
         transformers_dtype_kwarg,
     )
@@ -31,6 +32,7 @@ except ImportError:
         emit,
         from_pretrained_cached,
         patch_florence2_transformers_compat,
+        select_torch_device,
         tie_florence2_weights,
         transformers_dtype_kwarg,
     )
@@ -44,11 +46,11 @@ def _run_florence2(items: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     patch_florence2_transformers_compat()
 
     model_id = cfg.get("hf_model_id") or "microsoft/Florence-2-base"
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = select_torch_device(torch)
     dtype = (
         torch.bfloat16
-        if device == "cuda" and cfg.get("quantization") == "bf16"
-        else (torch.float16 if device == "cuda" else torch.float32)
+        if device != "cpu" and cfg.get("quantization") == "bf16"
+        else (torch.float16 if device != "cpu" else torch.float32)
     )
 
     offline_first = bool(cfg.get("offline_first", True))
@@ -122,21 +124,26 @@ def _run_qwen25vl(
 
     model_id = cfg.get("hf_model_id") or default_model_id
     quant = cfg.get("quantization", "4bit")
+    device = select_torch_device(torch)
     emit({"type": "status", "message": f"Loading {model_id} ({quant})..."})
 
     dtype_kw = transformers_dtype_kwarg(transformers)
-    kwargs: dict[str, Any] = {"device_map": "auto"}
+    kwargs: dict[str, Any] = {}
     if quant == "4bit":
+        kwargs["device_map"] = "auto"
         kwargs["quantization_config"] = BitsAndBytesConfig(
             load_in_4bit=True,
             bnb_4bit_compute_dtype=best_4bit_compute_dtype(torch),
             bnb_4bit_quant_type="nf4",
             bnb_4bit_use_double_quant=True,
         )
-    elif quant == "bf16":
-        kwargs[dtype_kw] = torch.bfloat16
-    elif quant == "fp16":
-        kwargs[dtype_kw] = torch.float16
+    else:
+        if device != "mps":
+            kwargs["device_map"] = "auto"
+        if quant == "bf16":
+            kwargs[dtype_kw] = torch.bfloat16
+        elif quant == "fp16":
+            kwargs[dtype_kw] = torch.float16
 
     offline_first = bool(cfg.get("offline_first", True))
     processor = from_pretrained_cached(
@@ -153,6 +160,8 @@ def _run_qwen25vl(
         label="weights",
         **kwargs,
     )
+    if device == "mps" and quant != "4bit":
+        model = model.to(device)
     model.eval()
 
     style = cfg.get("prompt_style", "detailed")
@@ -217,21 +226,26 @@ def _run_joycaption(
 
     model_id = cfg.get("hf_model_id") or default_model_id
     quant = cfg.get("quantization", "4bit")
+    device = select_torch_device(torch)
     emit({"type": "status", "message": f"Loading {model_id} ({quant})..."})
 
     dtype_kw = transformers_dtype_kwarg(transformers)
     compute_dtype = best_4bit_compute_dtype(torch)
-    kwargs: dict[str, Any] = {"device_map": "auto"}
+    kwargs: dict[str, Any] = {}
     if quant == "4bit":
+        kwargs["device_map"] = "auto"
         kwargs["quantization_config"] = BitsAndBytesConfig(
             load_in_4bit=True,
             bnb_4bit_compute_dtype=compute_dtype,
             bnb_4bit_quant_type="nf4",
         )
-    elif quant == "bf16":
-        kwargs[dtype_kw] = torch.bfloat16
-    elif quant == "fp16":
-        kwargs[dtype_kw] = torch.float16
+    else:
+        if device != "mps":
+            kwargs["device_map"] = "auto"
+        if quant == "bf16":
+            kwargs[dtype_kw] = torch.bfloat16
+        elif quant == "fp16":
+            kwargs[dtype_kw] = torch.float16
 
     offline_first = bool(cfg.get("offline_first", True))
     processor = from_pretrained_cached(
@@ -247,6 +261,8 @@ def _run_joycaption(
         label="weights",
         **kwargs,
     )
+    if device == "mps" and quant != "4bit":
+        model = model.to(device)
     model.eval()
 
     style = cfg.get("prompt_style", "detailed")

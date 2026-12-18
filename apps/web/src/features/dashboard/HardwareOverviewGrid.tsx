@@ -51,7 +51,9 @@ export function HardwareOverviewGrid({ systemInfo }: HardwareOverviewGridProps) 
             {gpu
               ? gpu.vendor === "amd"
                 ? `Driver ${gpu.driver_version ?? "—"} · ROCm ${gpu.rocm_version ?? "—"} · Arch ${gpu.architecture ?? "—"}`
-                : `Driver ${gpu.driver_version ?? "—"} · CUDA ${gpu.cuda_version ?? "—"} · Compute Capability ${gpu.compute_capability ?? "—"}`
+                : gpu.vendor === "apple"
+                  ? `Apple Silicon · Metal MPS · ${gpu.driver_version ?? "macOS"}`
+                  : `Driver ${gpu.driver_version ?? "—"} · CUDA ${gpu.cuda_version ?? "—"} · Compute Capability ${gpu.compute_capability ?? "—"}`
               : (systemInfo?.gpu_error ?? "Waiting for hardware telemetry...")}
           </CardDescription>
           {gpu && (
@@ -86,7 +88,9 @@ export function HardwareOverviewGrid({ systemInfo }: HardwareOverviewGridProps) 
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">VRAM Allocation</span>
+                <span className="text-muted-foreground">
+                  {gpu.vendor === "apple" ? "Unified Memory Budget" : "VRAM Allocation"}
+                </span>
                 <span className="font-medium tabular-nums">
                   {formatGb(gpu.vram_used_mb)} used · {formatGb(gpu.vram_free_mb)} free ·{" "}
                   {formatGb(gpu.vram_total_mb)} total

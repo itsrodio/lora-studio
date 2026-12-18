@@ -5802,6 +5802,11 @@
             "title": "Torch Rocm Available",
             "default": false
           },
+          "torch_mps_available": {
+            "type": "boolean",
+            "title": "Torch Mps Available",
+            "default": false
+          },
           "transformers_installed": {
             "type": "boolean",
             "title": "Transformers Installed",
@@ -5810,6 +5815,11 @@
           "bitsandbytes_installed": {
             "type": "boolean",
             "title": "Bitsandbytes Installed",
+            "default": false
+          },
+          "mlx_vlm_installed": {
+            "type": "boolean",
+            "title": "Mlx Vlm Installed",
             "default": false
           },
           "spandrel_installed": {
@@ -6127,6 +6137,16 @@
           "has_rocm": {
             "type": "boolean",
             "title": "Has Rocm",
+            "default": false
+          },
+          "has_mps": {
+            "type": "boolean",
+            "title": "Has Mps",
+            "default": false
+          },
+          "has_mlx": {
+            "type": "boolean",
+            "title": "Has Mlx",
             "default": false
           },
           "supports_bf16": {

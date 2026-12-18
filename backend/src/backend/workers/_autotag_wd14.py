@@ -11,10 +11,10 @@ from PIL import Image
 
 try:
     from backend.workers._autotag_utils import _format_caption, _load_item_image
-    from backend.workers._common import emit
+    from backend.workers._common import emit, select_torch_device
 except ImportError:
     from _autotag_utils import _format_caption, _load_item_image  # type: ignore[no-redef]
-    from _common import emit  # type: ignore[no-redef]
+    from _common import emit, select_torch_device  # type: ignore[no-redef]
 
 KAOMOJI_TAGS: frozenset[str] = frozenset(
     {
@@ -249,11 +249,11 @@ def _run_wd14(
 
     model_id = str(cfg.get("hf_model_id") or default_model_id)
     offline_first = bool(cfg.get("offline_first", True))
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = select_torch_device(torch)
     quant = str(cfg.get("quantization") or "none")
-    if device == "cuda" and quant == "bf16":
+    if device != "cpu" and quant == "bf16":
         dtype = torch.bfloat16
-    elif device == "cuda" and quant == "fp16":
+    elif device != "cpu" and quant == "fp16":
         dtype = torch.float16
     else:
         dtype = torch.float32

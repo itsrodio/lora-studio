@@ -62,6 +62,10 @@ def detect_issue_os_label() -> str:
                 pass
         return "Linux (Other)"
 
+    if system == "Darwin":
+        mac_ver = platform.mac_ver()[0].strip()
+        return f"macOS {mac_ver}" if mac_ver else "macOS"
+
     return f"{system} {platform.release()}".strip() or "Linux (Other)"
 
 
@@ -77,6 +81,12 @@ def format_issue_gpu_label(sys_info: SystemInfoResponse) -> str:
             parts.append(f"Driver {gpu.driver_version}")
         if gpu.architecture:
             parts.append(f"Arch {gpu.architecture}")
+    elif gpu.vendor == "apple":
+        parts.append("Metal MPS")
+        if gpu.driver_version:
+            parts.append(gpu.driver_version)
+        if gpu.architecture:
+            parts.append(gpu.architecture)
     else:
         if gpu.cuda_version:
             parts.append(f"CUDA {gpu.cuda_version}")

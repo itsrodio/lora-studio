@@ -147,6 +147,8 @@ def select_pytorch_index(
         return (url, label, False)
     if gpu_vendor == "amd":
         return select_pytorch_rocm_index(rocm_version, gpu_architecture, platform_name)
+    if gpu_vendor == "apple":
+        return (None, "Apple Silicon (Metal MPS)", False)
     return (None, "CPU", False)
 
 

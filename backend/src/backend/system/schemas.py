@@ -55,8 +55,10 @@ class EnvironmentInfo(BaseModel):
     torch_version: str | None = None
     torch_cuda_available: bool = False
     torch_rocm_available: bool = False
+    torch_mps_available: bool = False
     transformers_installed: bool = False
     bitsandbytes_installed: bool = False
+    mlx_vlm_installed: bool = False
     spandrel_installed: bool = False
     onnxruntime_installed: bool = False
     ml_venv_path: str | None = None
@@ -323,6 +325,8 @@ class HardwareProfile(BaseModel):
     recommended_vram_tier: VramTier
     has_cuda: bool = False
     has_rocm: bool = False
+    has_mps: bool = False
+    has_mlx: bool = False
     supports_bf16: bool = False
     supports_fp8: bool = False
     cuda_version: str | None = None

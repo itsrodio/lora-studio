@@ -44,26 +44,31 @@ def _build_joycaption_cap(
 
 
 def _build_autotag_models(
-    *, has_gpu: bool, vram_gb: float, supports_bnb: bool = True
+    *,
+    has_gpu: bool,
+    vram_gb: float,
+    supports_bnb: bool = True,
+    supports_mlx: bool = False,
 ) -> list[OptionCapability]:
     autotag_models: list[OptionCapability] = []
+    qwen_4bit = supports_bnb or supports_mlx
 
-    qwen3b_min = 5.5 if supports_bnb else 10.5
+    qwen3b_min = 5.5 if qwen_4bit else 10.5
     if not has_gpu:
         autotag_models.append(
             OptionCapability(
                 id="qwen25vl3b",
                 support="unsupported",
                 reason_code="no_gpu",
-                reason="Requires an NVIDIA CUDA or AMD ROCm GPU with ≥6 GB VRAM.",
+                reason="Requires an NVIDIA CUDA, AMD ROCm, or Apple Silicon GPU with ≥6 GB VRAM.",
             )
         )
     elif vram_gb < qwen3b_min:
         req_msg = (
             f"Requires ≥6 GB VRAM (detected {vram_gb:.1f} GB)."
-            if supports_bnb
+            if qwen_4bit
             else (
-                f"Requires ≥11 GB VRAM in 16-bit without 4-bit bitsandbytes "
+                f"Requires ≥11 GB VRAM in 16-bit without 4-bit quantization "
                 f"(detected {vram_gb:.1f} GB)."
             )
         )
@@ -80,26 +85,26 @@ def _build_autotag_models(
             OptionCapability(
                 id="qwen25vl3b",
                 support="supported",
-                recommended=(vram_gb < 7.5 if supports_bnb else vram_gb < 20.0),
+                recommended=(vram_gb < 7.5 if qwen_4bit else vram_gb < 20.0),
             )
         )
 
-    qwen7b_min = 7.5 if supports_bnb else 20.0
+    qwen7b_min = 7.5 if qwen_4bit else 20.0
     if not has_gpu:
         autotag_models.append(
             OptionCapability(
                 id="qwen25vl",
                 support="unsupported",
                 reason_code="no_gpu",
-                reason="Requires an NVIDIA CUDA or AMD ROCm GPU with ≥8 GB VRAM.",
+                reason="Requires an NVIDIA CUDA, AMD ROCm, or Apple Silicon GPU with ≥8 GB VRAM.",
             )
         )
     elif vram_gb < qwen7b_min:
         req_msg = (
             f"Requires ≥8 GB VRAM (detected {vram_gb:.1f} GB)."
-            if supports_bnb
+            if qwen_4bit
             else (
-                f"Requires ≥20 GB VRAM in 16-bit without 4-bit bitsandbytes "
+                f"Requires ≥20 GB VRAM in 16-bit without 4-bit quantization "
                 f"(detected {vram_gb:.1f} GB)."
             )
         )
@@ -144,7 +149,7 @@ def _build_autotag_models(
             OptionCapability(
                 id="florence2",
                 support="supported",
-                recommended=(vram_gb < 5.5 if supports_bnb else vram_gb < 10.5),
+                recommended=(vram_gb < 5.5 if qwen_4bit else vram_gb < 10.5),
             )
         )
 
@@ -218,8 +223,11 @@ def _build_autotag_profiles(
     vram_gb: float,
     supports_bf16: bool,
     supports_bnb: bool = True,
+    supports_mlx: bool = False,
 ) -> list[AutotagProfilePreset]:
     native_half = "bf16" if supports_bf16 else "fp16"
+    supports_4bit = supports_bnb or supports_mlx
+    four_bit_label = "4-bit MLX" if supports_mlx else "4-bit NF4"
 
     if not has_gpu:
         return [
@@ -246,7 +254,7 @@ def _build_autotag_profiles(
             ),
         ]
 
-    if not supports_bnb:
+    if not supports_4bit:
         if vram_gb < 10.5:
             return [
                 AutotagProfilePreset(
@@ -358,14 +366,14 @@ def _build_autotag_profiles(
             AutotagProfilePreset(
                 tier="balanced",
                 label="Balanced",
-                description="Qwen2.5-VL-3B in 4-bit NF4.",
+                description=f"Qwen2.5-VL-3B in {four_bit_label}.",
                 model="qwen25vl3b",
                 quantization="4bit",
             ),
             AutotagProfilePreset(
                 tier="quality",
                 label="Max Quality",
-                description="Qwen2.5-VL-3B in 4-bit NF4 — highest quality for 6 GB VRAM.",
+                description=(f"Qwen2.5-VL-3B in {four_bit_label} — highest quality for 6 GB VRAM."),
                 model="qwen25vl3b",
                 quantization="4bit",
             ),
@@ -392,7 +400,7 @@ def _build_autotag_profiles(
             AutotagProfilePreset(
                 tier="quality",
                 label="Max Quality",
-                description="Qwen2.5-VL-7B (4-bit NF4) — maximum detail for your GPU.",
+                description=f"Qwen2.5-VL-7B ({four_bit_label}) — maximum detail for your GPU.",
                 model="qwen25vl",
                 quantization="4bit",
             ),
@@ -410,7 +418,7 @@ def _build_autotag_profiles(
         AutotagProfilePreset(
             tier="balanced",
             label="Balanced",
-            description="Qwen2.5-VL-7B (4-bit NF4) — fast 7B captioning.",
+            description=f"Qwen2.5-VL-7B ({four_bit_label}) — fast 7B captioning.",
             model="qwen25vl",
             quantization="4bit",
         ),

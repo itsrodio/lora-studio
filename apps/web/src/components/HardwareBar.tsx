@@ -109,6 +109,14 @@ export function HardwareBar({ systemInfo, connected }: HardwareBarProps) {
                       : "AMD ROCm"}
                 </Badge>
               )}
+              {gpu.vendor === "apple" && (
+                <Badge
+                  variant="outline"
+                  className={cn("h-4 px-1.5 text-[10px]", getGpuVendorTheme("apple").badgeClass)}
+                >
+                  Metal MPS
+                </Badge>
+              )}
               {gpu.supports_bf16 && (
                 <Badge
                   variant="outline"
