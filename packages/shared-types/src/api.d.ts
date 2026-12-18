@@ -2298,6 +2298,18 @@ export interface components {
             /** Item Ids */
             item_ids: string[];
         };
+        /** DetectedHostUrl */
+        DetectedHostUrl: {
+            /** Url */
+            url: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "env" | "runpod" | "vastai" | "hf_spaces" | "tailscale" | "lan" | "loopback";
+            /** Label */
+            label: string;
+        };
         /** DiagnosisAction */
         DiagnosisAction: {
             /**
@@ -2793,6 +2805,14 @@ export interface components {
              * @default
              */
             suggested_url: string;
+            /**
+             * Suggested Url Source
+             * @default loopback
+             * @enum {string}
+             */
+            suggested_url_source: "env" | "runpod" | "vastai" | "hf_spaces" | "tailscale" | "lan" | "loopback";
+            /** Detected Urls */
+            detected_urls?: components["schemas"]["DetectedHostUrl"][];
         };
         /** HostAccessTokenRevealResponse */
         HostAccessTokenRevealResponse: {

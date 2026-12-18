@@ -5825,6 +5825,38 @@
         ],
         "title": "DeleteItemsRequest"
       },
+      "DetectedHostUrl": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "env",
+              "runpod",
+              "vastai",
+              "hf_spaces",
+              "tailscale",
+              "lan",
+              "loopback"
+            ],
+            "title": "Source"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "source",
+          "label"
+        ],
+        "title": "DetectedHostUrl"
+      },
       "DiagnosisAction": {
         "properties": {
           "kind": {
@@ -6978,6 +7010,27 @@
             "type": "string",
             "title": "Suggested Url",
             "default": ""
+          },
+          "suggested_url_source": {
+            "type": "string",
+            "enum": [
+              "env",
+              "runpod",
+              "vastai",
+              "hf_spaces",
+              "tailscale",
+              "lan",
+              "loopback"
+            ],
+            "title": "Suggested Url Source",
+            "default": "loopback"
+          },
+          "detected_urls": {
+            "items": {
+              "$ref": "#/components/schemas/DetectedHostUrl"
+            },
+            "type": "array",
+            "title": "Detected Urls"
           }
         },
         "type": "object",
