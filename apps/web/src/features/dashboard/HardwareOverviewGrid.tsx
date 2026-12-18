@@ -1,4 +1,5 @@
-import { Cpu, HardDrive, Thermometer, Zap } from "lucide-react";
+import { cn } from "cn";
+import { Cpu, Gauge, HardDrive, Thermometer, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -13,6 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SystemInfoResponse } from "@/lib/api";
 import { formatGb } from "@/lib/format";
+import { getGpuVendorTheme, getVramProgressIndicatorClass, getVramUsagePct } from "@/lib/gpu-theme";
 
 interface HardwareOverviewGridProps {
   systemInfo: SystemInfoResponse | null;
@@ -20,17 +22,27 @@ interface HardwareOverviewGridProps {
 
 export function HardwareOverviewGrid({ systemInfo }: HardwareOverviewGridProps) {
   const gpu = systemInfo?.gpus?.[0] ?? null;
-  const vramPct =
-    gpu && gpu.vram_total_mb > 0
-      ? Math.min(100, Math.round((gpu.vram_used_mb / Math.max(gpu.vram_total_mb, 1)) * 100))
-      : 0;
+  const vendorTheme = getGpuVendorTheme(gpu?.vendor);
+  const vramPct = getVramUsagePct(gpu);
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
+      <Card className={cn("lg:col-span-2", gpu && vendorTheme.cardAccentClass)}>
         <CardHeader>
-          <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Primary Accelerator
+          <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            {gpu && <span className={cn("size-2 shrink-0 rounded-full", vendorTheme.dotClass)} />}
+            <span>Primary Accelerator</span>
+            {gpu && (
+              <Badge
+                variant="outline"
+                className={cn(
+                  "h-4 px-1.5 text-[10px] font-semibold tracking-normal",
+                  vendorTheme.badgeClass,
+                )}
+              >
+                {vendorTheme.label}
+              </Badge>
+            )}
           </div>
           <CardTitle className="text-lg">{gpu ? gpu.name : "No Supported GPU Detected"}</CardTitle>
           <CardDescription
@@ -82,20 +94,25 @@ export function HardwareOverviewGrid({ systemInfo }: HardwareOverviewGridProps) 
               </div>
               <Progress
                 value={vramPct}
-                className="[&_[data-slot=progress-track]]:h-2 [&_[data-slot=progress-indicator]]:bg-gradient-to-r [&_[data-slot=progress-indicator]]:from-emerald-500 [&_[data-slot=progress-indicator]]:to-teal-400"
+                className={cn(
+                  "[&_[data-slot=progress-track]]:h-2",
+                  getVramProgressIndicatorClass(vramPct),
+                )}
               />
             </div>
 
             <div className="grid grid-cols-3 gap-3">
-              <Card size="sm" className="bg-muted/30">
+              <Card size="sm" className={vendorTheme.statCardClass}>
                 <CardContent className="space-y-1">
-                  <div className="text-[11px] text-muted-foreground">GPU Load</div>
+                  <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <Gauge className="size-3" /> GPU Load
+                  </div>
                   <div className="text-lg font-semibold tabular-nums">
                     {gpu.utilization_pct ?? "—"}%
                   </div>
                 </CardContent>
               </Card>
-              <Card size="sm" className="bg-muted/30">
+              <Card size="sm" className={vendorTheme.statCardClass}>
                 <CardContent className="space-y-1">
                   <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
                     <Thermometer className="size-3" /> Temp
@@ -105,7 +122,7 @@ export function HardwareOverviewGrid({ systemInfo }: HardwareOverviewGridProps) 
                   </div>
                 </CardContent>
               </Card>
-              <Card size="sm" className="bg-muted/30">
+              <Card size="sm" className={vendorTheme.statCardClass}>
                 <CardContent className="space-y-1">
                   <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
                     <Zap className="size-3" /> Power

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Cpu, Gauge, HardDrive, Thermometer, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -5,6 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SystemInfoResponse } from "@/lib/api";
 import { formatGb } from "@/lib/format";
+import { getGpuVendorTheme, getVramProgressIndicatorClass, getVramUsagePct } from "@/lib/gpu-theme";
 
 interface HardwareBarProps {
   systemInfo: SystemInfoResponse | null;
@@ -13,8 +15,8 @@ interface HardwareBarProps {
 
 export function HardwareBar({ systemInfo, connected }: HardwareBarProps) {
   const gpu = systemInfo?.gpus?.[0] ?? null;
-  const vramPct =
-    gpu && gpu.vram_total_mb > 0 ? Math.round((gpu.vram_used_mb / gpu.vram_total_mb) * 100) : 0;
+  const vendorTheme = getGpuVendorTheme(gpu?.vendor);
+  const vramPct = getVramUsagePct(gpu);
   const ramPct = systemInfo ? Math.round(systemInfo.memory.usage_pct) : 0;
 
   return (
@@ -23,16 +25,21 @@ export function HardwareBar({ systemInfo, connected }: HardwareBarProps) {
         <Tooltip>
           <TooltipTrigger render={<div className="flex min-w-0 items-center gap-2" />}>
             <span
-              className={`size-2 shrink-0 rounded-full ${
-                connected ? "bg-emerald-500 shadow-[0_0_8px_#10b981]" : "bg-amber-500"
-              }`}
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                connected ? vendorTheme.dotClass : "bg-amber-500 animate-pulse",
+              )}
             />
             <span className="truncate font-medium text-foreground">
               {gpu ? gpu.name : systemInfo ? "CPU Mode (No GPU)" : "Profiling hardware..."}
             </span>
           </TooltipTrigger>
           <TooltipContent>
-            {connected ? "Backend telemetry connected" : "Connecting to local Python backend"}
+            {connected
+              ? gpu
+                ? `${vendorTheme.label} · Backend telemetry connected`
+                : "Backend telemetry connected"
+              : "Connecting to local Python backend"}
           </TooltipContent>
         </Tooltip>
 
@@ -42,14 +49,11 @@ export function HardwareBar({ systemInfo, connected }: HardwareBarProps) {
             <div className="flex shrink-0 items-center gap-2">
               <span className="text-muted-foreground">VRAM</span>
               <Progress
-                value={Math.min(vramPct, 100)}
-                className={`w-24 [&_[data-slot=progress-track]]:h-1.5 ${
-                  vramPct > 88
-                    ? "[&_[data-slot=progress-indicator]]:bg-rose-500"
-                    : vramPct > 70
-                      ? "[&_[data-slot=progress-indicator]]:bg-amber-500"
-                      : "[&_[data-slot=progress-indicator]]:bg-emerald-500"
-                }`}
+                value={vramPct}
+                className={cn(
+                  "w-24 [&_[data-slot=progress-track]]:h-1.5",
+                  getVramProgressIndicatorClass(vramPct),
+                )}
               />
               <span className="tabular-nums text-foreground">
                 {formatGb(gpu.vram_used_mb, 1)} / {formatGb(gpu.vram_total_mb, 1)}
@@ -86,12 +90,18 @@ export function HardwareBar({ systemInfo, connected }: HardwareBarProps) {
 
             <div className="hidden shrink-0 items-center gap-1 lg:flex">
               {gpu.cuda_version && (
-                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                <Badge
+                  variant="outline"
+                  className={cn("h-4 px-1.5 text-[10px]", getGpuVendorTheme("nvidia").badgeClass)}
+                >
                   CUDA {gpu.cuda_version}
                 </Badge>
               )}
               {gpu.vendor === "amd" && (
-                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                <Badge
+                  variant="outline"
+                  className={cn("h-4 px-1.5 text-[10px]", getGpuVendorTheme("amd").badgeClass)}
+                >
                   {gpu.rocm_version
                     ? `ROCm ${gpu.rocm_version}`
                     : gpu.architecture
