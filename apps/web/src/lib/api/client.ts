@@ -2,6 +2,14 @@ let apiBaseUrl =
   import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
 
 const API_TOKEN_STORAGE_KEY = "lora_studio_api_token";
+export const API_UNAUTHORIZED_EVENT = "lora-studio:unauthorized";
+
+function notifyUnauthorized(path: string): void {
+  if (typeof window === "undefined" || path === "/api/auth/session") {
+    return;
+  }
+  window.dispatchEvent(new CustomEvent(API_UNAUTHORIZED_EVENT));
+}
 
 export type UploadFileEntry = FileList | File[] | Array<{ file: File; relativePath?: string }>;
 
@@ -92,6 +100,9 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      notifyUnauthorized(path);
+    }
     throw new ApiError(response.status, await parseErrorDetail(response));
   }
 
@@ -116,6 +127,9 @@ export async function downloadBlobResponse(
     body: JSON.stringify(body),
   });
   if (!response.ok) {
+    if (response.status === 401) {
+      notifyUnauthorized(path);
+    }
     throw new ApiError(response.status, await parseErrorDetail(response));
   }
   const disposition = response.headers.get("content-disposition") ?? "";

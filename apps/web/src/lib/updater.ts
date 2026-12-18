@@ -57,6 +57,7 @@ export interface AppUpdaterState {
 
 interface UseAppUpdaterOptions {
   fallbackVersion?: string | null;
+  backendReady?: boolean;
   onOpenUpdatesSettings?: () => void;
 }
 
@@ -76,6 +77,7 @@ function mapHeadlessStatus(res: HeadlessUpdateStatus): UpdateStatus {
 
 export function useAppUpdater({
   fallbackVersion,
+  backendReady = true,
   onOpenUpdatesSettings,
 }: UseAppUpdaterOptions = {}): AppUpdaterState {
   const isDesktop = isTauriRuntime();
@@ -167,6 +169,9 @@ export function useAppUpdater({
           // Keep fallback version
         });
     } else {
+      if (!backendReady) {
+        return;
+      }
       api
         .getHeadlessUpdateStatus()
         .then((snap) => {
@@ -186,7 +191,7 @@ export function useAppUpdater({
     return () => {
       active = false;
     };
-  }, [isDesktop, applyHeadlessSnapshot]);
+  }, [isDesktop, backendReady, applyHeadlessSnapshot]);
 
   // Clean up held Tauri updater handle and SSE stream on unmount
   useEffect(() => {

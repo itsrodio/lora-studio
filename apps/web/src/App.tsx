@@ -2,6 +2,7 @@ import { Activity, Flame, FolderKanban, RefreshCw, Settings, WifiOff } from "luc
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ActiveJobsDock } from "@/components/ActiveJobsDock";
 import type { DatasetTaskAction } from "@/components/active-jobs/task-dock-helpers";
+import { AuthUnlockCard } from "@/components/AuthUnlockCard";
 import { BrandMark } from "@/components/BrandMark";
 import { CloseGuardDialog } from "@/components/CloseGuardDialog";
 import { HardwareBar } from "@/components/HardwareBar";
@@ -53,7 +54,7 @@ function WorkspaceFallback() {
 
 export default function App() {
   useTauriExternalLinks();
-  const { status: backendStatus, retry } = useBackendLifecycle();
+  const { status: backendStatus, retry, unlock } = useBackendLifecycle();
   const { route, navigate } = useStudioRoute();
   const tab = route.tab;
   const [trainingDatasetId, setTrainingDatasetId] = useState<string | null>(null);
@@ -89,6 +90,7 @@ export default function App() {
   }, []);
 
   const updater = useAppUpdater({
+    backendReady: backendStatus.state === "ready",
     onOpenUpdatesSettings: () => openSettings("updates"),
   });
   const headlessWeb = isHeadlessWebRuntime();
@@ -289,7 +291,9 @@ export default function App() {
 
         {/* Main Workspace Viewport */}
         <main className="relative min-h-0 flex-1 overflow-hidden">
-          {backendStatus.state !== "ready" ? (
+          {backendStatus.state === "auth_required" ? (
+            <AuthUnlockCard message={backendStatus.message} onUnlock={unlock} />
+          ) : backendStatus.state !== "ready" ? (
             <div className="flex h-full items-center justify-center p-6">
               <Card className="w-full max-w-md text-center shadow-lg">
                 <CardHeader className="items-center">
