@@ -14,6 +14,7 @@ from typing import Any
 from backend.process_utils import (
     apply_no_color_env,
     clean_subprocess_line,
+    strip_inherited_python_env,
     terminate_process_tree,
 )
 from backend.system.ml_runtime.installer import _InstallCancelledError, run_vlm_install_steps
@@ -151,7 +152,7 @@ class MlRuntimeManager:
         self._update_status(loop, progress=start_pct, message=step_msg)
         self._append_log(loop, f"$ {' '.join(args)}")
 
-        env = apply_no_color_env(dict(os.environ))
+        env = strip_inherited_python_env(apply_no_color_env(dict(os.environ)))
         env["PYTHONUNBUFFERED"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
 

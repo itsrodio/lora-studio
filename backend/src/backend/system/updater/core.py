@@ -23,6 +23,7 @@ from backend.path_safety import safe_subpath, validate_safe_segment
 from backend.process_utils import (
     apply_no_color_env,
     clean_subprocess_line,
+    strip_inherited_python_env,
     terminate_process_tree,
 )
 
@@ -235,7 +236,7 @@ def run_uv_sync_for_release(
     log_cb: Callable[[str], None] | None = None,
 ) -> None:
     """Provision the staged release's isolated Python environment before switching current."""
-    env = apply_no_color_env(dict(os.environ))
+    env = strip_inherited_python_env(apply_no_color_env(dict(os.environ)))
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     cmd = [str(uv_bin), "sync", "--directory", str(backend_dir), "--locked", "--no-dev"]

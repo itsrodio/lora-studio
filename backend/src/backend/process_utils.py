@@ -16,6 +16,22 @@ _ANSI_SINGLE_RE = re.compile(r"\x1b[@-Z\\-_]")
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
+_INHERITED_PYTHON_ENV_VARS: tuple[str, ...] = (
+    "VIRTUAL_ENV",
+    "CONDA_PREFIX",
+    "CONDA_DEFAULT_ENV",
+    "PYTHONHOME",
+    "PYTHONPATH",
+)
+
+
+def strip_inherited_python_env(env: dict[str, str]) -> dict[str, str]:
+    """Strip parent virtualenv/conda variables so subprocesses do not inherit host envs."""
+    for key in _INHERITED_PYTHON_ENV_VARS:
+        env.pop(key, None)
+    return env
+
+
 def apply_no_color_env(env: dict[str, str]) -> dict[str, str]:
     """Configure subprocess environment variables to disable ANSI color & cursor sequences."""
     env["NO_COLOR"] = "1"

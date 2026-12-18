@@ -106,10 +106,19 @@ def find_uv() -> str | None:
     env_uv = os.environ.get("LORA_STUDIO_UV_BIN", "").strip()
     if env_uv and Path(env_uv).is_file():
         return env_uv
+    bin_name = "uv.exe" if sys.platform == "win32" else "uv"
+    install_dir = os.environ.get("LORA_STUDIO_INSTALL_DIR", "").strip()
+    if install_dir:
+        base = Path(install_dir).expanduser()
+        for candidate in (
+            base / "current" / "bin" / bin_name,
+            base / "bin" / bin_name,
+        ):
+            if candidate.is_file():
+                return str(candidate)
     found = shutil.which("uv")
     if found:
         return found
-    bin_name = "uv.exe" if sys.platform == "win32" else "uv"
     for candidate in [
         Path.home() / ".local" / "bin" / bin_name,
         Path.home() / ".cargo" / "bin" / bin_name,
