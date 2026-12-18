@@ -51,6 +51,8 @@ jobs:
             args: ""
           - platform: windows-latest
             args: ""
+          - platform: macos-latest
+            args: "--target aarch64-apple-darwin"
     runs-on: ${{ matrix.platform }}
     env:
       TAG_NAME: ${{ inputs.tag_name || needs.release-please.outputs.tag_name }}
@@ -74,6 +76,8 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -103,6 +107,18 @@ jobs:
           Expand-Archive -Path uv.zip -DestinationPath apps/desktop/bin -Force
           Remove-Item uv.zip -Force
           Set-Content -Path apps/desktop/tauri.bundle-uv.conf.json -Value '{"bundle":{"resources":{"bin/uv.exe":"bin/uv.exe"}}}'
+
+      - name: Download standalone uv binary for bundling (macOS Apple Silicon)
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          mkdir -p apps/desktop/bin
+          curl -fsSL https://github.com/astral-sh/uv/releases/latest/download/uv-aarch64-apple-darwin.tar.gz \
+            | tar -xz --strip-components=1 -C apps/desktop/bin uv-aarch64-apple-darwin/uv
+          chmod +x apps/desktop/bin/uv
+          cat <<'EOF' > apps/desktop/tauri.bundle-uv.conf.json
+          {"bundle":{"resources":{"bin/uv":"bin/uv"}}}
+          EOF
 
       - name: Resolve GitHub Release ID
         id: resolve_release

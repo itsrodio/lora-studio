@@ -2248,6 +2248,11 @@ export interface components {
              */
             torch_rocm_available: boolean;
             /**
+             * Torch Mps Available
+             * @default false
+             */
+            torch_mps_available: boolean;
+            /**
              * Transformers Installed
              * @default false
              */
@@ -2257,6 +2262,11 @@ export interface components {
              * @default false
              */
             bitsandbytes_installed: boolean;
+            /**
+             * Mlx Vlm Installed
+             * @default false
+             */
+            mlx_vlm_installed: boolean;
             /**
              * Spandrel Installed
              * @default false
@@ -2389,6 +2399,16 @@ export interface components {
              * @default false
              */
             has_rocm: boolean;
+            /**
+             * Has Mps
+             * @default false
+             */
+            has_mps: boolean;
+            /**
+             * Has Mlx
+             * @default false
+             */
+            has_mlx: boolean;
             /**
              * Supports Bf16
              * @default false
