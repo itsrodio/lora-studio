@@ -1,8 +1,51 @@
+import type { DetectedHostUrl, HostAccessStatusResponse } from "@/lib/api";
+import { isTauriRuntime } from "@/lib/backend-lifecycle";
+
 export interface RemotePairingBundle {
   v: 1;
   url: string;
   token?: string;
   name?: string;
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+const PRIORITY_CLOUD_SOURCES = new Set(["runpod", "vastai", "hf_spaces", "tailscale"]);
+
+function getCurrentBrowserUrl(): string | null {
+  if (isTauriRuntime() || import.meta.env.DEV) return null;
+  const { protocol, origin } = window.location;
+  if (protocol !== "http:" && protocol !== "https:") return null;
+  return origin.replace(/\/+$/, "");
+}
+
+export function suggestHostUrl(status: HostAccessStatusResponse): string {
+  if (status.suggested_url_source === "env" && status.suggested_url) {
+    return status.suggested_url;
+  }
+  const browserUrl = getCurrentBrowserUrl();
+  if (browserUrl && !LOOPBACK_HOSTS.has(window.location.hostname)) {
+    return browserUrl;
+  }
+  if (
+    status.suggested_url_source &&
+    PRIORITY_CLOUD_SOURCES.has(status.suggested_url_source) &&
+    status.suggested_url
+  ) {
+    return status.suggested_url;
+  }
+  if (browserUrl) {
+    return browserUrl;
+  }
+  return status.suggested_url || `http://127.0.0.1:${status.default_port || 8420}`;
+}
+
+export function buildQuickPickUrls(status: HostAccessStatusResponse | null): DetectedHostUrl[] {
+  const list: DetectedHostUrl[] = [...(status?.detected_urls ?? [])];
+  const browserUrl = getCurrentBrowserUrl();
+  if (browserUrl && !list.some((item) => item.url === browserUrl)) {
+    list.push({ url: browserUrl, source: "loopback", label: "Current Browser URL" });
+  }
+  return list;
 }
 
 const PAIRING_PREFIX = "lorastudio-remote:v1:";
