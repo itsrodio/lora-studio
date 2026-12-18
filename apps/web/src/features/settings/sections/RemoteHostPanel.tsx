@@ -124,6 +124,7 @@ export function RemoteHostPanel({ backendReady, systemInfo }: RemoteHostPanelPro
     try {
       const res = await api.rotateHostAccessToken();
       setApiAuthToken(res.token);
+      await api.createAuthSession(res.token).catch(() => {});
       setStatus(res.status);
       primeSpoiler(res.token);
       setConfirmAction(null);
@@ -145,6 +146,7 @@ export function RemoteHostPanel({ backendReady, systemInfo }: RemoteHostPanelPro
     try {
       const updated = await api.revokeHostAccessToken();
       setApiAuthToken(null);
+      await api.deleteAuthSession().catch(() => {});
       setStatus(updated);
       resetSpoiler();
       setConfirmAction(null);

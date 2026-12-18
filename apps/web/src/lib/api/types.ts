@@ -1,6 +1,8 @@
 import type { components } from "shared-types";
 
 export type HealthResponse = components["schemas"]["HealthResponse"];
+export type AuthSessionLoginRequest = components["schemas"]["AuthSessionLoginRequest"];
+export type AuthSessionResponse = components["schemas"]["AuthSessionResponse"];
 export type SystemInfoResponse = components["schemas"]["SystemInfoResponse"];
 export type ActiveTaskInfo = components["schemas"]["ActiveTaskInfo"];
 export type ActiveTasksResponse = components["schemas"]["ActiveTasksResponse"];

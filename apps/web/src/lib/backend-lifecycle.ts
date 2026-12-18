@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, getApiBaseUrl, setApiBaseUrl } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  API_UNAUTHORIZED_EVENT,
+  api,
+  getApiAuthToken,
+  getApiBaseUrl,
+  setApiAuthToken,
+  setApiBaseUrl,
+} from "@/lib/api";
 
 export interface BackendLifecycleStatus {
-  state: "starting" | "bootstrapping" | "ready" | "error";
+  state: "starting" | "bootstrapping" | "auth_required" | "ready" | "error";
   mode: "dev" | "prod" | "web";
   baseUrl: string | null;
   message: string;
@@ -25,10 +32,38 @@ export function useBackendLifecycle() {
     message: "Connecting to LoRA Studio backend...",
     progress: 15,
   });
+  const checkingAuthRef = useRef(false);
 
   const probeHealth = useCallback(async () => {
     try {
-      await api.getHealth();
+      const health = await api.getHealth();
+      if (health.auth_required) {
+        const session = await api.getAuthSession();
+        if (session.authenticated) {
+          const localToken = getApiAuthToken();
+          if (!session.cookie_active && localToken) {
+            await api.createAuthSession(localToken).catch(() => {});
+          }
+          setStatus((prev) => ({
+            ...prev,
+            state: "ready",
+            baseUrl: getApiBaseUrl(),
+            message: "Connected",
+            progress: 100,
+          }));
+          return true;
+        }
+        setApiAuthToken(null);
+        setStatus((prev) => ({
+          ...prev,
+          state: "auth_required",
+          baseUrl: getApiBaseUrl(),
+          message: "Enter the server API token to unlock this LoRA Studio instance.",
+          progress: null,
+        }));
+        return true;
+      }
+
       setStatus((prev) => ({
         ...prev,
         state: "ready",
@@ -40,6 +75,22 @@ export function useBackendLifecycle() {
     } catch {
       return false;
     }
+  }, []);
+
+  const unlock = useCallback(async (token: string) => {
+    const trimmed = token.trim();
+    if (!trimmed) {
+      throw new Error("Enter an API token.");
+    }
+    await api.createAuthSession(trimmed);
+    setApiAuthToken(trimmed);
+    setStatus((prev) => ({
+      ...prev,
+      state: "ready",
+      baseUrl: getApiBaseUrl(),
+      message: "Connected",
+      progress: 100,
+    }));
   }, []);
 
   const retry = useCallback(async () => {
@@ -128,6 +179,36 @@ export function useBackendLifecycle() {
     };
   }, [probeHealth]);
 
+  // Recover cleanly when a server token is enabled or rotated mid-session
+  useEffect(() => {
+    const onUnauthorized = () => {
+      if (checkingAuthRef.current) return;
+      checkingAuthRef.current = true;
+      void api
+        .getAuthSession()
+        .then((session) => {
+          if (session.auth_required && !session.authenticated) {
+            setApiAuthToken(null);
+            setStatus((prev) => ({
+              ...prev,
+              state: "auth_required",
+              baseUrl: getApiBaseUrl(),
+              message: "Session expired or API token rotated. Enter the server API token.",
+              progress: null,
+            }));
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          checkingAuthRef.current = false;
+        });
+    };
+    window.addEventListener(API_UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => {
+      window.removeEventListener(API_UNAUTHORIZED_EVENT, onUnauthorized);
+    };
+  }, []);
+
   // Keep polling periodically when in error state (dev/web) so starting the backend auto-recovers
   useEffect(() => {
     if (status.state !== "error" || status.mode === "prod" || !status.baseUrl) return;
@@ -137,5 +218,5 @@ export function useBackendLifecycle() {
     return () => window.clearInterval(id);
   }, [status.state, status.mode, status.baseUrl, probeHealth]);
 
-  return { status, retry };
+  return { status, retry, unlock };
 }

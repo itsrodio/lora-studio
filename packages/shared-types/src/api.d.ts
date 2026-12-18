@@ -21,6 +21,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Auth Session */
+        get: operations["getAuthSession"];
+        put?: never;
+        /** Create Auth Session */
+        post: operations["createAuthSession"];
+        /** Delete Auth Session */
+        delete: operations["deleteAuthSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/info": {
         parameters: {
             query?: never;
@@ -1434,6 +1453,29 @@ export interface components {
             hf_disable_hub_kernels?: boolean | null;
             /** Hide Unsupported Options */
             hide_unsupported_options?: boolean | null;
+        };
+        /** AuthSessionLoginRequest */
+        AuthSessionLoginRequest: {
+            /** Token */
+            token?: string | null;
+        };
+        /** AuthSessionResponse */
+        AuthSessionResponse: {
+            /**
+             * Auth Required
+             * @default false
+             */
+            auth_required: boolean;
+            /**
+             * Authenticated
+             * @default true
+             */
+            authenticated: boolean;
+            /**
+             * Cookie Active
+             * @default false
+             */
+            cookie_active: boolean;
         };
         /** AutoCropJobStatus */
         AutoCropJobStatus: {
@@ -4007,6 +4049,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    getAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+        };
+    };
+    createAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AuthSessionLoginRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionResponse"];
                 };
             };
         };

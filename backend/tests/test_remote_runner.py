@@ -674,3 +674,100 @@ def test_cli_public_url_flag_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LORA_STUDIO_PUBLIC_URL", raising=False)
     args = parse_cli_args(["--public-url", "https://gpu.example.com"])
     assert args.public_url == "https://gpu.example.com"
+
+
+def test_headless_session_cookie_auth_for_sse_media_and_csrf_protection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LORA_STUDIO_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("LORA_STUDIO_DISABLE_AUTO_DISCOVERY", "1")
+    monkeypatch.setenv("LORA_STUDIO_API_TOKEN", "secret-cloud-token")
+
+    app = create_app()
+    with TestClient(app) as client:
+        sess0 = client.get("/api/auth/session")
+        assert sess0.status_code == 200
+        assert sess0.json() == {
+            "auth_required": True,
+            "authenticated": False,
+            "cookie_active": False,
+        }
+
+        bad_login = client.post("/api/auth/session", json={"token": "wrong"})
+        assert bad_login.status_code == 401
+
+        login = client.post("/api/auth/session", json={"token": "secret-cloud-token"})
+        assert login.status_code == 200
+        assert login.json() == {
+            "auth_required": True,
+            "authenticated": True,
+            "cookie_active": True,
+        }
+        set_cookie = login.headers.get("set-cookie", "")
+        set_cookie_lower = set_cookie.lower()
+        assert "lora_studio_session=" in set_cookie_lower
+        assert "httponly" in set_cookie_lower
+        assert "samesite=lax" in set_cookie_lower
+        assert "path=/api" in set_cookie_lower
+        assert "secret-cloud-token" not in set_cookie
+
+        assert client.get("/api/system/info").status_code == 200
+
+        with client.stream("GET", "/api/system/update/stream") as sse_resp:
+            assert sse_resp.status_code == 200
+            assert "text/event-stream" in sse_resp.headers.get("content-type", "")
+
+        with client.websocket_connect("/api/system/ws") as ws:
+            payload = ws.receive_json()
+            assert "cpu" in payload
+            assert "gpus" in payload
+
+        csrf_post = client.post(
+            "/api/datasets",
+            headers={"Origin": "https://evil.example"},
+            json={"name": "csrf-test"},
+        )
+        assert csrf_post.status_code == 401
+
+        same_origin_post = client.post(
+            "/api/datasets",
+            headers={"Origin": "http://testserver"},
+            json={"name": "same-origin-test"},
+        )
+        assert same_origin_post.status_code in (200, 201)
+
+        # Explicit invalid Bearer header must never fall back to the session cookie
+        explicit_wrong_bearer = client.get(
+            "/api/system/info",
+            headers={"Authorization": "Bearer wrong-token"},
+        )
+        assert explicit_wrong_bearer.status_code == 401
+
+        # Rotating the server token invalidates existing HMAC session cookies immediately
+        monkeypatch.setenv("LORA_STUDIO_API_TOKEN", "rotated-cloud-token")
+        assert client.get("/api/system/info").status_code == 401
+        sess_after_rotate = client.get("/api/auth/session")
+        assert sess_after_rotate.status_code == 200
+        assert sess_after_rotate.json() == {
+            "auth_required": True,
+            "authenticated": False,
+            "cookie_active": False,
+        }
+
+        https_login = client.post(
+            "/api/auth/session",
+            headers={"X-Forwarded-Proto": "https"},
+            json={"token": "rotated-cloud-token"},
+        )
+        assert https_login.status_code == 200
+        assert "secure" in https_login.headers.get("set-cookie", "").lower()
+
+        logout = client.delete("/api/auth/session")
+        assert logout.status_code == 200
+        assert logout.json() == {
+            "auth_required": True,
+            "authenticated": False,
+            "cookie_active": False,
+        }
+        assert client.get("/api/system/info").status_code == 401

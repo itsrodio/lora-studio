@@ -4,6 +4,7 @@ import type {
   ActiveTasksResponse,
   AppSettingsResponse,
   AppSettingsUpdate,
+  AuthSessionResponse,
   DiagnosticReportRequest,
   DiagnosticReportResponse,
   HardwareCapabilitiesResponse,
@@ -34,6 +35,13 @@ import type {
 
 export const systemApi = {
   getHealth: () => request<HealthResponse>("/api/health"),
+  getAuthSession: () => request<AuthSessionResponse>("/api/auth/session"),
+  createAuthSession: (token?: string) =>
+    request<AuthSessionResponse>("/api/auth/session", {
+      method: "POST",
+      body: JSON.stringify(token ? { token } : {}),
+    }),
+  deleteAuthSession: () => request<AuthSessionResponse>("/api/auth/session", { method: "DELETE" }),
   getSystemInfo: () => request<SystemInfoResponse>("/api/system/info"),
   getHardwareCapabilities: () => request<HardwareCapabilitiesResponse>("/api/system/capabilities"),
   generateDiagnosticReport: (body?: DiagnosticReportRequest) =>
