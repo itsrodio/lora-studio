@@ -382,6 +382,75 @@ export interface paths {
         patch: operations["updateRemoteServerConfig"];
         trace?: never;
     };
+    "/api/system/remote/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Revealed Remote Server Token */
+        get: operations["revealRemoteServerToken"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/remote/host": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Host Access Status */
+        get: operations["getHostAccessStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/remote/host/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Revealed Host Access Token */
+        get: operations["revealHostAccessToken"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/remote/host/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Rotate Host Access Token */
+        post: operations["rotateHostAccessToken"];
+        /** Delete Host Access Token */
+        delete: operations["revokeHostAccessToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/remote/probe": {
         parameters: {
             query?: never;
@@ -2688,6 +2757,49 @@ export interface components {
             /** Token Type */
             token_type?: string | null;
         };
+        /** HostAccessRotateResponse */
+        HostAccessRotateResponse: {
+            status: components["schemas"]["HostAccessStatusResponse"];
+            /** Token */
+            token: string;
+        };
+        /** HostAccessStatusResponse */
+        HostAccessStatusResponse: {
+            /**
+             * Token Configured
+             * @default false
+             */
+            token_configured: boolean;
+            /**
+             * Token Source
+             * @default none
+             * @enum {string}
+             */
+            token_source: "settings" | "env" | "none";
+            /** Token Preview */
+            token_preview?: string | null;
+            /**
+             * Server Name
+             * @default
+             */
+            server_name: string;
+            /**
+             * Default Port
+             * @default 8420
+             */
+            default_port: number;
+        };
+        /** HostAccessTokenRevealResponse */
+        HostAccessTokenRevealResponse: {
+            /** Token */
+            token?: string | null;
+            /**
+             * Token Source
+             * @default none
+             * @enum {string}
+             */
+            token_source: "settings" | "env" | "none";
+        };
         /** ImageTransformRequest */
         ImageTransformRequest: {
             /**
@@ -3028,6 +3140,11 @@ export interface components {
              * @default
              */
             message: string;
+        };
+        /** RemoteTokenRevealResponse */
+        RemoteTokenRevealResponse: {
+            /** Token */
+            token?: string | null;
         };
         /** ResolutionHealthStats */
         ResolutionHealthStats: {
@@ -4469,6 +4586,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revealRemoteServerToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteTokenRevealResponse"];
+                };
+            };
+        };
+    };
+    getHostAccessStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostAccessStatusResponse"];
+                };
+            };
+        };
+    };
+    revealHostAccessToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostAccessTokenRevealResponse"];
+                };
+            };
+        };
+    };
+    rotateHostAccessToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostAccessRotateResponse"];
+                };
+            };
+        };
+    };
+    revokeHostAccessToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostAccessStatusResponse"];
                 };
             };
         };

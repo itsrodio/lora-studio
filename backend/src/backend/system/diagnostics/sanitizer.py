@@ -9,6 +9,8 @@ import yaml
 from backend.config import get_data_dir
 
 _HF_TOKEN_RE = re.compile(r"\bhf_[A-Za-z0-9_-]{6,}\b")
+_LSR_TOKEN_RE = re.compile(r"\blsr_[A-Za-z0-9_-]{8,}\b")
+_PAIRING_CODE_RE = re.compile(r"\blorastudio-remote:v1:[A-Za-z0-9_=-]+\b")
 _BEARER_RE = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE)
 _API_TOKEN_ENV_RE = re.compile(r"\b(LORA_STUDIO_API_TOKEN\s*=\s*)([^\s\"']+)")
 _QUERY_TOKEN_RE = re.compile(r"(?<=[?&]token=)[^&\s\"']+", re.IGNORECASE)
@@ -39,6 +41,8 @@ def sanitize_diagnostic_text(text: str) -> str:
         return ""
 
     out = _HF_TOKEN_RE.sub("hf_<redacted>", text)
+    out = _LSR_TOKEN_RE.sub("lsr_<redacted>", out)
+    out = _PAIRING_CODE_RE.sub("lorastudio-remote:v1:<redacted>", out)
     out = _BEARER_RE.sub("Bearer <redacted>", out)
     out = _API_TOKEN_ENV_RE.sub(r"\1<redacted>", out)
     out = _QUERY_TOKEN_RE.sub("<redacted>", out)

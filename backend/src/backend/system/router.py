@@ -8,6 +8,9 @@ from fastapi.responses import StreamingResponse
 
 from backend.config import APP_VERSION, get_data_dir
 from backend.runners.remote import (
+    HostAccessRotateResponse,
+    HostAccessStatusResponse,
+    HostAccessTokenRevealResponse,
     RemoteApiError,
     RemoteServerConfigResponse,
     RemoteServerConfigUpdate,
@@ -15,12 +18,20 @@ from backend.runners.remote import (
     RemoteServerProbeResponse,
     RemoteServerUpdateRequest,
     RemoteServerUpdateResponse,
+    RemoteTokenRevealResponse,
+    get_host_access_status,
     get_remote_server_config,
     probe_remote_server,
+    reveal_host_access_token,
+    reveal_remote_server_token,
     trigger_remote_server_update,
     update_remote_server_config,
 )
-from backend.system.auth import get_configured_api_token
+from backend.system.auth import (
+    generate_host_api_token,
+    get_configured_api_token,
+    revoke_host_api_token,
+)
 from backend.system.capabilities import build_hardware_capabilities
 from backend.system.diagnostics import build_diagnostic_bundle, build_diagnostic_report
 from backend.system.ml_runtime import ml_runtime_manager
@@ -374,6 +385,62 @@ def patch_remote_server_config(body: RemoteServerConfigUpdate) -> RemoteServerCo
         return update_remote_server_config(body)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get(
+    "/api/system/remote/token",
+    response_model=RemoteTokenRevealResponse,
+    operation_id="revealRemoteServerToken",
+)
+def get_revealed_remote_server_token(response: Response) -> RemoteTokenRevealResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return reveal_remote_server_token()
+
+
+@router.get(
+    "/api/system/remote/host",
+    response_model=HostAccessStatusResponse,
+    operation_id="getHostAccessStatus",
+)
+def read_host_access_status() -> HostAccessStatusResponse:
+    return get_host_access_status()
+
+
+@router.get(
+    "/api/system/remote/host/reveal",
+    response_model=HostAccessTokenRevealResponse,
+    operation_id="revealHostAccessToken",
+)
+def get_revealed_host_access_token(response: Response) -> HostAccessTokenRevealResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return reveal_host_access_token()
+
+
+@router.post(
+    "/api/system/remote/host/token",
+    response_model=HostAccessRotateResponse,
+    operation_id="rotateHostAccessToken",
+)
+def post_rotate_host_access_token(response: Response) -> HostAccessRotateResponse:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        new_token = generate_host_api_token()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return HostAccessRotateResponse(status=get_host_access_status(), token=new_token)
+
+
+@router.delete(
+    "/api/system/remote/host/token",
+    response_model=HostAccessStatusResponse,
+    operation_id="revokeHostAccessToken",
+)
+def delete_host_access_token() -> HostAccessStatusResponse:
+    try:
+        revoke_host_api_token()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return get_host_access_status()
 
 
 @router.post(

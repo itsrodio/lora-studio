@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+import os
+import socket
 from urllib.parse import urlsplit, urlunsplit
 
-from backend.runners.remote.schemas import RemoteServerConfigResponse, RemoteServerConfigUpdate
+from backend.runners.remote.schemas import (
+    HostAccessStatusResponse,
+    HostAccessTokenRevealResponse,
+    RemoteServerConfigResponse,
+    RemoteServerConfigUpdate,
+    RemoteTokenRevealResponse,
+)
+from backend.system.auth import get_api_token_with_source
 from backend.system.settings import (
     _delete_setting,
     _mask_token,
@@ -97,9 +106,41 @@ def update_remote_server_config(patch: RemoteServerConfigUpdate) -> RemoteServer
     return get_remote_server_config()
 
 
+def reveal_remote_server_token() -> RemoteTokenRevealResponse:
+    """Return the saved remote client API token for click-to-reveal UI."""
+    _, _, token, _ = get_remote_server_credentials()
+    return RemoteTokenRevealResponse(token=token)
+
+
+def get_host_access_status() -> HostAccessStatusResponse:
+    """Return status and masked preview of this server's incoming Headless API key."""
+    token, source = get_api_token_with_source()
+    raw_port = os.environ.get("LORA_STUDIO_PORT", "").strip()
+    try:
+        default_port = int(raw_port) if raw_port else 8420
+    except ValueError:
+        default_port = 8420
+    return HostAccessStatusResponse(
+        token_configured=bool(token),
+        token_source=source,
+        token_preview=_mask_token(token) if token else None,
+        server_name=socket.gethostname(),
+        default_port=default_port,
+    )
+
+
+def reveal_host_access_token() -> HostAccessTokenRevealResponse:
+    """Return this server's raw incoming API token for pairing / click-to-reveal UI."""
+    token, source = get_api_token_with_source()
+    return HostAccessTokenRevealResponse(token=token, token_source=source)
+
+
 __all__ = [
+    "get_host_access_status",
     "get_remote_server_config",
     "get_remote_server_credentials",
     "normalize_remote_url",
+    "reveal_host_access_token",
+    "reveal_remote_server_token",
     "update_remote_server_config",
 ]

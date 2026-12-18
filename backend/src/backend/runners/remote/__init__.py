@@ -14,21 +14,31 @@ from backend.runners.remote.client import (
     upload_dataset_zip,
 )
 from backend.runners.remote.config import (
+    get_host_access_status,
     get_remote_server_config,
     get_remote_server_credentials,
     normalize_remote_url,
+    reveal_host_access_token,
+    reveal_remote_server_token,
     update_remote_server_config,
 )
 from backend.runners.remote.schemas import (
+    HostAccessRotateResponse,
+    HostAccessStatusResponse,
+    HostAccessTokenRevealResponse,
     RemoteServerConfigResponse,
     RemoteServerConfigUpdate,
     RemoteServerProbeRequest,
     RemoteServerProbeResponse,
     RemoteServerUpdateRequest,
     RemoteServerUpdateResponse,
+    RemoteTokenRevealResponse,
 )
 
 __all__ = [
+    "HostAccessRotateResponse",
+    "HostAccessStatusResponse",
+    "HostAccessTokenRevealResponse",
     "RemoteApiError",
     "RemoteServerConfigResponse",
     "RemoteServerConfigUpdate",
@@ -36,7 +46,9 @@ __all__ = [
     "RemoteServerProbeResponse",
     "RemoteServerUpdateRequest",
     "RemoteServerUpdateResponse",
+    "RemoteTokenRevealResponse",
     "download_remote_file",
+    "get_host_access_status",
     "get_remote_server_config",
     "get_remote_server_credentials",
     "get_remote_training_job",
@@ -45,6 +57,8 @@ __all__ = [
     "probe_remote_server",
     "remote_request_json",
     "resolve_probe_target",
+    "reveal_host_access_token",
+    "reveal_remote_server_token",
     "start_remote_training_job",
     "stop_remote_training_job",
     "trigger_remote_server_update",

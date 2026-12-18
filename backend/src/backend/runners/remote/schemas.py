@@ -58,3 +58,25 @@ class RemoteServerUpdateResponse(BaseModel):
     restarting: bool = False
     status: HeadlessUpdateStatus | None = None
     message: str = ""
+
+
+class RemoteTokenRevealResponse(BaseModel):
+    token: str | None = None
+
+
+class HostAccessStatusResponse(BaseModel):
+    token_configured: bool = False
+    token_source: Literal["settings", "env", "none"] = "none"
+    token_preview: str | None = None
+    server_name: str = ""
+    default_port: int = 8420
+
+
+class HostAccessTokenRevealResponse(BaseModel):
+    token: str | None = None
+    token_source: Literal["settings", "env", "none"] = "none"
+
+
+class HostAccessRotateResponse(BaseModel):
+    status: HostAccessStatusResponse
+    token: str

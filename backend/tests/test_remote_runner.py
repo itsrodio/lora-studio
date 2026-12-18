@@ -462,3 +462,74 @@ def test_remote_stop_job_propagates(
     assert stop_res.status_code == 200
     assert stop_res.json()["status"] == "stopped"
     assert "remote-job-99" in stopped_remote_ids
+
+
+def test_host_access_token_lifecycle_and_env_override(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LORA_STUDIO_API_TOKEN", raising=False)
+
+    status0 = api_client.get("/api/system/remote/host")
+    assert status0.status_code == 200
+    assert status0.json()["token_configured"] is False
+    assert status0.json()["token_source"] == "none"
+
+    gen1 = api_client.post("/api/system/remote/host/token")
+    assert gen1.status_code == 200
+    assert gen1.headers.get("cache-control") == "no-store"
+    tok1 = gen1.json()["token"]
+    assert tok1.startswith("lsr_")
+    assert gen1.json()["status"]["token_configured"] is True
+    assert gen1.json()["status"]["token_source"] == "settings"
+
+    health = api_client.get("/api/health")
+    assert health.status_code == 200
+    assert health.json()["auth_required"] is True
+
+    assert api_client.get("/api/system/remote/host").status_code == 401
+    auth1 = {"Authorization": f"Bearer {tok1}"}
+
+    reveal = api_client.get("/api/system/remote/host/reveal", headers=auth1)
+    assert reveal.status_code == 200
+    assert reveal.headers.get("cache-control") == "no-store"
+    assert reveal.json()["token"] == tok1
+
+    gen2 = api_client.post("/api/system/remote/host/token", headers=auth1)
+    assert gen2.status_code == 200
+    tok2 = gen2.json()["token"]
+    assert tok2 != tok1
+    assert api_client.get("/api/system/remote/host", headers=auth1).status_code == 401
+
+    auth2 = {"Authorization": f"Bearer {tok2}"}
+    revoked = api_client.delete("/api/system/remote/host/token", headers=auth2)
+    assert revoked.status_code == 200
+    assert revoked.json()["token_configured"] is False
+    assert api_client.get("/api/health").json()["auth_required"] is False
+
+    # Env var pins token and forbids WebUI rotation/revocation (409 Conflict)
+    monkeypatch.setenv("LORA_STUDIO_API_TOKEN", "env-pinned-secret")
+    env_auth = {"Authorization": "Bearer env-pinned-secret"}
+    assert api_client.post("/api/system/remote/host/token", headers=env_auth).status_code == 409
+    assert api_client.delete("/api/system/remote/host/token", headers=env_auth).status_code == 409
+
+
+def test_client_remote_token_reveal_and_sanitizer(api_client: TestClient) -> None:
+    api_client.patch(
+        "/api/system/remote",
+        json={"enabled": True, "url": "https://gpu.example.com:8420", "token": "lsr_client123456"},
+    )
+    res = api_client.get("/api/system/remote/token")
+    assert res.status_code == 200
+    assert res.headers.get("cache-control") == "no-store"
+    assert res.json()["token"] == "lsr_client123456"
+
+    dirty = (
+        "key=lsr_supersecret12345678\n"
+        "pair=lorastudio-remote:v1:eyJ1cmwiOiJodHRwOi8vMTI3LjAuMC4xOjg0MjAifQ=="
+    )
+    cleaned = sanitize_diagnostic_text(dirty)
+    assert "lsr_supersecret12345678" not in cleaned
+    assert "eyJ1cmwiOi" not in cleaned
+    assert "lsr_<redacted>" in cleaned
+    assert "lorastudio-remote:v1:<redacted>" in cleaned

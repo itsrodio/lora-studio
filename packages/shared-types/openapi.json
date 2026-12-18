@@ -723,6 +723,109 @@
         }
       }
     },
+    "/api/system/remote/token": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Revealed Remote Server Token",
+        "operationId": "revealRemoteServerToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteTokenRevealResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/remote/host": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Read Host Access Status",
+        "operationId": "getHostAccessStatus",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostAccessStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/remote/host/reveal": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Revealed Host Access Token",
+        "operationId": "revealHostAccessToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostAccessTokenRevealResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/remote/host/token": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Post Rotate Host Access Token",
+        "operationId": "rotateHostAccessToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostAccessRotateResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Delete Host Access Token",
+        "operationId": "revokeHostAccessToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostAccessStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system/remote/probe": {
       "post": {
         "tags": [
@@ -6816,6 +6919,92 @@
         ],
         "title": "HfTokenValidationResponse"
       },
+      "HostAccessRotateResponse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/HostAccessStatusResponse"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "token"
+        ],
+        "title": "HostAccessRotateResponse"
+      },
+      "HostAccessStatusResponse": {
+        "properties": {
+          "token_configured": {
+            "type": "boolean",
+            "title": "Token Configured",
+            "default": false
+          },
+          "token_source": {
+            "type": "string",
+            "enum": [
+              "settings",
+              "env",
+              "none"
+            ],
+            "title": "Token Source",
+            "default": "none"
+          },
+          "token_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Preview"
+          },
+          "server_name": {
+            "type": "string",
+            "title": "Server Name",
+            "default": ""
+          },
+          "default_port": {
+            "type": "integer",
+            "title": "Default Port",
+            "default": 8420
+          }
+        },
+        "type": "object",
+        "title": "HostAccessStatusResponse"
+      },
+      "HostAccessTokenRevealResponse": {
+        "properties": {
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
+          "token_source": {
+            "type": "string",
+            "enum": [
+              "settings",
+              "env",
+              "none"
+            ],
+            "title": "Token Source",
+            "default": "none"
+          }
+        },
+        "type": "object",
+        "title": "HostAccessTokenRevealResponse"
+      },
       "ImageTransformRequest": {
         "properties": {
           "operation": {
@@ -7676,6 +7865,23 @@
           "triggered"
         ],
         "title": "RemoteServerUpdateResponse"
+      },
+      "RemoteTokenRevealResponse": {
+        "properties": {
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "title": "RemoteTokenRevealResponse"
       },
       "ResolutionHealthStats": {
         "properties": {
