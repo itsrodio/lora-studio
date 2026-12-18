@@ -29,6 +29,9 @@
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "resources": {
       "../../backend/pyproject.toml": "backend/pyproject.toml",
       "../../backend/uv.lock": "backend/uv.lock",
