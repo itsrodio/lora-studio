@@ -22,7 +22,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { SystemDashboard } from "@/features/dashboard/SystemDashboard";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
-import { api, getApiBaseUrl, type SystemInfoResponse } from "@/lib/api";
+import { useRemoteServerStatus } from "@/hooks/useRemoteServerStatus";
+import { api, getApiAuthToken, getApiBaseUrl, type SystemInfoResponse } from "@/lib/api";
 import { useBackendLifecycle } from "@/lib/backend-lifecycle";
 import { useTauriExternalLinks } from "@/lib/external-links";
 import { defaultRouteForTab, useStudioRoute } from "@/lib/router";
@@ -90,6 +91,7 @@ export default function App() {
   const updater = useAppUpdater({
     onOpenUpdatesSettings: () => openSettings("updates"),
   });
+  const remoteStatus = useRemoteServerStatus(backendStatus.state === "ready", settingsVersion);
 
   const hasUpdateAvailable =
     updater.status === "available" || updater.status === "ready-to-restart";
@@ -166,7 +168,9 @@ export default function App() {
 
     try {
       const base = getApiBaseUrl() || window.location.origin;
-      const wsUrl = `${base.replace(/^http/, "ws")}/api/system/ws`;
+      const wsBase = `${base.replace(/^http/, "ws")}/api/system/ws`;
+      const apiToken = getApiAuthToken();
+      const wsUrl = apiToken ? `${wsBase}?token=${encodeURIComponent(apiToken)}` : wsBase;
       ws = new WebSocket(wsUrl);
       ws.onmessage = (event) => {
         try {
@@ -326,8 +330,13 @@ export default function App() {
               <div className={tab === "system" ? "h-full overflow-hidden" : "hidden"}>
                 <SystemDashboard
                   systemInfo={systemInfo}
-                  onRefresh={() => void fetchSystemInfo()}
+                  remoteStatus={remoteStatus}
+                  onRefresh={() => {
+                    void fetchSystemInfo();
+                    void remoteStatus.refresh();
+                  }}
                   onNavigate={(next) => navigate(defaultRouteForTab(next))}
+                  onOpenRemoteSettings={() => openSettings("remote")}
                 />
               </div>
               {visitedTabs.has("datasets") && (
@@ -354,6 +363,7 @@ export default function App() {
                       initialDatasetId={trainingDatasetId}
                       routeJobId={route.tab === "training" ? route.jobId : null}
                       isActiveTab={tab === "training"}
+                      remoteStatus={remoteStatus}
                       onNavigateRoute={navigate}
                       onOpenSettings={openSettings}
                       settingsVersion={settingsVersion}
@@ -366,7 +376,12 @@ export default function App() {
         </main>
 
         {/* Persistent Live Hardware Status Bar */}
-        <HardwareBar systemInfo={systemInfo} connected={backendStatus.state === "ready"} />
+        <HardwareBar
+          systemInfo={systemInfo}
+          connected={backendStatus.state === "ready"}
+          remoteStatus={remoteStatus}
+          onOpenRemoteSettings={() => openSettings("remote")}
+        />
       </div>
       {settingsOpen && (
         <Suspense fallback={null}>

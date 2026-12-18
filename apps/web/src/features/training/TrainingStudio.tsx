@@ -8,6 +8,7 @@ import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { TrainingEngineCard } from "@/features/training/TrainingEngineCard";
 import { TrainingMonitor } from "@/features/training/TrainingMonitor";
 import { TrainingPreflightCard } from "@/features/training/TrainingPreflightCard";
+import type { RemoteServerStatusState } from "@/hooks/useRemoteServerStatus";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import type { StudioRoute } from "@/lib/router";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
@@ -27,6 +28,7 @@ interface TrainingStudioProps {
   initialDatasetId?: string | null;
   routeJobId: string | null;
   isActiveTab: boolean;
+  remoteStatus?: RemoteServerStatusState;
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
   onOpenSettings?: (scope: SettingsScope) => void;
   settingsVersion?: number;
@@ -36,6 +38,7 @@ export function TrainingStudio({
   initialDatasetId,
   routeJobId,
   isActiveTab,
+  remoteStatus,
   onNavigateRoute,
   onOpenSettings,
   settingsVersion = 0,
@@ -105,6 +108,8 @@ export function TrainingStudio({
         isMonitorMode={isMonitorMode}
         selectedJob={selectedJob}
         presetsData={studio.presetsData}
+        config={studio.config}
+        remoteProbe={remoteStatus?.probe ?? null}
         starting={studio.starting}
         canStart={
           studio.preflight !== null
@@ -141,7 +146,8 @@ export function TrainingStudio({
 
               <ExecutionTargetCard
                 config={studio.config}
-                remoteConfig={studio.remoteConfig}
+                remoteConfig={remoteStatus?.config ?? studio.remoteConfig}
+                remoteProbe={remoteStatus?.probe ?? null}
                 hasLocalGpu={(caps.capabilities?.hardware.gpu_vendor ?? "cpu") !== "cpu"}
                 onSelectTarget={(target) => {
                   studio.setConfig((prev) => ({

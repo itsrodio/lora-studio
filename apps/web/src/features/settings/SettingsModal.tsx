@@ -187,7 +187,7 @@ function SettingsModalContent({
               {activeScope === "models" && <ModelsStorageSection backendReady={backendReady} />}
 
               {activeScope === "remote" && (
-                <RemoteServerSettingsSection backendReady={backendReady} />
+                <RemoteServerSettingsSection backendReady={backendReady} systemInfo={systemInfo} />
               )}
 
               {activeScope === "updates" && <UpdatesSettingsSection updater={updater} />}

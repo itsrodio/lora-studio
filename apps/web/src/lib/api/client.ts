@@ -1,7 +1,31 @@
 let apiBaseUrl =
   import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
 
+const API_TOKEN_STORAGE_KEY = "lora_studio_api_token";
+
 export type UploadFileEntry = FileList | File[] | Array<{ file: File; relativePath?: string }>;
+
+export function getApiAuthToken(): string | null {
+  try {
+    const raw = window.localStorage.getItem(API_TOKEN_STORAGE_KEY)?.trim();
+    return raw || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setApiAuthToken(token: string | null): void {
+  try {
+    const trimmed = token?.trim();
+    if (trimmed) {
+      window.localStorage.setItem(API_TOKEN_STORAGE_KEY, trimmed);
+    } else {
+      window.localStorage.removeItem(API_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage quota/privacy mode failures
+  }
+}
 
 export function setApiBaseUrl(url: string): void {
   apiBaseUrl = url.replace(/\/+$/, "");
@@ -57,10 +81,12 @@ export async function parseErrorDetail(response: Response): Promise<string> {
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getApiAuthToken();
   const response = await fetch(resolveApiUrl(path), {
     ...init,
     headers: {
       ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init?.headers,
     },
   });
@@ -80,9 +106,13 @@ export async function downloadBlobResponse(
   body: unknown,
   fallbackFilename: string,
 ): Promise<{ filename: string; size: number }> {
+  const token = getApiAuthToken();
   const response = await fetch(resolveApiUrl(path), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify(body),
   });
   if (!response.ok) {

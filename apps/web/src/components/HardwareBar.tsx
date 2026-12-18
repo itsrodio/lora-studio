@@ -1,9 +1,10 @@
 import { cn } from "cn";
-import { Cpu, Gauge, HardDrive, Thermometer, Zap } from "lucide-react";
+import { Cpu, Gauge, HardDrive, Server, Thermometer, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { RemoteServerStatusState } from "@/hooks/useRemoteServerStatus";
 import type { SystemInfoResponse } from "@/lib/api";
 import { formatGb } from "@/lib/format";
 import { getGpuVendorTheme, getVramProgressIndicatorClass, getVramUsagePct } from "@/lib/gpu-theme";
@@ -11,13 +12,26 @@ import { getGpuVendorTheme, getVramProgressIndicatorClass, getVramUsagePct } fro
 interface HardwareBarProps {
   systemInfo: SystemInfoResponse | null;
   connected: boolean;
+  remoteStatus?: RemoteServerStatusState;
+  onOpenRemoteSettings?: () => void;
 }
 
-export function HardwareBar({ systemInfo, connected }: HardwareBarProps) {
+export function HardwareBar({
+  systemInfo,
+  connected,
+  remoteStatus,
+  onOpenRemoteSettings,
+}: HardwareBarProps) {
   const gpu = systemInfo?.gpus?.[0] ?? null;
   const vendorTheme = getGpuVendorTheme(gpu?.vendor);
   const vramPct = getVramUsagePct(gpu);
   const ramPct = systemInfo ? Math.round(systemInfo.memory.usage_pct) : 0;
+
+  const remoteEnabled = Boolean(remoteStatus?.config?.enabled && remoteStatus.config?.url);
+  const remoteProbe = remoteStatus?.probe ?? null;
+  const remoteOk = Boolean(remoteProbe?.reachable && remoteProbe?.auth_ok);
+  const remoteGpu = remoteProbe?.gpus?.[0] ?? null;
+  const remoteLabel = remoteStatus?.config?.name || remoteStatus?.config?.url || "Remote";
 
   return (
     <footer className="flex h-8 shrink-0 items-center justify-between gap-3 border-t border-border bg-card/80 px-3 text-[11px] text-muted-foreground backdrop-blur sm:px-4">
@@ -134,6 +148,53 @@ export function HardwareBar({ systemInfo, connected }: HardwareBarProps) {
                 </Badge>
               )}
             </div>
+          </>
+        )}
+
+        {remoteEnabled && (
+          <>
+            <Separator orientation="vertical" className="hidden h-3.5 sm:block" />
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    onClick={onOpenRemoteSettings}
+                    className="inline-flex max-w-[260px] cursor-pointer items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] transition-colors hover:bg-muted"
+                  />
+                }
+              >
+                <span
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    remoteOk ? "bg-emerald-500" : "bg-amber-500",
+                  )}
+                />
+                <Server className="size-3 shrink-0 text-primary" />
+                <span className="truncate font-medium text-foreground">
+                  {remoteOk
+                    ? `Remote: ${remoteGpu ? `${remoteGpu.name} · ${formatGb(remoteGpu.vram_total_mb, 0)}` : remoteLabel}`
+                    : `Remote: ${remoteProbe?.reachable ? "Auth Error" : "Offline"}`}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent className="space-y-1 text-xs">
+                <div className="font-medium">
+                  {remoteLabel} ({remoteStatus?.config?.url})
+                </div>
+                {remoteOk ? (
+                  <div>
+                    {remoteGpu
+                      ? `${remoteGpu.name} · ${formatGb(remoteGpu.vram_total_mb, 1)} VRAM`
+                      : "CPU-only remote host"}
+                    {remoteProbe?.engine_health
+                      ? ` · ${remoteProbe.engine_health.engine} (${remoteProbe.engine_health.ready ? "ready" : "not ready"})`
+                      : ""}
+                  </div>
+                ) : (
+                  <div>{remoteProbe?.error ?? "Checking remote server..."}</div>
+                )}
+              </TooltipContent>
+            </Tooltip>
           </>
         )}
       </div>

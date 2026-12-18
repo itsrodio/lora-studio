@@ -13,6 +13,9 @@ import type {
   HfTokenRevealResponse,
   HfTokenValidationRequest,
   HfTokenValidationResponse,
+  HostAccessRotateResponse,
+  HostAccessStatusResponse,
+  HostAccessTokenRevealResponse,
   ModelDiscoveryResponse,
   ModelPathCreateRequest,
   ModelPathToggleRequest,
@@ -24,6 +27,7 @@ import type {
   RemoteServerProbeResponse,
   RemoteServerUpdateRequest,
   RemoteServerUpdateResponse,
+  RemoteTokenRevealResponse,
   RuntimeInstallStatus,
   SystemInfoResponse,
 } from "./types";
@@ -125,4 +129,12 @@ export const systemApi = {
       method: "POST",
       body: JSON.stringify(body ?? {}),
     }),
+  revealRemoteServerToken: () => request<RemoteTokenRevealResponse>("/api/system/remote/token"),
+  getHostAccessStatus: () => request<HostAccessStatusResponse>("/api/system/remote/host"),
+  revealHostAccessToken: () =>
+    request<HostAccessTokenRevealResponse>("/api/system/remote/host/reveal"),
+  rotateHostAccessToken: () =>
+    request<HostAccessRotateResponse>("/api/system/remote/host/token", { method: "POST" }),
+  revokeHostAccessToken: () =>
+    request<HostAccessStatusResponse>("/api/system/remote/host/token", { method: "DELETE" }),
 };

@@ -6,16 +6,26 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { SystemInfoResponse } from "@/lib/api";
 import { HardwareOverviewGrid } from "./HardwareOverviewGrid";
+import { RemoteGpuOverviewCard } from "./RemoteGpuOverviewCard";
 import { RuntimeReadinessCard } from "./RuntimeReadinessCard";
 import { useRuntimeInstallStreams } from "./useRuntimeInstallStreams";
+import type { RemoteServerStatusState } from "@/hooks/useRemoteServerStatus";
 
 interface SystemDashboardProps {
   systemInfo: SystemInfoResponse | null;
+  remoteStatus?: RemoteServerStatusState;
   onRefresh: () => void;
   onNavigate: (tab: "datasets" | "training") => void;
+  onOpenRemoteSettings?: () => void;
 }
 
-export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDashboardProps) {
+export function SystemDashboard({
+  systemInfo,
+  remoteStatus,
+  onRefresh,
+  onNavigate,
+  onOpenRemoteSettings,
+}: SystemDashboardProps) {
   const [diagnosticDialogOpen, setDiagnosticDialogOpen] = useState(false);
   const {
     installStatus,
@@ -78,6 +88,13 @@ export function SystemDashboard({ systemInfo, onRefresh, onNavigate }: SystemDas
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
           <HardwareOverviewGrid systemInfo={systemInfo} />
+
+          {remoteStatus && onOpenRemoteSettings && (
+            <RemoteGpuOverviewCard
+              remoteStatus={remoteStatus}
+              onOpenRemoteSettings={onOpenRemoteSettings}
+            />
+          )}
 
           {systemInfo && (
             <RuntimeReadinessCard
