@@ -4,6 +4,7 @@ import {
   type PointerEvent,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -26,6 +27,17 @@ export interface CompareSource {
   url: string;
   width: number;
   height: number;
+}
+
+interface HoverMetrics {
+  nx: number;
+  ny: number;
+  anchorX: number;
+  anchorY: number;
+  imgWidth: number;
+  imgHeight: number;
+  containerWidth: number;
+  containerHeight: number;
 }
 
 interface ImageCompareCanvasProps {
@@ -62,15 +74,19 @@ export function ImageCompareCanvas({
   onPanChange,
   onResetZoom,
 }: ImageCompareCanvasProps) {
+  const sliderInputId = useId();
   const viewportRef = useRef<HTMLDivElement>(null);
   const splitBoxRef = useRef<HTMLDivElement>(null);
+  const leftPaneOuterRef = useRef<HTMLDivElement>(null);
+  const rightPaneOuterRef = useRef<HTMLDivElement>(null);
   const leftPaneRef = useRef<HTMLDivElement>(null);
   const rightPaneRef = useRef<HTMLDivElement>(null);
 
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [splitPct, setSplitPct] = useState(50);
   const [draggingSplit, setDraggingSplit] = useState(false);
-  const [hoverNorm, setHoverNorm] = useState<{ nx: number; ny: number } | null>(null);
+  const [hoverMetrics, setHoverMetrics] = useState<HoverMetrics | null>(null);
+  const [sidePaneOuterSize, setSidePaneOuterSize] = useState({ width: 0, height: 0 });
 
   const panDragRef = useRef<{
     startX: number;
@@ -85,6 +101,11 @@ export function ImageCompareCanvas({
     const update = () => {
       const rect = el.getBoundingClientRect();
       setViewportSize({ width: rect.width, height: rect.height });
+      const paneEl = leftPaneOuterRef.current;
+      if (paneEl) {
+        const paneRect = paneEl.getBoundingClientRect();
+        setSidePaneOuterSize({ width: paneRect.width, height: paneRect.height });
+      }
     };
     update();
     const observer = new ResizeObserver(update);
@@ -120,17 +141,36 @@ export function ImageCompareCanvas({
     setSplitPct(Math.round(pct * 2) / 2);
   }, []);
 
-  const updateHoverFromBox = useCallback(
-    (box: HTMLDivElement | null, clientX: number, clientY: number) => {
-      if (!loupeEnabled || !box) {
-        setHoverNorm(null);
+  const updateHoverMetrics = useCallback(
+    (
+      box: HTMLDivElement | null,
+      outer: HTMLDivElement | null,
+      clientX: number,
+      clientY: number,
+    ) => {
+      if (!loupeEnabled || !box || !outer) {
+        setHoverMetrics(null);
         return;
       }
-      const rect = box.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      setHoverNorm({
-        nx: clamp01((clientX - rect.left) / rect.width),
-        ny: clamp01((clientY - rect.top) / rect.height),
+      const boxRect = box.getBoundingClientRect();
+      const outerRect = outer.getBoundingClientRect();
+      if (
+        boxRect.width <= 0 ||
+        boxRect.height <= 0 ||
+        outerRect.width <= 0 ||
+        outerRect.height <= 0
+      ) {
+        return;
+      }
+      setHoverMetrics({
+        nx: clamp01((clientX - boxRect.left) / boxRect.width),
+        ny: clamp01((clientY - boxRect.top) / boxRect.height),
+        anchorX: clientX - outerRect.left,
+        anchorY: clientY - outerRect.top,
+        imgWidth: boxRect.width,
+        imgHeight: boxRect.height,
+        containerWidth: outerRect.width,
+        containerHeight: outerRect.height,
       });
     },
     [loupeEnabled],
@@ -190,8 +230,6 @@ export function ImageCompareCanvas({
   }, []);
 
   if (viewMode === "side-by-side") {
-    const paneW = sidePaneDimensions?.width ?? 0;
-    const paneH = sidePaneDimensions?.height ?? 0;
     return (
       <div
         ref={viewportRef}
@@ -200,63 +238,87 @@ export function ImageCompareCanvas({
         onPointerMove={movePanDrag}
         onPointerUp={endPanDrag}
         onPointerCancel={endPanDrag}
-        onPointerLeave={() => setHoverNorm(null)}
+        onPointerLeave={() => setHoverMetrics(null)}
         onDoubleClick={handleDoubleClick}
       >
         {[
-          { key: "left", source: left, ref: leftPaneRef },
-          { key: "right", source: right, ref: rightPaneRef },
-        ].map(({ key, source, ref }) => (
-          <div
-            key={key}
-            className="relative flex min-h-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-zinc-950/70"
-            onPointerDown={startPanDrag}
-          >
+          { key: "left", source: left, ref: leftPaneRef, outerRef: leftPaneOuterRef },
+          { key: "right", source: right, ref: rightPaneRef, outerRef: rightPaneOuterRef },
+        ].map(({ key, source, ref, outerRef }) => {
+          const outerW = outerRef.current?.clientWidth || sidePaneOuterSize.width;
+          const outerH = outerRef.current?.clientHeight || sidePaneOuterSize.height;
+          const loupeImgW = hoverMetrics?.imgWidth ?? (sidePaneDimensions?.width ?? 0) * zoom;
+          const loupeImgH = hoverMetrics?.imgHeight ?? (sidePaneDimensions?.height ?? 0) * zoom;
+          const syncedAnchorX = hoverMetrics
+            ? outerW / 2 + pan.x + (hoverMetrics.nx - 0.5) * loupeImgW
+            : 0;
+          const syncedAnchorY = hoverMetrics
+            ? outerH / 2 + pan.y + (hoverMetrics.ny - 0.5) * loupeImgH
+            : 0;
+
+          return (
             <div
-              ref={ref}
-              onPointerMove={(e) => updateHoverFromBox(ref.current, e.clientX, e.clientY)}
-              className={`relative overflow-hidden rounded shadow-2xl transition-transform duration-75 motion-reduce:transition-none ${
-                zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"
-              }`}
-              style={{
-                width: sidePaneDimensions ? `${sidePaneDimensions.width}px` : undefined,
-                height: sidePaneDimensions ? `${sidePaneDimensions.height}px` : undefined,
-                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-              }}
+              key={key}
+              ref={outerRef}
+              className="relative flex min-h-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-zinc-950/70"
+              onPointerDown={startPanDrag}
             >
-              <img
-                src={source.url}
-                alt={source.label}
-                draggable={false}
-                className="block size-full object-contain"
-              />
-              {loupeEnabled && hoverNorm && paneW > 0 && paneH > 0 && (
-                <SinglePaneLoupe
+              <div
+                ref={ref}
+                onPointerMove={(e) =>
+                  updateHoverMetrics(ref.current, outerRef.current, e.clientX, e.clientY)
+                }
+                className={`relative overflow-hidden rounded shadow-2xl transition-transform duration-75 motion-reduce:transition-none ${
+                  zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"
+                }`}
+                style={{
+                  width: sidePaneDimensions ? `${sidePaneDimensions.width}px` : undefined,
+                  height: sidePaneDimensions ? `${sidePaneDimensions.height}px` : undefined,
+                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                }}
+              >
+                <img
                   src={source.url}
-                  boxWidth={paneW}
-                  boxHeight={paneH}
-                  nx={hoverNorm.nx}
-                  ny={hoverNorm.ny}
-                  loupeZoom={loupeZoom}
+                  alt={source.label}
+                  draggable={false}
+                  className="block size-full object-contain"
                 />
-              )}
+              </div>
+
+              {loupeEnabled &&
+                hoverMetrics &&
+                outerW > 0 &&
+                outerH > 0 &&
+                loupeImgW > 0 &&
+                loupeImgH > 0 && (
+                  <SinglePaneLoupe
+                    src={source.url}
+                    containerWidth={outerW}
+                    containerHeight={outerH}
+                    anchorX={syncedAnchorX}
+                    anchorY={syncedAnchorY}
+                    imgWidth={loupeImgW}
+                    imgHeight={loupeImgH}
+                    nx={hoverMetrics.nx}
+                    ny={hoverMetrics.ny}
+                    loupeZoom={loupeZoom}
+                  />
+                )}
+
+              <Badge className="pointer-events-none absolute top-2.5 left-2.5 border border-white/15 bg-black/75 text-[11px] font-medium text-white backdrop-blur-xs">
+                <span>{source.label}</span>
+                {source.sublabel && (
+                  <span className="ml-1.5 text-[10px] text-zinc-300 tabular-nums">
+                    {source.sublabel}
+                  </span>
+                )}
+              </Badge>
             </div>
-            <Badge className="pointer-events-none absolute top-2.5 left-2.5 border border-white/15 bg-black/75 text-[11px] font-medium text-white backdrop-blur-xs">
-              <span>{source.label}</span>
-              {source.sublabel && (
-                <span className="ml-1.5 text-[10px] text-zinc-300 tabular-nums">
-                  {source.sublabel}
-                </span>
-              )}
-            </Badge>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   }
-
-  const boxW = sliderDimensions?.width ?? 0;
-  const boxH = sliderDimensions?.height ?? 0;
 
   return (
     <div
@@ -265,19 +327,38 @@ export function ImageCompareCanvas({
       onWheel={handleWheel}
       onPointerDown={startPanDrag}
       onPointerMove={movePanDrag}
-      onPointerUp={endPanDrag}
-      onPointerCancel={endPanDrag}
-      onPointerLeave={() => setHoverNorm(null)}
+      onPointerUp={() => {
+        endPanDrag();
+        setDraggingSplit(false);
+      }}
+      onPointerCancel={() => {
+        endPanDrag();
+        setDraggingSplit(false);
+      }}
+      onPointerLeave={() => setHoverMetrics(null)}
       onDoubleClick={handleDoubleClick}
     >
       <div
         ref={splitBoxRef}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || zoom > 1) return;
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setDraggingSplit(true);
+          updateSplitFromClientX(e.clientX);
+        }}
         onPointerMove={(e) => {
           if (draggingSplit) {
             updateSplitFromClientX(e.clientX);
           }
-          updateHoverFromBox(splitBoxRef.current, e.clientX, e.clientY);
+          updateHoverMetrics(splitBoxRef.current, viewportRef.current, e.clientX, e.clientY);
         }}
+        onPointerUp={(e) => {
+          if (!draggingSplit) return;
+          e.stopPropagation();
+          setDraggingSplit(false);
+        }}
+        onLostPointerCapture={() => setDraggingSplit(false)}
         className={`relative overflow-hidden rounded shadow-2xl transition-transform duration-75 motion-reduce:transition-none ${
           zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-ew-resize"
         }`}
@@ -339,19 +420,23 @@ export function ImageCompareCanvas({
         >
           <MoveHorizontal className="size-4" />
         </button>
-
-        {loupeEnabled && hoverNorm && boxW > 0 && boxH > 0 && (
-          <DualSplitLoupe
-            left={{ label: left.label, url: left.url }}
-            right={{ label: right.label, url: right.url }}
-            boxWidth={boxW}
-            boxHeight={boxH}
-            nx={hoverNorm.nx}
-            ny={hoverNorm.ny}
-            loupeZoom={loupeZoom}
-          />
-        )}
       </div>
+
+      {loupeEnabled && hoverMetrics && (
+        <DualSplitLoupe
+          left={{ label: left.label, url: left.url }}
+          right={{ label: right.label, url: right.url }}
+          containerWidth={hoverMetrics.containerWidth}
+          containerHeight={hoverMetrics.containerHeight}
+          anchorX={hoverMetrics.anchorX}
+          anchorY={hoverMetrics.anchorY}
+          imgWidth={hoverMetrics.imgWidth}
+          imgHeight={hoverMetrics.imgHeight}
+          nx={hoverMetrics.nx}
+          ny={hoverMetrics.ny}
+          loupeZoom={loupeZoom}
+        />
+      )}
 
       <Badge className="pointer-events-none absolute top-3 left-3 border border-white/15 bg-black/75 text-[11px] font-medium text-white backdrop-blur-xs">
         <span>{left.label}</span>
@@ -368,11 +453,11 @@ export function ImageCompareCanvas({
       </Badge>
 
       <div className="absolute bottom-3 left-1/2 z-20 flex w-64 max-w-[80%] -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-black/75 px-3 py-1 backdrop-blur-xs">
-        <label htmlFor="image-compare-split-range" className="sr-only">
+        <label htmlFor={sliderInputId} className="sr-only">
           Comparison split position
         </label>
         <input
-          id="image-compare-split-range"
+          id={sliderInputId}
           type="range"
           min={0}
           max={100}

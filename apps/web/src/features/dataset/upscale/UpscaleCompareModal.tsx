@@ -64,7 +64,7 @@ export function UpscaleCompareModal({
   onCompleted,
 }: UpscaleCompareModalProps) {
   const [viewMode, setViewMode] = useState<CompareViewMode>("slider");
-  const [loupeEnabled, setLoupeEnabled] = useState(true);
+  const [loupeEnabled, setLoupeEnabled] = useState(false);
   const [loupeZoom, setLoupeZoom] = useState<LoupeMagnification>(4);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });

@@ -7,8 +7,12 @@ export interface LoupeImageSource {
 
 interface SinglePaneLoupeProps {
   src: string;
-  boxWidth: number;
-  boxHeight: number;
+  containerWidth: number;
+  containerHeight: number;
+  anchorX: number;
+  anchorY: number;
+  imgWidth: number;
+  imgHeight: number;
   nx: number;
   ny: number;
   loupeZoom: LoupeMagnification;
@@ -16,21 +20,25 @@ interface SinglePaneLoupeProps {
 }
 
 /**
- * Circular magnifier lens centered over the normalized image coordinate (nx, ny).
+ * Circular magnifier lens rendered in untransformed container coordinates over (nx, ny).
  */
 export function SinglePaneLoupe({
   src,
-  boxWidth,
-  boxHeight,
+  containerWidth,
+  containerHeight,
+  anchorX,
+  anchorY,
+  imgWidth,
+  imgHeight,
   nx,
   ny,
   loupeZoom,
   size = 168,
 }: SinglePaneLoupeProps) {
-  const posX = Math.max(12, Math.min(boxWidth - size - 12, nx * boxWidth - size / 2));
-  const posY = Math.max(12, Math.min(boxHeight - size - 12, ny * boxHeight - size / 2));
-  const scaledW = boxWidth * loupeZoom;
-  const scaledH = boxHeight * loupeZoom;
+  const posX = Math.max(12, Math.min(containerWidth - size - 12, anchorX - size / 2));
+  const posY = Math.max(12, Math.min(containerHeight - size - 12, anchorY - size / 2));
+  const scaledW = imgWidth * loupeZoom;
+  const scaledH = imgHeight * loupeZoom;
   const offsetX = size / 2 - nx * scaledW;
   const offsetY = size / 2 - ny * scaledH;
 
@@ -69,8 +77,12 @@ export function SinglePaneLoupe({
 interface DualSplitLoupeProps {
   left: LoupeImageSource;
   right: LoupeImageSource;
-  boxWidth: number;
-  boxHeight: number;
+  containerWidth: number;
+  containerHeight: number;
+  anchorX: number;
+  anchorY: number;
+  imgWidth: number;
+  imgHeight: number;
   nx: number;
   ny: number;
   loupeZoom: LoupeMagnification;
@@ -83,28 +95,31 @@ interface DualSplitLoupeProps {
 export function DualSplitLoupe({
   left,
   right,
-  boxWidth,
-  boxHeight,
+  containerWidth,
+  containerHeight,
+  anchorX,
+  anchorY,
+  imgWidth,
+  imgHeight,
   nx,
   ny,
   loupeZoom,
   lensSize = 152,
 }: DualSplitLoupeProps) {
   const gap = 8;
-  const panelWidth = lensSize * 2 + gap;
-  const panelHeight = lensSize;
-  const cursorX = nx * boxWidth;
-  const cursorY = ny * boxHeight;
+  const padding = 12;
+  const panelWidth = lensSize * 2 + gap + padding;
+  const panelHeight = lensSize + padding;
 
-  const placeLeft = cursorX + 20 + panelWidth > boxWidth;
+  const placeLeft = anchorX + 24 + panelWidth > containerWidth;
   const posX = Math.max(
     8,
-    Math.min(boxWidth - panelWidth - 8, placeLeft ? cursorX - panelWidth - 20 : cursorX + 20),
+    Math.min(containerWidth - panelWidth - 8, placeLeft ? anchorX - panelWidth - 24 : anchorX + 24),
   );
-  const posY = Math.max(8, Math.min(boxHeight - panelHeight - 8, cursorY - panelHeight / 2));
+  const posY = Math.max(8, Math.min(containerHeight - panelHeight - 8, anchorY - panelHeight / 2));
 
-  const scaledW = boxWidth * loupeZoom;
-  const scaledH = boxHeight * loupeZoom;
+  const scaledW = imgWidth * loupeZoom;
+  const scaledH = imgHeight * loupeZoom;
   const offsetX = lensSize / 2 - nx * scaledW;
   const offsetY = lensSize / 2 - ny * scaledH;
 
