@@ -98,7 +98,7 @@ export function PhotoViewCanvas({
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={() => onSelectPhoto(prevItemId)}
-          className="absolute inset-y-0 left-3 z-10 my-auto size-9 rounded-lg border border-border/60 bg-background/75 text-foreground opacity-75 shadow-md backdrop-blur-md transition-[opacity,transform,background-color] duration-150 group-hover/stage:opacity-100 hover:bg-accent hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary active:translate-y-0 active:scale-95"
+          className="absolute inset-y-0 left-3 z-10 my-auto size-9 rounded-lg border border-border/60 bg-background/75 text-foreground opacity-75 shadow-md backdrop-blur-md transition-[opacity,background-color,border-color] duration-150 group-hover/stage:opacity-100 hover:bg-accent hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary active:border-primary/60 active:bg-primary/20"
         >
           <ChevronLeft className="size-5" />
         </Button>
@@ -114,7 +114,7 @@ export function PhotoViewCanvas({
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={() => onSelectPhoto(nextItemId)}
-          className="absolute inset-y-0 right-3 z-10 my-auto size-9 rounded-lg border border-border/60 bg-background/75 text-foreground opacity-75 shadow-md backdrop-blur-md transition-[opacity,transform,background-color] duration-150 group-hover/stage:opacity-100 hover:bg-accent hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary active:translate-y-0 active:scale-95"
+          className="absolute inset-y-0 right-3 z-10 my-auto size-9 rounded-lg border border-border/60 bg-background/75 text-foreground opacity-75 shadow-md backdrop-blur-md transition-[opacity,background-color,border-color] duration-150 group-hover/stage:opacity-100 hover:bg-accent hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary active:border-primary/60 active:bg-primary/20"
         >
           <ChevronRight className="size-5" />
         </Button>
