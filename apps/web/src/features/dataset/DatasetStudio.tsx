@@ -207,6 +207,8 @@ export function DatasetStudio({
     <DatasetModalsHost
       dataset={data.activeDataset}
       items={data.items}
+      detailItem={data.detailItem}
+      imageRevisions={data.imageRevisions}
       analytics={data.analytics}
       selectedIds={activeModalSelectedIds}
       exportOpen={modalState.exportOpen}

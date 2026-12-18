@@ -17,10 +17,17 @@ const ExportDatasetModal = lazy(() =>
 const UpscaleModal = lazy(() =>
   import("@/features/dataset/UpscaleModal").then((m) => ({ default: m.UpscaleModal })),
 );
+const UpscaleCompareModal = lazy(() =>
+  import("@/features/dataset/upscale/UpscaleCompareModal").then((m) => ({
+    default: m.UpscaleCompareModal,
+  })),
+);
 
 interface DatasetModalsHostProps {
   dataset: DatasetSummary;
   items: DatasetItem[];
+  detailItem?: DatasetItem | null;
+  imageRevisions?: Record<string, number>;
   analytics: DatasetAnalyticsResponse | null;
   selectedIds: string[];
   exportOpen: boolean;
@@ -46,6 +53,8 @@ interface DatasetModalsHostProps {
 export function DatasetModalsHost({
   dataset,
   items,
+  detailItem,
+  imageRevisions,
   analytics,
   selectedIds,
   exportOpen,
@@ -67,6 +76,13 @@ export function DatasetModalsHost({
   onCompletedWithDatasets,
   onCompletedContentsOnly,
 }: DatasetModalsHostProps) {
+  const singleUpscaleId =
+    upscaleOverrideIds && upscaleOverrideIds.length === 1 ? upscaleOverrideIds[0] : null;
+  const singleUpscaleItem = singleUpscaleId
+    ? (items.find((it) => it.id === singleUpscaleId) ??
+      (detailItem?.id === singleUpscaleId ? detailItem : null))
+    : null;
+
   return (
     <Suspense fallback={null}>
       {exportOpen && (
@@ -105,7 +121,21 @@ export function DatasetModalsHost({
         />
       )}
 
-      {upscaleOpen && (
+      {upscaleOpen && singleUpscaleItem && (
+        <UpscaleCompareModal
+          key={`upscale-compare-${dataset.id}-${singleUpscaleItem.id}`}
+          open={upscaleOpen}
+          datasetId={dataset.id}
+          item={singleUpscaleItem}
+          imageRevision={imageRevisions?.[singleUpscaleItem.id] ?? 0}
+          onClose={onCloseUpscale}
+          onOpenSettings={onOpenSettings}
+          onItemUpdated={onUpscaleItemUpdated}
+          onCompleted={onCompletedContentsOnly}
+        />
+      )}
+
+      {upscaleOpen && !singleUpscaleItem && (
         <UpscaleModal
           key={`upscale-${dataset.id}`}
           open={upscaleOpen}
