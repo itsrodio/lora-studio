@@ -78,17 +78,25 @@ function buildRuntimeEntries(
               ? "Not available on Windows AMD (uses fp16/bf16)"
               : "Needed for 4-bit VLM on 8-12GB",
         },
-    {
-      label: "ostris/ai-toolkit",
-      ready: Boolean(env.ai_toolkit_ready),
-      detail: env.ai_toolkit_ready
-        ? (env.ai_toolkit_path ?? "Ready")
-        : isApple
-          ? "Requires CUDA or ROCm GPU (Dataset Studio accelerated)"
-          : env.ai_toolkit_installed
-            ? "Installed · dependencies incomplete"
-            : "Not installed · one-click install available",
-    },
+    isApple
+      ? {
+          label: "mflux (MLX Trainer)",
+          ready: Boolean(env.mflux_ready),
+          detail: env.mflux_ready
+            ? (env.mflux_path ?? "Ready")
+            : env.mflux_installed
+              ? "Installed · dependencies incomplete"
+              : "Not installed · FLUX LoRA trainer for Apple Silicon",
+        }
+      : {
+          label: "ostris/ai-toolkit",
+          ready: Boolean(env.ai_toolkit_ready),
+          detail: env.ai_toolkit_ready
+            ? (env.ai_toolkit_path ?? "Ready")
+            : env.ai_toolkit_installed
+              ? "Installed · dependencies incomplete"
+              : "Not installed · one-click install available",
+        },
   ];
 }
 
@@ -175,7 +183,7 @@ export function RuntimeReadinessCard({
   const isApple = primaryGpuVendor === "apple";
   const needsVlmRuntime =
     !env.torch_installed || !env.transformers_installed || (isApple && !env.mlx_vlm_installed);
-  const needsTrainingEngine = !env.ai_toolkit_ready && !isApple;
+  const needsTrainingEngine = isApple ? !env.mflux_ready : !env.ai_toolkit_ready;
   const isInstalling = installStatus?.status === "installing";
   const isInstallingEngine = engineInstallStatus?.status === "installing";
 
@@ -221,12 +229,19 @@ export function RuntimeReadinessCard({
                   {isInstallingEngine ? (
                     <>
                       <Spinner className="size-3.5" />
-                      Installing ai-toolkit ({engineInstallStatus?.progress ?? 0}%)...
+                      Installing {isApple ? "mflux" : "ai-toolkit"} (
+                      {engineInstallStatus?.progress ?? 0}%)...
                     </>
                   ) : (
                     <>
                       <Flame className="size-3.5" />
-                      {env.ai_toolkit_installed ? "Repair ai-toolkit" : "Install ai-toolkit"}
+                      {isApple
+                        ? env.mflux_installed
+                          ? "Repair mflux"
+                          : "Install mflux"
+                        : env.ai_toolkit_installed
+                          ? "Repair ai-toolkit"
+                          : "Install ai-toolkit"}
                     </>
                   )}
                 </Button>
@@ -252,7 +267,7 @@ export function RuntimeReadinessCard({
         {engineInstallStatus && engineInstallStatus.status !== "idle" && (
           <InstallProgressBanner
             status={engineInstallStatus.status}
-            message={`[ai-toolkit] ${engineInstallStatus.message}`}
+            message={`[${isApple ? "mflux" : "ai-toolkit"}] ${engineInstallStatus.message}`}
             progress={engineInstallStatus.progress ?? 0}
             error={engineInstallStatus.error}
             autoHide={isEngineStatusAutoHideable(engineInstallStatus)}

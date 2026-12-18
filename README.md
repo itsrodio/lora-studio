@@ -59,14 +59,14 @@ Pre-built desktop installers are published on the [GitHub Releases](https://gith
 | **Windows**               | `.exe` (NSIS) · `.msi`                                         |
 | **Linux (Desktop)**       | `.deb` · `.AppImage`                                           |
 | **Linux (Headless)**      | `x86_64` · `aarch64` (incl. NVIDIA DGX Spark) via `install.sh` |
-| **macOS (Apple Silicon)** | `.dmg` (Dataset Studio preview, unsigned)                      |
+| **macOS (Apple Silicon)** | `.dmg` (unsigned; Dataset Studio + MLX FLUX training)          |
 
 > **macOS Gatekeeper note:** The `.dmg` is currently unsigned. After dragging **LoRA Studio** into `/Applications`, run `xattr -rd com.apple.quarantine "/Applications/LoRA Studio.app"` before launching.
 
 ### System Requirements
 
-- **OS:** Windows 10/11 (64-bit), Linux (`x86_64` / `aarch64` headless), or macOS 14+ (Apple Silicon M1–M4+ for Dataset Studio)
-- **GPU:** NVIDIA (CUDA) or AMD (ROCm) with **8 GB+ VRAM** recommended for LoRA training (12 GB+ for larger models and higher resolutions); Apple Silicon (Metal MPS / MLX) is accelerated for Dataset Studio workflows
+- **OS:** Windows 10/11 (64-bit), Linux (`x86_64` / `aarch64` headless), or macOS 14+ (Apple Silicon M1–M4+)
+- **GPU:** NVIDIA (CUDA) or AMD (ROCm) with **8 GB+ VRAM** recommended for LoRA training (12 GB+ for larger models and higher resolutions); Apple Silicon (Metal MPS / MLX) accelerates Dataset Studio and supports local FLUX LoRA training via `mflux` (≥24 GB Unified Memory, 32–64 GB recommended)
 - **Memory & Storage:** 16 GB+ system RAM and 20 GB+ free SSD space for base models, caches, and isolated Python environments
 - **Verified Hardware:** Tested end-to-end on **NVIDIA GeForce RTX 3070 (8 GB)** and **AMD Radeon RX 6700 XT (12 GB)**
 

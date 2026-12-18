@@ -2836,6 +2836,26 @@
               ],
               "title": "Custom Path"
             }
+          },
+          {
+            "name": "engine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ai-toolkit",
+                    "mflux"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Engine"
+            }
           }
         ],
         "responses": {
@@ -5863,6 +5883,27 @@
               }
             ],
             "title": "Ai Toolkit Path"
+          },
+          "mflux_installed": {
+            "type": "boolean",
+            "title": "Mflux Installed",
+            "default": false
+          },
+          "mflux_ready": {
+            "type": "boolean",
+            "title": "Mflux Ready",
+            "default": false
+          },
+          "mflux_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mflux Path"
           }
         },
         "type": "object",
@@ -7402,6 +7443,21 @@
             "title": "Seed",
             "default": 42
           },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ai-toolkit",
+                  "mflux"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
           "ai_toolkit_path": {
             "anyOf": [
               {
@@ -7490,6 +7546,15 @@
       },
       "TrainingEngineHealth": {
         "properties": {
+          "engine": {
+            "type": "string",
+            "enum": [
+              "ai-toolkit",
+              "mflux"
+            ],
+            "title": "Engine",
+            "default": "ai-toolkit"
+          },
           "installed": {
             "type": "boolean",
             "title": "Installed",
@@ -7603,6 +7668,17 @@
             "type": "boolean",
             "title": "Bitsandbytes Installed",
             "default": false
+          },
+          "mflux_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mflux Version"
           },
           "missing_packages": {
             "items": {
