@@ -1,4 +1,4 @@
-import { AlertTriangle, Crop, Maximize2 } from "lucide-react";
+import { AlertTriangle, Crop, Eye, Maximize2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,9 @@ interface BucketActionableListsProps {
   blurryItems: DatasetItem[];
   riskyItems: BucketDistributionResponse["assignments"];
   itemsById: Map<string, DatasetItem>;
+  onOpenPhotoView: (item: DatasetItem) => void;
   onOpenPhotoCrop: (item: DatasetItem) => void;
+  onUpscalePhoto: (itemId: string) => void;
   onOpenUpscaleLowRes: () => void;
   onFilterGallery: (qualityFilter: string) => void;
 }
@@ -29,7 +31,9 @@ export function BucketActionableLists({
   blurryItems,
   riskyItems,
   itemsById,
+  onOpenPhotoView,
   onOpenPhotoCrop,
+  onUpscalePhoto,
   onOpenUpscaleLowRes,
   onFilterGallery,
 }: BucketActionableListsProps) {
@@ -65,8 +69,18 @@ export function BucketActionableLists({
                             type="button"
                             size="xs"
                             variant="outline"
-                            onClick={() => onOpenPhotoCrop(item)}
+                            onClick={() => onUpscalePhoto(item.id)}
                           >
+                            <Maximize2 className="size-3" />
+                            Upscale
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            onClick={() => onOpenPhotoView(item)}
+                          >
+                            <Eye className="size-3" />
                             Inspect
                           </Button>
                         </ItemActions>
@@ -110,6 +124,15 @@ export function BucketActionableLists({
                           <Badge variant="outline" className="h-5 text-[10px] text-rose-500">
                             Soft
                           </Badge>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            onClick={() => onOpenPhotoView(item)}
+                          >
+                            <Eye className="size-3" />
+                            Inspect
+                          </Button>
                         </ItemActions>
                       </Item>
                     </div>

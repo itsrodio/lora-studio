@@ -16,7 +16,10 @@ interface BucketVisualizerProps {
   distribution: BucketDistributionResponse | null;
   analytics: DatasetAnalyticsResponse | null;
   itemsById: Map<string, DatasetItem>;
+  onOpenPhotoView: (item: DatasetItem) => void;
   onOpenPhotoCrop: (item: DatasetItem) => void;
+  onUpscalePhoto: (itemId: string) => void;
+  onOpenAutotag: () => void;
   onOpenDuplicates: () => void;
   onOpenUpscaleLowRes: () => void;
   onOpenAutoCrop: () => void;
@@ -29,7 +32,10 @@ export function BucketVisualizer({
   distribution,
   analytics,
   itemsById,
+  onOpenPhotoView,
   onOpenPhotoCrop,
+  onUpscalePhoto,
+  onOpenAutotag,
   onOpenDuplicates,
   onOpenUpscaleLowRes,
   onOpenAutoCrop,
@@ -77,6 +83,7 @@ export function BucketVisualizer({
         distribution={distribution}
         analytics={analytics}
         onRescanQuality={onRescanQuality}
+        onOpenAutotag={onOpenAutotag}
         onOpenDuplicates={onOpenDuplicates}
         onCleanVlmFiller={onCleanVlmFiller}
         onOpenUpscaleLowRes={onOpenUpscaleLowRes}
@@ -96,7 +103,9 @@ export function BucketVisualizer({
         blurryItems={blurryItems}
         riskyItems={riskyItems}
         itemsById={itemsById}
+        onOpenPhotoView={onOpenPhotoView}
         onOpenPhotoCrop={onOpenPhotoCrop}
+        onUpscalePhoto={onUpscalePhoto}
         onOpenUpscaleLowRes={onOpenUpscaleLowRes}
         onFilterGallery={onFilterGallery}
       />

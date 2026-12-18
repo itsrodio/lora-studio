@@ -1,6 +1,13 @@
 import { type ActiveTaskInfo, api } from "@/lib/api";
 import type { StudioRoute } from "@/lib/router";
 
+export interface DatasetTaskAction {
+  nonce: number;
+  datasetId: string;
+  itemId?: string | null;
+  modal: "autotag" | "autocrop" | "upscale";
+}
+
 export function taskKey(task: ActiveTaskInfo): string {
   return `${task.kind}:${task.id}`;
 }
@@ -21,15 +28,36 @@ export function parseUpscalePreviewTask(task: ActiveTaskInfo) {
   return null;
 }
 
+export function taskToDatasetAction(task: ActiveTaskInfo): Omit<DatasetTaskAction, "nonce"> | null {
+  const preview = parseUpscalePreviewTask(task);
+  if (preview) {
+    return {
+      datasetId: preview.datasetId,
+      itemId: preview.itemId,
+      modal: "upscale",
+    };
+  }
+  if (task.kind === "autotag" || task.kind === "autocrop" || task.kind === "upscale") {
+    return {
+      datasetId: task.dataset_id ?? task.id,
+      itemId: null,
+      modal: task.kind,
+    };
+  }
+  return null;
+}
+
 export function taskDestinationLabel(task: ActiveTaskInfo): string {
   if (parseUpscalePreviewTask(task)) {
-    return "Go to Photo";
+    return "Open Upscale Previews";
   }
   switch (task.kind) {
     case "autotag":
+      return "Open Auto-Tag";
     case "autocrop":
+      return "Open Auto-Crop";
     case "upscale":
-      return "Go to Dataset";
+      return "Open Upscaler";
     case "training":
     case "engine_install":
       return "Go to Training";

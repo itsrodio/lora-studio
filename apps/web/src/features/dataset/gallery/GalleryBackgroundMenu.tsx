@@ -6,6 +6,7 @@ import {
   FolderOpen,
   ImagePlus,
   RefreshCw,
+  SearchX,
   Sparkles,
   X,
 } from "lucide-react";
@@ -160,6 +161,39 @@ export function GalleryEmptyState(props: GalleryBackgroundMenuProps) {
         </Empty>
       </ContextMenuTrigger>
       <GalleryBackgroundMenuContent {...props} />
+    </ContextMenu>
+  );
+}
+
+export function GalleryFilteredEmptyState({
+  onClearFilters,
+  ...bgProps
+}: GalleryBackgroundMenuProps & { onClearFilters?: () => void }) {
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger className="block h-full p-3 sm:p-4">
+        <Empty className="h-full min-h-72 border border-dashed border-border bg-card/30">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <SearchX />
+            </EmptyMedia>
+            <EmptyTitle>No photos match the current filters</EmptyTitle>
+            <EmptyDescription>
+              Clear the active caption search, tag filter, or quality filter to see all dataset
+              images again.
+            </EmptyDescription>
+          </EmptyHeader>
+          {onClearFilters && (
+            <EmptyContent>
+              <Button type="button" size="sm" variant="outline" onClick={onClearFilters}>
+                <X className="size-3.5" />
+                Clear Filters
+              </Button>
+            </EmptyContent>
+          )}
+        </Empty>
+      </ContextMenuTrigger>
+      <GalleryBackgroundMenuContent {...bgProps} />
     </ContextMenu>
   );
 }

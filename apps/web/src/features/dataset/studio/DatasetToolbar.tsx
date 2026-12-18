@@ -54,7 +54,8 @@ interface DatasetToolbarProps {
   isDesktopSidebarOpen: boolean;
   isInspectorActive: boolean;
   onToggleSidebar: () => void;
-  onCloseDataset: () => void;
+  onBack: () => void;
+  backLabel: string;
   onPickFiles: () => void;
   onPickFolder: () => void;
   onOpenExport: () => void;
@@ -81,7 +82,8 @@ export function DatasetToolbar({
   isDesktopSidebarOpen,
   isInspectorActive,
   onToggleSidebar,
-  onCloseDataset,
+  onBack,
+  backLabel,
   onPickFiles,
   onPickFolder,
   onOpenExport,
@@ -130,14 +132,14 @@ export function DatasetToolbar({
                     type="button"
                     size="icon-xs"
                     variant="ghost"
-                    aria-label="Back to datasets"
-                    onClick={onCloseDataset}
+                    aria-label={backLabel}
+                    onClick={onBack}
                   />
                 }
               >
                 <ArrowLeft className="size-3.5" />
               </TooltipTrigger>
-              <TooltipContent>Back to all datasets</TooltipContent>
+              <TooltipContent>{backLabel}</TooltipContent>
             </Tooltip>
 
             <Separator orientation="vertical" className="h-4" />
@@ -293,39 +295,43 @@ export function DatasetToolbar({
 
       {activeDataset && (
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <InputGroup className="h-7 w-32 sm:w-44">
-            <InputGroupAddon align="inline-start">
-              <Search className="size-3.5 text-muted-foreground" />
-            </InputGroupAddon>
-            <InputGroupInput
-              type="search"
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Filter captions..."
-              className="h-7 text-xs"
-            />
-            {search && (
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton
-                  size="icon-xs"
-                  aria-label="Clear search"
-                  onClick={() => onSearchChange("")}
-                >
-                  <X className="size-3" />
-                </InputGroupButton>
-              </InputGroupAddon>
-            )}
-          </InputGroup>
+          {viewMode === "gallery" && (
+            <>
+              <InputGroup className="h-7 w-32 sm:w-44">
+                <InputGroupAddon align="inline-start">
+                  <Search className="size-3.5 text-muted-foreground" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  value={search}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  placeholder="Filter captions..."
+                  className="h-7 text-xs"
+                />
+                {search && (
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      size="icon-xs"
+                      aria-label="Clear search"
+                      onClick={() => onSearchChange("")}
+                    >
+                      <X className="size-3" />
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                )}
+              </InputGroup>
 
-          {activeTagFilter && (
-            <Badge
-              variant="secondary"
-              render={<button type="button" onClick={onClearTagFilter} />}
-              className="hidden cursor-pointer bg-sky-500/15 text-sky-600 hover:bg-sky-500/25 md:inline-flex dark:text-sky-400"
-            >
-              Tag: {activeTagFilter}
-              <X className="size-3" />
-            </Badge>
+              {activeTagFilter && (
+                <Badge
+                  variant="secondary"
+                  render={<button type="button" onClick={onClearTagFilter} />}
+                  className="hidden cursor-pointer bg-sky-500/15 text-sky-600 hover:bg-sky-500/25 md:inline-flex dark:text-sky-400"
+                >
+                  Tag: {activeTagFilter}
+                  <X className="size-3" />
+                </Badge>
+              )}
+            </>
           )}
 
           <ToggleGroup

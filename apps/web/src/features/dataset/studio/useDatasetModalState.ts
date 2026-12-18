@@ -1,10 +1,26 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { DatasetTaskAction } from "@/components/active-jobs/task-dock-helpers";
 import type { PendingImportSetup } from "@/features/dataset/EditDatasetDialog";
 import type { PhotoOpenMode } from "@/features/dataset/VirtualGallery";
 import type { DatasetItem, DatasetSummary } from "@/lib/api";
+import type { DatasetViewMode } from "@/lib/router";
+
+export type PendingDatasetModalKind = "autotag" | "autocrop" | "upscale" | "export";
+
+export interface PendingDatasetModalRequest {
+  datasetId: string;
+  modal: PendingDatasetModalKind;
+  itemId?: string | null;
+}
 
 interface UseDatasetModalStateParams {
   activeDatasetId: string | null;
+  routeItemId: string | null;
+  loadedDatasetId: string | null;
+  detailItem: DatasetItem | null;
+  allItemsById: Map<string, DatasetItem>;
+  pendingTaskAction?: DatasetTaskAction | null;
+  onConsumeTaskAction?: () => void;
   applyLiveItemUpdate: (datasetId: string, updated: DatasetItem) => void;
   bumpImageRevision: (itemId: string) => void;
   loadDatasets: () => Promise<void>;
@@ -16,6 +32,12 @@ interface UseDatasetModalStateParams {
  */
 export function useDatasetModalState({
   activeDatasetId,
+  routeItemId,
+  loadedDatasetId,
+  detailItem,
+  allItemsById,
+  pendingTaskAction,
+  onConsumeTaskAction,
   applyLiveItemUpdate,
   bumpImageRevision,
   loadDatasets,
@@ -28,6 +50,10 @@ export function useDatasetModalState({
   const [deleteItemTargets, setDeleteItemTargets] = useState<string[] | null>(null);
 
   const [photoInitialToolMode, setPhotoInitialToolMode] = useState<PhotoOpenMode>("view");
+  const [photoReturnView, setPhotoReturnView] = useState<DatasetViewMode>("gallery");
+  const [pendingDatasetModal, setPendingDatasetModal] = useState<PendingDatasetModalRequest | null>(
+    null,
+  );
   const [exportOpen, setExportOpen] = useState(false);
   const [autotagOpen, setAutotagOpen] = useState(false);
   const [autotagOverrideIds, setAutotagOverrideIds] = useState<string[] | null>(null);
@@ -36,6 +62,15 @@ export function useDatasetModalState({
   const [autoCropOverrideIds, setAutoCropOverrideIds] = useState<string[] | null>(null);
   const [upscaleOpen, setUpscaleOpen] = useState(false);
   const [upscaleOverrideIds, setUpscaleOverrideIds] = useState<string[] | null>(null);
+
+  // Reset initial tool mode when leaving photo detail route (e.g., via browser Back)
+  const [prevRouteItemId, setPrevRouteItemId] = useState<string | null>(routeItemId);
+  if (routeItemId !== prevRouteItemId) {
+    setPrevRouteItemId(routeItemId);
+    if (routeItemId === null) {
+      setPhotoInitialToolMode("view");
+    }
+  }
 
   const hasBlockingModal = Boolean(
     createOpen ||
@@ -79,6 +114,63 @@ export function useDatasetModalState({
     setUpscaleOpen(false);
     setUpscaleOverrideIds(null);
   }, []);
+
+  const requestDatasetModal = useCallback((req: PendingDatasetModalRequest) => {
+    setPendingDatasetModal(req);
+  }, []);
+
+  useEffect(() => {
+    if (!pendingTaskAction) return;
+    const timer = window.setTimeout(() => {
+      setPendingDatasetModal({
+        datasetId: pendingTaskAction.datasetId,
+        modal: pendingTaskAction.modal,
+        itemId: pendingTaskAction.itemId,
+      });
+      onConsumeTaskAction?.();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [pendingTaskAction, onConsumeTaskAction]);
+
+  useEffect(() => {
+    if (!pendingDatasetModal || pendingDatasetModal.datasetId !== activeDatasetId) return;
+
+    const targetItemId = pendingDatasetModal.itemId;
+    if (pendingDatasetModal.modal === "upscale" && targetItemId) {
+      const hasItem = allItemsById.has(targetItemId) || detailItem?.id === targetItemId;
+      if (!hasItem) return;
+      const timer = window.setTimeout(() => {
+        setPendingDatasetModal(null);
+        openUpscale([targetItemId]);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (loadedDatasetId !== activeDatasetId) return;
+    const modalKind = pendingDatasetModal.modal;
+    const timer = window.setTimeout(() => {
+      setPendingDatasetModal(null);
+      if (modalKind === "export") {
+        setExportOpen(true);
+      } else if (modalKind === "autotag") {
+        openAutotag(null);
+      } else if (modalKind === "autocrop") {
+        openAutoCrop(null);
+      } else if (modalKind === "upscale") {
+        openUpscale(null);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [
+    activeDatasetId,
+    allItemsById,
+    detailItem?.id,
+    loadedDatasetId,
+    openAutoCrop,
+    openAutotag,
+    openUpscale,
+    pendingDatasetModal,
+  ]);
 
   const handleModalItemUpdated = useCallback(
     (updated: DatasetItem) => {
@@ -125,6 +217,9 @@ export function useDatasetModalState({
     setDeleteItemTargets,
     photoInitialToolMode,
     setPhotoInitialToolMode,
+    photoReturnView,
+    setPhotoReturnView,
+    requestDatasetModal,
     exportOpen,
     setExportOpen,
     autotagOpen,

@@ -2,7 +2,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
 import { TaskIcon } from "@/components/TaskIcon";
 import { ActiveJobRow } from "@/components/active-jobs/ActiveJobRow";
-import { taskKey } from "@/components/active-jobs/task-dock-helpers";
+import { type DatasetTaskAction, taskKey } from "@/components/active-jobs/task-dock-helpers";
 import { TaskInspectDialog } from "@/components/active-jobs/TaskInspectDialog";
 import { useActiveJobs } from "@/components/active-jobs/useActiveJobs";
 import { Badge } from "@/components/ui/badge";
@@ -16,12 +16,18 @@ import { taskKindLabel } from "@/lib/task-utils";
 interface ActiveJobsDockProps {
   connected: boolean;
   onNavigateRoute: (route: StudioRoute) => void;
+  onOpenDatasetTaskAction?: (action: Omit<DatasetTaskAction, "nonce">) => void;
 }
 
-export function ActiveJobsDock({ connected, onNavigateRoute }: ActiveJobsDockProps) {
+export function ActiveJobsDock({
+  connected,
+  onNavigateRoute,
+  onOpenDatasetTaskAction,
+}: ActiveJobsDockProps) {
   const { tasks, stoppingKeys, navigateToTask, handleStopTask } = useActiveJobs(
     connected,
     onNavigateRoute,
+    onOpenDatasetTaskAction,
   );
   const [collapsed, setCollapsed] = useState(false);
   const [inspectedTaskKey, setInspectedTaskKey] = useState<string | null>(null);

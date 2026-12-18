@@ -1,4 +1,4 @@
-import { ArrowUpDown, CheckSquare, ChevronDown, Filter, Pencil, Trash2 } from "lucide-react";
+import { ArrowUpDown, CheckSquare, ChevronDown, Filter, Pencil, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
@@ -29,15 +29,21 @@ interface DatasetSubbarProps {
   datasetName: string;
   triggerWord: string;
   itemCount: number;
+  totalDatasetCount: number;
   selectedCount: number;
   viewMode: DatasetViewMode;
   qualityFilter: string;
+  activeTagFilter: string | null;
+  hasActiveFilters: boolean;
   sortBy: string;
   onCloseDataset: () => void;
+  onBackToGallery: () => void;
   onEditDataset: () => void;
   onToggleSelectAll: () => void;
   onRemoveSelected: () => void;
   onQualityFilterChange: (value: string) => void;
+  onClearTagFilter: () => void;
+  onClearAllFilters: () => void;
   onSortByChange: (value: string) => void;
 }
 
@@ -45,15 +51,21 @@ export function DatasetSubbar({
   datasetName,
   triggerWord,
   itemCount,
+  totalDatasetCount,
   selectedCount,
   viewMode,
   qualityFilter,
+  activeTagFilter,
+  hasActiveFilters,
   sortBy,
   onCloseDataset,
+  onBackToGallery,
   onEditDataset,
   onToggleSelectAll,
   onRemoveSelected,
   onQualityFilterChange,
+  onClearTagFilter,
+  onClearAllFilters,
   onSortByChange,
 }: DatasetSubbarProps) {
   return (
@@ -61,7 +73,7 @@ export function DatasetSubbar({
       <div className="flex min-w-0 items-center gap-2">
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap gap-1 text-xs sm:gap-1.5">
-            <BreadcrumbItem className="hidden shrink-0 sm:inline-flex">
+            <BreadcrumbItem className="shrink-0">
               <BreadcrumbLink
                 render={<button type="button" onClick={onCloseDataset} />}
                 className="cursor-pointer"
@@ -69,15 +81,33 @@ export function DatasetSubbar({
                 Datasets
               </BreadcrumbLink>
             </BreadcrumbItem>
-            <BreadcrumbSeparator className="hidden sm:inline-flex" />
+            <BreadcrumbSeparator />
             <BreadcrumbItem className="min-w-0">
-              <BreadcrumbPage
-                className="max-w-40 truncate font-medium sm:max-w-60"
-                title={datasetName}
-              >
-                {datasetName}
-              </BreadcrumbPage>
+              {viewMode === "buckets" ? (
+                <BreadcrumbLink
+                  render={<button type="button" onClick={onBackToGallery} />}
+                  className="max-w-36 cursor-pointer truncate font-medium sm:max-w-56"
+                  title={datasetName}
+                >
+                  {datasetName}
+                </BreadcrumbLink>
+              ) : (
+                <BreadcrumbPage
+                  className="max-w-40 truncate font-medium sm:max-w-60"
+                  title={datasetName}
+                >
+                  {datasetName}
+                </BreadcrumbPage>
+              )}
             </BreadcrumbItem>
+            {viewMode === "buckets" && (
+              <>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem className="shrink-0">
+                  <BreadcrumbPage className="font-medium">Health</BreadcrumbPage>
+                </BreadcrumbItem>
+              </>
+            )}
           </BreadcrumbList>
         </Breadcrumb>
         <Tooltip>
@@ -107,30 +137,61 @@ export function DatasetSubbar({
           </Badge>
         )}
         <span className="text-border">·</span>
-        <span className="shrink-0 tabular-nums">
-          {itemCount} item(s) · {selectedCount} selected
-        </span>
-        <Button
-          type="button"
-          variant="link"
-          size="xs"
-          onClick={onToggleSelectAll}
-          className="h-auto px-1 text-xs text-foreground"
-        >
-          <CheckSquare className="size-3" />
-          {selectedCount === itemCount && itemCount > 0 ? "Clear selection" : "Select all"}
-        </Button>
-        {selectedCount > 0 && (
-          <Button
-            type="button"
-            variant="link"
-            size="xs"
-            onClick={onRemoveSelected}
-            className="h-auto px-1 text-xs text-destructive"
-          >
-            <Trash2 className="size-3" />
-            Remove selected
-          </Button>
+        {viewMode === "gallery" ? (
+          <>
+            <span className="shrink-0 tabular-nums">
+              {hasActiveFilters
+                ? `${itemCount} of ${totalDatasetCount} item(s)`
+                : `${itemCount} item(s)`}{" "}
+              · {selectedCount} selected
+            </span>
+            {activeTagFilter && (
+              <Badge
+                variant="secondary"
+                render={<button type="button" onClick={onClearTagFilter} />}
+                className="inline-flex h-5 cursor-pointer bg-sky-500/15 px-1.5 text-[10px] text-sky-600 hover:bg-sky-500/25 md:hidden dark:text-sky-400"
+              >
+                {activeTagFilter}
+                <X className="size-2.5" />
+              </Badge>
+            )}
+            {hasActiveFilters && (
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                onClick={onClearAllFilters}
+                className="h-auto px-1 text-xs text-primary"
+              >
+                Reset filters
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="link"
+              size="xs"
+              disabled={itemCount === 0}
+              onClick={onToggleSelectAll}
+              className="h-auto px-1 text-xs text-foreground"
+            >
+              <CheckSquare className="size-3" />
+              {selectedCount === itemCount && itemCount > 0 ? "Clear selection" : "Select all"}
+            </Button>
+            {selectedCount > 0 && (
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                onClick={onRemoveSelected}
+                className="h-auto px-1 text-xs text-destructive"
+              >
+                <Trash2 className="size-3" />
+                Remove selected
+              </Button>
+            )}
+          </>
+        ) : (
+          <span className="shrink-0 tabular-nums">{totalDatasetCount} item(s)</span>
         )}
       </div>
 

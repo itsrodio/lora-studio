@@ -134,9 +134,14 @@ export function DatasetPickerView({
             <Card
               key={ds.id}
               size="sm"
-              onClick={() => onSelectDataset(ds.id)}
-              className="group cursor-pointer transition hover:border-primary/50 hover:bg-accent/40"
+              className="group relative transition focus-within:ring-2 focus-within:ring-primary hover:border-primary/50 hover:bg-accent/40"
             >
+              <button
+                type="button"
+                aria-label={`Open dataset ${ds.name}`}
+                onClick={() => onSelectDataset(ds.id)}
+                className="absolute inset-0 z-0 cursor-pointer rounded-xl outline-none"
+              />
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle className="min-w-0 truncate text-sm group-hover:text-primary">
@@ -148,11 +153,8 @@ export function DatasetPickerView({
                     size="icon-xs"
                     aria-label={`Edit ${ds.name}`}
                     title="Edit dataset settings"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEditDataset(ds);
-                    }}
-                    className="-mt-0.5 -mr-1 shrink-0 text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                    onClick={() => onEditDataset(ds)}
+                    className="relative z-10 -mt-0.5 -mr-1 shrink-0 text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
                   >
                     <Pencil className="size-3.5" />
                   </Button>

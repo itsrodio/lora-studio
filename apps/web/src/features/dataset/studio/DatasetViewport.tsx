@@ -17,13 +17,16 @@ const BucketVisualizer = lazy(() =>
 interface DatasetViewportProps {
   viewMode: DatasetViewMode;
   items: DatasetItem[];
-  itemsById: Map<string, DatasetItem>;
+  allItemsById: Map<string, DatasetItem>;
   selectedIds: Set<string>;
   activeItemId: string | null;
   imageRevisions: Record<string, number>;
   buckets: BucketDistributionResponse | null;
   analytics: DatasetAnalyticsResponse | null;
   importing: boolean;
+  loadingItems?: boolean;
+  hasActiveFilters?: boolean;
+  onClearFilters?: () => void;
   onSelect: (itemId: string, opts: { multi: boolean; range: boolean }) => void;
   onOpenPhoto: (item: DatasetItem, mode?: PhotoOpenMode) => void;
   onToggleExclude: (item: DatasetItem) => void;
@@ -50,13 +53,16 @@ interface DatasetViewportProps {
 export function DatasetViewport({
   viewMode,
   items,
-  itemsById,
+  allItemsById,
   selectedIds,
   activeItemId,
   imageRevisions,
   buckets,
   analytics,
   importing,
+  loadingItems = false,
+  hasActiveFilters = false,
+  onClearFilters,
   onSelect,
   onOpenPhoto,
   onToggleExclude,
@@ -79,6 +85,14 @@ export function DatasetViewport({
   onRescanQuality,
   onFilterGallery,
 }: DatasetViewportProps) {
+  if (loadingItems && items.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center">
+        <Spinner className="size-6 text-primary" />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-0 flex-1 overflow-hidden">
       {viewMode === "gallery" ? (
@@ -103,6 +117,8 @@ export function DatasetViewport({
           onPickFiles={onPickFiles}
           onPickFolder={onPickFolder}
           importing={importing}
+          hasActiveFilters={hasActiveFilters}
+          onClearFilters={onClearFilters}
         />
       ) : (
         <ScrollArea className="h-full">
@@ -117,8 +133,11 @@ export function DatasetViewport({
               <BucketVisualizer
                 distribution={buckets}
                 analytics={analytics}
-                itemsById={itemsById}
+                itemsById={allItemsById}
+                onOpenPhotoView={(item) => onOpenPhoto(item, "view")}
                 onOpenPhotoCrop={(item) => onOpenPhoto(item, "crop")}
+                onUpscalePhoto={(itemId) => onUpscaleItems([itemId])}
+                onOpenAutotag={() => onAutotagItems([])}
                 onOpenDuplicates={onOpenDuplicates}
                 onOpenUpscaleLowRes={onOpenUpscaleLowRes}
                 onOpenAutoCrop={onOpenAutoCrop}

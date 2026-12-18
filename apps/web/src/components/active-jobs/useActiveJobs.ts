@@ -5,14 +5,20 @@ import { ACTIVE_JOBS_CHANGED_EVENT } from "@/lib/jobs-events";
 import type { StudioRoute } from "@/lib/router";
 import { taskKindLabel } from "@/lib/task-utils";
 import {
+  type DatasetTaskAction,
   parseUpscalePreviewTask,
   resolveEndedTaskOutcome,
   stopTaskByKind,
   taskKey,
+  taskToDatasetAction,
   taskToStudioRoute,
 } from "./task-dock-helpers";
 
-export function useActiveJobs(connected: boolean, onNavigateRoute: (route: StudioRoute) => void) {
+export function useActiveJobs(
+  connected: boolean,
+  onNavigateRoute: (route: StudioRoute) => void,
+  onOpenDatasetTaskAction?: (action: Omit<DatasetTaskAction, "nonce">) => void,
+) {
   const [tasks, setTasks] = useState<ActiveTaskInfo[]>([]);
   const [stoppingKeys, setStoppingKeys] = useState<Set<string>>(() => new Set());
 
@@ -31,8 +37,12 @@ export function useActiveJobs(connected: boolean, onNavigateRoute: (route: Studi
   const navigateToTask = useCallback(
     (task: ActiveTaskInfo) => {
       onNavigateRoute(taskToStudioRoute(task));
+      const action = taskToDatasetAction(task);
+      if (action) {
+        onOpenDatasetTaskAction?.(action);
+      }
     },
-    [onNavigateRoute],
+    [onNavigateRoute, onOpenDatasetTaskAction],
   );
 
   const notifyTaskEnded = useCallback(
@@ -52,7 +62,7 @@ export function useActiveJobs(connected: boolean, onNavigateRoute: (route: Studi
       } else if (parseUpscalePreviewTask(task)) {
         toast.success(`Upscale previews ready: ${task.label}`, {
           action: {
-            label: "Open Photo",
+            label: "Open Previews",
             onClick: () => navigateToTask(task),
           },
         });

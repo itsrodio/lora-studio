@@ -16,6 +16,7 @@ import type {
   ImageTransformRequest,
   TagFrequency,
 } from "@/lib/api";
+import type { DatasetViewMode } from "@/lib/router";
 
 const PhotoDetailView = lazy(() =>
   import("@/features/dataset/PhotoDetailView").then((m) => ({ default: m.PhotoDetailView })),
@@ -31,9 +32,12 @@ interface DatasetPhotoRouteViewProps {
   isActiveTab: boolean;
   isExternalModalOpen?: boolean;
   initialToolMode: PhotoOpenMode;
+  returnView: DatasetViewMode;
   onBack: () => void;
+  onBackToGallery: () => void;
+  onCloseDataset: () => void;
   onSelectPhoto: (id: string) => void;
-  onSaveCaption: (itemId: string, caption: string) => Promise<void>;
+  onSaveCaption: (itemId: string, caption: string) => Promise<boolean>;
   onSaveCrop: (itemId: string, crop: CropBox | null) => Promise<void>;
   onTransformImage: (itemId: string, req: ImageTransformRequest) => Promise<void>;
   onToggleExclude: (item: DatasetItem) => Promise<void>;
@@ -54,7 +58,10 @@ export function DatasetPhotoRouteView({
   isActiveTab,
   isExternalModalOpen = false,
   initialToolMode,
+  returnView,
   onBack,
+  onBackToGallery,
+  onCloseDataset,
   onSelectPhoto,
   onSaveCaption,
   onSaveCrop,
@@ -82,7 +89,7 @@ export function DatasetPhotoRouteView({
           </EmptyHeader>
           <EmptyContent>
             <Button type="button" size="sm" onClick={onBack}>
-              Back to Dataset
+              {returnView === "buckets" ? "Back to Health" : "Back to Dataset"}
             </Button>
           </EmptyContent>
         </Empty>
@@ -104,7 +111,10 @@ export function DatasetPhotoRouteView({
             isActiveTab={isActiveTab}
             isExternalModalOpen={isExternalModalOpen}
             initialToolMode={initialToolMode}
+            returnView={returnView}
             onBack={onBack}
+            onBackToGallery={onBackToGallery}
+            onCloseDataset={onCloseDataset}
             onSelectPhoto={onSelectPhoto}
             onSaveCaption={onSaveCaption}
             onSaveCrop={onSaveCrop}

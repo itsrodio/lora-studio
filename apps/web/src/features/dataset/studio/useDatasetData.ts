@@ -40,6 +40,10 @@ export function useDatasetData({
   const [datasetsLoaded, setDatasetsLoaded] = useState(false);
 
   const [items, setItems] = useState<DatasetItem[]>([]);
+  const [allItems, setAllItems] = useState<DatasetItem[]>([]);
+  const [loadedDatasetId, setLoadedDatasetId] = useState<string | null>(null);
+  const [loadedAllItemsDatasetId, setLoadedAllItemsDatasetId] = useState<string | null>(null);
+  const [loadingItems, setLoadingItems] = useState(false);
   const [directItem, setDirectItem] = useState<DatasetItem | null>(null);
   const [loadingDirectItem, setLoadingDirectItem] = useState(false);
   const [tags, setTags] = useState<TagFrequency[]>([]);
@@ -59,6 +63,26 @@ export function useDatasetData({
   const [qualityFilter, setQualityFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("default");
 
+  const [prevRouteDatasetId, setPrevRouteDatasetId] = useState<string | null>(routeDatasetId);
+  if (routeDatasetId !== prevRouteDatasetId) {
+    setPrevRouteDatasetId(routeDatasetId);
+    setItems([]);
+    setAllItems([]);
+    setDirectItem(null);
+    setTags([]);
+    setBuckets(null);
+    setAnalytics(null);
+    setUndoStatus({ can_undo: false, label: "", affected_count: 0 });
+    setLoadedDatasetId(null);
+    setLoadedAllItemsDatasetId(null);
+    setLoadingItems(Boolean(routeDatasetId));
+    setSearch("");
+    setDebouncedSearch("");
+    setActiveTagFilter(null);
+    setQualityFilter("all");
+    setSortBy("default");
+  }
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedSearch(search);
@@ -72,6 +96,7 @@ export function useDatasetData({
   );
 
   const itemsById = useMemo(() => new Map(items.map((it) => [it.id, it])), [items]);
+  const allItemsById = useMemo(() => new Map(allItems.map((it) => [it.id, it])), [allItems]);
   const itemsByIdRef = useRef<Map<string, DatasetItem>>(new Map());
   useEffect(() => {
     itemsByIdRef.current = itemsById;
@@ -81,8 +106,12 @@ export function useDatasetData({
 
   const detailItem = useMemo(() => {
     if (!routeItemId) return null;
-    return itemsById.get(routeItemId) ?? (directItem?.id === routeItemId ? directItem : null);
-  }, [routeItemId, itemsById, directItem]);
+    return (
+      itemsById.get(routeItemId) ??
+      allItemsById.get(routeItemId) ??
+      (directItem?.id === routeItemId ? directItem : null)
+    );
+  }, [routeItemId, itemsById, allItemsById, directItem]);
 
   const bumpImageRevision = useCallback((itemId: string) => {
     setImageRevisions((prev) => ({ ...prev, [itemId]: (prev[itemId] ?? 0) + 1 }));
@@ -90,6 +119,7 @@ export function useDatasetData({
 
   const replaceUpdatedItem = useCallback((updated: DatasetItem) => {
     setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+    setAllItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
     setDirectItem((prev) => (prev?.id === updated.id ? updated : prev));
   }, []);
 
@@ -117,9 +147,23 @@ export function useDatasetData({
 
   const itemsReqIdRef = useRef(0);
   const metaReqIdRef = useRef(0);
-  const queryRef = useRef({ debouncedSearch, activeTagFilter, qualityFilter, sortBy, tagMode });
+  const queryRef = useRef({
+    debouncedSearch,
+    activeTagFilter,
+    qualityFilter,
+    sortBy,
+    tagMode,
+    loadedAllItemsDatasetId,
+  });
   useEffect(() => {
-    queryRef.current = { debouncedSearch, activeTagFilter, qualityFilter, sortBy, tagMode };
+    queryRef.current = {
+      debouncedSearch,
+      activeTagFilter,
+      qualityFilter,
+      sortBy,
+      tagMode,
+      loadedAllItemsDatasetId,
+    };
   });
 
   const loadDatasetItems = useCallback(
@@ -130,7 +174,12 @@ export function useDatasetData({
         activeTagFilter: qTag,
         qualityFilter: qQuality,
         sortBy: qSort,
+        loadedAllItemsDatasetId: cachedAllId,
       } = queryRef.current;
+      const hasFilters = Boolean(qSearch.trim() || qTag || qQuality !== "all");
+      if (cachedAllId !== datasetId) {
+        setLoadingItems(true);
+      }
       try {
         const itemList = await api.listItems(datasetId, {
           search: qSearch.trim() || undefined,
@@ -140,11 +189,23 @@ export function useDatasetData({
         });
         if (reqId !== itemsReqIdRef.current) return;
         setItems(itemList);
-        if (!qSearch.trim() && !qTag && qQuality === "all") {
+        if (!hasFilters) {
+          setAllItems(itemList);
+          setLoadedAllItemsDatasetId(datasetId);
           onPruneSelectionRef.current?.(new Set(itemList.map((it) => it.id)));
+        } else if (cachedAllId !== datasetId) {
+          const unfiltered = await api.listItems(datasetId);
+          if (reqId !== itemsReqIdRef.current) return;
+          setAllItems(unfiltered);
+          setLoadedAllItemsDatasetId(datasetId);
         }
+        setLoadedDatasetId(datasetId);
       } catch {
         // ignore transient error
+      } finally {
+        if (reqId === itemsReqIdRef.current) {
+          setLoadingItems(false);
+        }
       }
     },
     [onPruneSelectionRef],
@@ -171,9 +232,25 @@ export function useDatasetData({
 
   const loadDatasetContents = useCallback(
     async (datasetId: string) => {
+      const {
+        debouncedSearch: qSearch,
+        activeTagFilter: qTag,
+        qualityFilter: qQuality,
+      } = queryRef.current;
+      const hasFilters = Boolean(qSearch.trim() || qTag || qQuality !== "all");
       await Promise.all([
         loadDatasetItems(datasetId),
         loadDatasetMeta(datasetId, queryRef.current.tagMode),
+        hasFilters
+          ? api
+              .listItems(datasetId)
+              .then((unfiltered) => {
+                if (queryRef.current.loadedAllItemsDatasetId === datasetId) {
+                  setAllItems(unfiltered);
+                }
+              })
+              .catch(() => {})
+          : Promise.resolve(),
       ]);
     },
     [loadDatasetItems, loadDatasetMeta],
@@ -203,6 +280,19 @@ export function useDatasetData({
       cancelled = true;
     };
   }, [routeDatasetId, routeItemId, itemsById]);
+
+  useEffect(() => {
+    if (!isActiveTab) return;
+    if (routeItemId && activeDataset && detailItem) {
+      document.title = `${detailItem.filename} — ${activeDataset.name} — LoRA Studio`;
+    } else if (activeDataset && viewMode === "buckets") {
+      document.title = `${activeDataset.name} · Health — LoRA Studio`;
+    } else if (activeDataset) {
+      document.title = `${activeDataset.name} — LoRA Studio`;
+    } else {
+      document.title = "Dataset Studio — LoRA Studio";
+    }
+  }, [isActiveTab, routeItemId, activeDataset, detailItem, viewMode]);
 
   useEffect(() => {
     writeStoredString(UI_STORAGE_KEYS.datasetId, routeDatasetId);
@@ -250,6 +340,7 @@ export function useDatasetData({
       itemsByIdRef.current = nextMap;
 
       setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+      setAllItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
       setDirectItem((prev) => (prev?.id === updated.id ? updated : prev));
 
       if (existing) {
@@ -287,17 +378,27 @@ export function useDatasetData({
 
   const clearDatasetContents = useCallback(() => {
     setItems([]);
+    setAllItems([]);
+    setDirectItem(null);
     setTags([]);
     setBuckets(null);
     setAnalytics(null);
     setUndoStatus({ can_undo: false, label: "", affected_count: 0 });
+    setLoadedDatasetId(null);
+    setLoadedAllItemsDatasetId(null);
+    setLoadingItems(false);
   }, []);
 
   return {
     datasets,
+    datasetsLoaded,
     activeDataset,
     items,
+    allItems,
     itemsById,
+    allItemsById,
+    loadedDatasetId,
+    loadingItems,
     detailItem,
     loadingDirectItem,
     tags,
