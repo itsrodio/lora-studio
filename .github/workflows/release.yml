@@ -10,9 +10,9 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
-  pull-requests: write
+concurrency:
+  group: release-please
+  cancel-in-progress: false
 
 jobs:
   # 1. Automated versioning, CHANGELOG.md, and Release PR / GitHub Release creation
@@ -20,6 +20,9 @@ jobs:
     name: Release Please
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       release_id: ${{ steps.release.outputs.id }}
@@ -54,9 +57,23 @@ jobs:
           - platform: macos-latest
             args: "--target aarch64-apple-darwin"
     runs-on: ${{ matrix.platform }}
+    environment: release
+    permissions:
+      contents: write
     env:
       TAG_NAME: ${{ inputs.tag_name || needs.release-please.outputs.tag_name }}
     steps:
+      - name: Validate tag_name input
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+        run: |
+          if [[ ! "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag_name must match vMAJOR.MINOR.PATCH (got: $INPUT_TAG)"
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG_NAME }}
@@ -153,9 +170,22 @@ jobs:
     needs: release-please
     if: ${{ always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       TAG_NAME: ${{ inputs.tag_name || needs.release-please.outputs.tag_name }}
     steps:
+      - name: Validate tag_name input
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+        run: |
+          if [[ ! "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag_name must match vMAJOR.MINOR.PATCH (got: $INPUT_TAG)"
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG_NAME }}
