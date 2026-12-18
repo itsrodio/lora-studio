@@ -15,6 +15,7 @@ def collect_active_tasks() -> ActiveTasksResponse:
     from backend.dataset.autocrop_manager import autocrop_manager
     from backend.dataset.autotag_manager import autotag_manager
     from backend.dataset.upscale_manager import upscale_manager
+    from backend.dataset.upscale_preview_manager import upscale_preview_manager
     from backend.runners.ai_toolkit import training_manager
     from backend.runners.engine_installer import training_engine_manager
 
@@ -130,6 +131,33 @@ def collect_active_tasks() -> ActiveTasksResponse:
             )
         )
 
+    for preview in upscale_preview_manager.list_active_sessions():
+        ds = dataset_service.get_dataset(preview.dataset_id)
+        ds_label = ds.name if ds is not None else preview.dataset_id
+        total_models = len(preview.candidates)
+        done_models = sum(
+            1 for cand in preview.candidates if cand.status in ("completed", "failed", "cancelled")
+        )
+        running_cand = next((cand for cand in preview.candidates if cand.status == "running"), None)
+        progress = (
+            max(0, min(100, round((done_models / total_models) * 100)))
+            if total_models > 0 and done_models > 0
+            else None
+        )
+        tasks.append(
+            ActiveTaskInfo(
+                kind="upscale",
+                id=f"preview-{preview.session_id}",
+                label=ds_label,
+                subtitle=running_cand.model if running_cand else "Upscale Preview",
+                detail=preview.message or f"{done_models}/{total_models} models",
+                progress=progress,
+                current=done_models if total_models > 0 else None,
+                total=total_models if total_models > 0 else None,
+                dataset_id=preview.dataset_id,
+            )
+        )
+
     if ml_runtime_manager.is_installing():
         runtime_status = ml_runtime_manager.get_status()
         tasks.append(
@@ -164,6 +192,7 @@ async def stop_all_active_tasks() -> ActiveTasksResponse:
     from backend.dataset.autocrop_manager import autocrop_manager
     from backend.dataset.autotag_manager import autotag_manager
     from backend.dataset.upscale_manager import upscale_manager
+    from backend.dataset.upscale_preview_manager import upscale_preview_manager
     from backend.runners.ai_toolkit import training_manager
     from backend.runners.engine_installer import training_engine_manager
 
@@ -172,6 +201,7 @@ async def stop_all_active_tasks() -> ActiveTasksResponse:
         autotag_manager.stop_all_active(),
         autocrop_manager.stop_all_active(),
         upscale_manager.stop_all_active(),
+        upscale_preview_manager.stop_all_active(),
         ml_runtime_manager.stop_install(),
         training_engine_manager.stop_install(),
         return_exceptions=True,

@@ -53,6 +53,12 @@ def get_uploads_dir() -> Path:
     return path
 
 
+def get_upscale_previews_dir() -> Path:
+    path = get_data_dir() / "upscale_previews"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def get_jobs_dir() -> Path:
     path = get_data_dir() / "jobs"
     path.mkdir(parents=True, exist_ok=True)

@@ -19,6 +19,7 @@ from backend.dataset.autotag_manager import autotag_manager
 from backend.dataset.router import router as dataset_router
 from backend.dataset.thumbnails import shutdown_thumbnail_executor
 from backend.dataset.upscale_manager import upscale_manager
+from backend.dataset.upscale_preview_manager import upscale_preview_manager
 from backend.db import init_db
 from backend.runners.ai_toolkit import training_manager
 from backend.runners.engine_installer import training_engine_manager
@@ -38,6 +39,7 @@ def _extra_cors_origins() -> list[str]:
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
+    upscale_preview_manager.cleanup_orphaned_previews()
     training_manager.reconcile_orphaned_jobs()
     discovery_cancel = threading.Event()
     discovery_task: asyncio.Task[None] | None = None
@@ -58,6 +60,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             autotag_manager.stop_all_active(),
             autocrop_manager.stop_all_active(),
             upscale_manager.stop_all_active(),
+            upscale_preview_manager.stop_all_active(),
             ml_runtime_manager.stop_install(reason="Installation cancelled on app exit."),
             training_engine_manager.stop_install(reason="Installation cancelled on app exit."),
             return_exceptions=True,

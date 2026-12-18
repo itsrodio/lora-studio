@@ -103,6 +103,7 @@ class DatasetItem(BaseModel):
     has_thumb: bool = False
     thumb_url: str
     image_url: str
+    original_url: str | None = None
     status: ItemStatus
     file_size: int
     crop_loss_pct: float = 0.0

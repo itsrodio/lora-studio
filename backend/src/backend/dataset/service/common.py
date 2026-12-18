@@ -102,6 +102,11 @@ def _row_to_item(row: dict, target_resolution: int) -> DatasetItem:
         has_thumb=has_thumb,
         thumb_url=f"/api/datasets/{row['dataset_id']}/items/{row['id']}/thumb",
         image_url=f"/api/datasets/{row['dataset_id']}/items/{row['id']}/image",
+        original_url=(
+            f"/api/datasets/{row['dataset_id']}/items/{row['id']}/original"
+            if has_original_backup
+            else None
+        ),
         status=row["status"],
         file_size=row["file_size"],
         crop_loss_pct=loss_pct,

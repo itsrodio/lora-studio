@@ -250,3 +250,16 @@ def resolve_item_image(dataset_id: str, item_id: str) -> Path:
     if not source.is_file():
         raise FileNotFoundError("Source image missing")
     return source
+
+
+def resolve_item_original(dataset_id: str, item_id: str) -> Path:
+    """Return the verified on-disk original backup image path for an item."""
+    item = get_item(dataset_id, item_id)
+    if item is None:
+        raise LookupError("Dataset item not found")
+    if not item.original_path:
+        raise FileNotFoundError("Original backup image not found")
+    original = Path(item.original_path)
+    if not original.is_file():
+        raise FileNotFoundError("Original backup image not found")
+    return original
