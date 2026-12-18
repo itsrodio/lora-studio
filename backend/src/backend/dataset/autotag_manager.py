@@ -21,6 +21,8 @@ from backend.dataset.worker_base import (
 )
 from backend.system.settings import get_app_settings
 
+_WD14_MODELS = frozenset({"wd14_swinv2", "wd14_eva02"})
+
 __all__ = ["AutotagManager", "autotag_manager", "_format_tqdm_status"]
 
 
@@ -66,7 +68,7 @@ class AutotagManager(BaseDatasetWorkerManager[AutotagJobStatus]):
         settings = await asyncio.to_thread(get_app_settings)
 
         effective_strip_phrases: list[str] = []
-        if req.clean_vlm_filler:
+        if req.clean_vlm_filler and req.model not in _WD14_MODELS:
             effective_strip_phrases.extend(DEFAULT_VLM_BLACKLIST)
         effective_strip_phrases.extend(p.strip() for p in req.strip_phrases if p.strip())
 
@@ -80,6 +82,11 @@ class AutotagManager(BaseDatasetWorkerManager[AutotagJobStatus]):
             "custom_prompt": (req.custom_prompt or "").strip(),
             "ignore_traits": (req.ignore_traits or "").strip(),
             "strip_phrases": effective_strip_phrases,
+            "wd14_general_threshold": req.wd14_general_threshold,
+            "wd14_character_threshold": req.wd14_character_threshold,
+            "wd14_replace_underscores": req.wd14_replace_underscores,
+            "wd14_include_character_tags": req.wd14_include_character_tags,
+            "wd14_include_rating_tags": req.wd14_include_rating_tags,
             "offline_first": settings.hf_offline_first,
             "items": [
                 {

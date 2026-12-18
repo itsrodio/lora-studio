@@ -56,6 +56,11 @@ export function AutotagModal({
   const [ignoreTraits, setIgnoreTraits] = useState("");
   const [customPrompt, setCustomPrompt] = useState("");
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
+  const [wd14GeneralThreshold, setWd14GeneralThreshold] = useState(0.35);
+  const [wd14CharacterThreshold, setWd14CharacterThreshold] = useState(0.85);
+  const [wd14ReplaceUnderscores, setWd14ReplaceUnderscores] = useState(true);
+  const [wd14IncludeCharacterTags, setWd14IncludeCharacterTags] = useState(true);
+  const [wd14IncludeRatingTags, setWd14IncludeRatingTags] = useState(false);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
 
@@ -122,8 +127,13 @@ export function AutotagModal({
         trigger_word: triggerWord,
         clean_vlm_filler: cleanVlmFiller,
         ignore_traits: ignoreTraits.trim() || undefined,
-        custom_prompt: customPrompt.trim() || undefined,
+        custom_prompt: resolved.isWd14 ? undefined : customPrompt.trim() || undefined,
         item_ids: onlySelected && selectedIds.length > 0 ? selectedIds : undefined,
+        wd14_general_threshold: wd14GeneralThreshold,
+        wd14_character_threshold: wd14CharacterThreshold,
+        wd14_replace_underscores: wd14ReplaceUnderscores,
+        wd14_include_character_tags: wd14IncludeCharacterTags,
+        wd14_include_rating_tags: wd14IncludeRatingTags,
       });
       setJobStatus(status);
       if (status.status === "running") {
@@ -182,6 +192,7 @@ export function AutotagModal({
             isRunning={isRunning}
             hideUnsupported={hideUnsupported}
             showQuantField={resolved.showQuantField}
+            isWd14={resolved.isWd14}
             effectiveModel={resolved.effectiveModel}
             effectiveQuant={resolved.effectiveQuant}
             visibleModels={resolved.filteredModels.visible}
@@ -198,6 +209,11 @@ export function AutotagModal({
             overwriteExisting={overwriteExisting}
             onlySelected={onlySelected}
             selectedCount={selectedIds.length}
+            wd14GeneralThreshold={wd14GeneralThreshold}
+            wd14CharacterThreshold={wd14CharacterThreshold}
+            wd14ReplaceUnderscores={wd14ReplaceUnderscores}
+            wd14IncludeCharacterTags={wd14IncludeCharacterTags}
+            wd14IncludeRatingTags={wd14IncludeRatingTags}
             onModelChange={(model) => {
               setManualModel(model);
               setManualQuant(null);
@@ -210,6 +226,11 @@ export function AutotagModal({
             onCleanVlmFillerChange={setCleanVlmFiller}
             onOverwriteExistingChange={setOverwriteExisting}
             onOnlySelectedChange={setOnlySelected}
+            onWd14GeneralThresholdChange={setWd14GeneralThreshold}
+            onWd14CharacterThresholdChange={setWd14CharacterThreshold}
+            onWd14ReplaceUnderscoresChange={setWd14ReplaceUnderscores}
+            onWd14IncludeCharacterTagsChange={setWd14IncludeCharacterTags}
+            onWd14IncludeRatingTagsChange={setWd14IncludeRatingTags}
           />
 
           {needsRuntime && (

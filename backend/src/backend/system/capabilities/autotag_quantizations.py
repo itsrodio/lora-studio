@@ -240,6 +240,33 @@ def _build_autotag_model_quantizations(
             rec=native_half if (has_gpu and vram_gb >= 22.0) else "4bit",
             half_reason_vram_gb=22.0,
         ),
+        "joycaption_beta1": _quant_list(
+            allow_4bit=bnb_ok and vram_gb >= 7.5,
+            allow_native_half=has_gpu and vram_gb >= 22.0,
+            allow_none=False,
+            rec=native_half if (has_gpu and vram_gb >= 22.0) else "4bit",
+            half_reason_vram_gb=22.0,
+        ),
+        "wd14_swinv2": _quant_list(
+            allow_4bit=False,
+            allow_native_half=has_gpu,
+            allow_none=not has_gpu,
+            rec=native_half if has_gpu else "none",
+            four_bit_irrational_reason=(
+                "WD14 taggers are compact vision classifiers (~0.4–1.2 GB); "
+                "4-bit quantization is unnecessary."
+            ),
+        ),
+        "wd14_eva02": _quant_list(
+            allow_4bit=False,
+            allow_native_half=has_gpu,
+            allow_none=not has_gpu,
+            rec=native_half if has_gpu else "none",
+            four_bit_irrational_reason=(
+                "WD14 taggers are compact vision classifiers (~0.4–1.2 GB); "
+                "4-bit quantization is unnecessary."
+            ),
+        ),
         "florence2": _quant_list(
             allow_4bit=False,
             allow_native_half=has_gpu,

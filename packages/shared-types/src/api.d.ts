@@ -1275,7 +1275,7 @@ export interface components {
              * @default florence2
              * @enum {string}
              */
-            model: "florence2" | "qwen25vl3b" | "qwen25vl" | "joycaption" | "heuristic";
+            model: "florence2" | "qwen25vl3b" | "qwen25vl" | "joycaption" | "joycaption_beta1" | "wd14_swinv2" | "wd14_eva02" | "heuristic";
             /**
              * Quantization
              * @default 4bit
@@ -1308,6 +1308,31 @@ export interface components {
             strip_phrases?: string[];
             /** Item Ids */
             item_ids?: string[] | null;
+            /**
+             * Wd14 General Threshold
+             * @default 0.35
+             */
+            wd14_general_threshold: number;
+            /**
+             * Wd14 Character Threshold
+             * @default 0.85
+             */
+            wd14_character_threshold: number;
+            /**
+             * Wd14 Replace Underscores
+             * @default true
+             */
+            wd14_replace_underscores: boolean;
+            /**
+             * Wd14 Include Character Tags
+             * @default true
+             */
+            wd14_include_character_tags: boolean;
+            /**
+             * Wd14 Include Rating Tags
+             * @default false
+             */
+            wd14_include_rating_tags: boolean;
         };
         /** BaseModelCacheStatus */
         BaseModelCacheStatus: {

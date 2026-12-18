@@ -9,16 +9,34 @@ import type {
   QualitySpeedTier,
 } from "@/lib/api";
 
-export const MODEL_OPTIONS: Array<{
+export type AutotagModelGroup = "vlm" | "booru" | "offline";
+
+export interface AutotagModelOption {
   value: NonNullable<AutotagStartRequest["model"]>;
   label: string;
-}> = [
-  { value: "qwen25vl3b", label: "Qwen2.5-VL-3B (4-bit · Fast 8GB)" },
-  { value: "qwen25vl", label: "Qwen2.5-VL-7B (4-bit · Best)" },
-  { value: "florence2", label: "Florence-2 (Ultra-Fast · Low VRAM)" },
-  { value: "joycaption", label: "JoyCaption Alpha Two" },
-  { value: "heuristic", label: "Local Heuristic (Fallback · No AI)" },
+  group: AutotagModelGroup;
+}
+
+export const AUTOTAG_GROUP_LABELS: Record<AutotagModelGroup, string> = {
+  vlm: "Vision-Language Models",
+  booru: "Danbooru Taggers (SDXL / Pony / Illustrious)",
+  offline: "Offline Fallback",
+};
+
+export const MODEL_OPTIONS: AutotagModelOption[] = [
+  { value: "qwen25vl3b", label: "Qwen2.5-VL-3B (4-bit · Fast 8GB)", group: "vlm" },
+  { value: "qwen25vl", label: "Qwen2.5-VL-7B (4-bit · Best)", group: "vlm" },
+  { value: "florence2", label: "Florence-2 (Ultra-Fast · Low VRAM)", group: "vlm" },
+  { value: "joycaption_beta1", label: "JoyCaption Beta One (Uncensored · Latest)", group: "vlm" },
+  { value: "joycaption", label: "JoyCaption Alpha Two (Legacy)", group: "vlm" },
+  { value: "wd14_swinv2", label: "WD14 SwinV2 v3 (Fast · Danbooru)", group: "booru" },
+  { value: "wd14_eva02", label: "WD14 EVA02-Large v3 (Best · Danbooru)", group: "booru" },
+  { value: "heuristic", label: "Local Heuristic (Fallback · No AI)", group: "offline" },
 ];
+
+export function isWd14Model(model: string): boolean {
+  return model === "wd14_swinv2" || model === "wd14_eva02";
+}
 
 export const QUANT_OPTIONS: Array<{
   value: NonNullable<AutotagStartRequest["quantization"]>;
@@ -86,18 +104,20 @@ export function resolveAutotagCapabilities({
 
   const selectedModelCap = modelCapMap.get(effectiveModel);
   const selectedQuantCap = quantCapMap.get(effectiveQuant);
-  const showQuantField = !hideUnsupported || effectiveModel !== "heuristic";
+  const isWd14 = isWd14Model(effectiveModel);
+  const showQuantField = !hideUnsupported || (effectiveModel !== "heuristic" && !isWd14);
+  const countQuants = showQuantField && effectiveModel !== "heuristic";
   const totalHiddenCount =
-    filteredModels.hiddenCount + (effectiveModel !== "heuristic" ? filteredQuants.hiddenCount : 0);
+    filteredModels.hiddenCount + (countQuants ? filteredQuants.hiddenCount : 0);
   const totalUnsupportedCount =
-    filteredModels.unsupportedCount +
-    (effectiveModel !== "heuristic" ? filteredQuants.unsupportedCount : 0);
+    filteredModels.unsupportedCount + (countQuants ? filteredQuants.unsupportedCount : 0);
 
   return {
     activeProfile,
     modelCapMap,
     filteredModels,
     effectiveModel,
+    isWd14,
     quantCapMap,
     filteredQuants,
     effectiveQuant,

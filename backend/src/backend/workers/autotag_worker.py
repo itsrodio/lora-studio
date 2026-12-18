@@ -23,6 +23,7 @@ try:
         _run_heuristic,
     )
     from backend.workers._autotag_vlm import _run_florence2, _run_joycaption, _run_qwen25vl
+    from backend.workers._autotag_wd14 import _run_wd14
     from backend.workers._common import emit, from_pretrained_cached
 except ImportError:
     from _autotag_utils import (  # type: ignore[no-redef]
@@ -36,6 +37,7 @@ except ImportError:
         _run_joycaption,
         _run_qwen25vl,
     )
+    from _autotag_wd14 import _run_wd14  # type: ignore[no-redef]
     from _common import emit, from_pretrained_cached  # type: ignore[no-redef]
 
 # Backward-compatible alias for unit tests
@@ -62,6 +64,30 @@ def main() -> int:
     try:
         if model_name == "heuristic":
             _run_heuristic(items, manifest)
+        elif model_name in ("wd14_swinv2", "wd14_eva02"):
+            missing_wd14 = [
+                pkg
+                for pkg in ("torch", "timm", "huggingface_hub", "numpy")
+                if importlib.util.find_spec(pkg) is None
+            ]
+            if missing_wd14:
+                emit(
+                    {
+                        "type": "error",
+                        "message": (
+                            f"WD14 tagger '{model_name}' requires {', '.join(missing_wd14)} in the "
+                            "backend Python environment. Install PyTorch + VLM runtime, or use "
+                            "'heuristic' mode for quick offline testing."
+                        ),
+                    }
+                )
+                return 2
+            default_repo = (
+                "SmilingWolf/wd-swinv2-tagger-v3"
+                if model_name == "wd14_swinv2"
+                else "SmilingWolf/wd-eva02-large-tagger-v3"
+            )
+            _run_wd14(items, manifest, default_model_id=default_repo)
         else:
             has_torch = importlib.util.find_spec("torch") is not None
             has_transformers = importlib.util.find_spec("transformers") is not None
@@ -91,7 +117,17 @@ def main() -> int:
             elif model_name == "qwen25vl":
                 _run_qwen25vl(items, manifest, default_model_id="Qwen/Qwen2.5-VL-7B-Instruct")
             elif model_name == "joycaption":
-                _run_joycaption(items, manifest)
+                _run_joycaption(
+                    items,
+                    manifest,
+                    default_model_id="fancyfeast/llama-joycaption-alpha-two-hf-llava",
+                )
+            elif model_name == "joycaption_beta1":
+                _run_joycaption(
+                    items,
+                    manifest,
+                    default_model_id="fancyfeast/llama-joycaption-beta-one-hf-llava",
+                )
             else:
                 emit({"type": "error", "message": f"Unknown model: {model_name}"})
                 return 2

@@ -4,7 +4,16 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-AutotagModel = Literal["florence2", "qwen25vl3b", "qwen25vl", "joycaption", "heuristic"]
+AutotagModel = Literal[
+    "florence2",
+    "qwen25vl3b",
+    "qwen25vl",
+    "joycaption",
+    "joycaption_beta1",
+    "wd14_swinv2",
+    "wd14_eva02",
+    "heuristic",
+]
 AutotagQuantization = Literal["4bit", "bf16", "fp16", "none"]
 AutotagPromptStyle = Literal["detailed", "booru_tags", "concise"]
 AutotagStatusType = Literal["idle", "running", "completed", "cancelled", "failed"]
@@ -37,6 +46,11 @@ class AutotagStartRequest(BaseModel):
     ignore_traits: str | None = Field(default=None, max_length=500)
     strip_phrases: list[str] = Field(default_factory=list)
     item_ids: list[str] | None = None
+    wd14_general_threshold: float = Field(default=0.35, ge=0.05, le=0.95)
+    wd14_character_threshold: float = Field(default=0.85, ge=0.05, le=0.99)
+    wd14_replace_underscores: bool = True
+    wd14_include_character_tags: bool = True
+    wd14_include_rating_tags: bool = False
 
 
 class WorkerJobStatus(BaseModel):
