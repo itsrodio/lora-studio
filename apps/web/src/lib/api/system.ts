@@ -7,6 +7,8 @@ import type {
   DiagnosticReportRequest,
   DiagnosticReportResponse,
   HardwareCapabilitiesResponse,
+  HeadlessRestartResponse,
+  HeadlessUpdateStatus,
   HealthResponse,
   HfTokenRevealResponse,
   HfTokenValidationRequest,
@@ -94,4 +96,11 @@ export const systemApi = {
     notifyActiveJobsChanged();
     return res;
   },
+  getHeadlessUpdateStatus: () => request<HeadlessUpdateStatus>("/api/system/update/status"),
+  checkHeadlessUpdate: () =>
+    request<HeadlessUpdateStatus>("/api/system/update/check", { method: "POST" }),
+  installHeadlessUpdate: () =>
+    request<HeadlessUpdateStatus>("/api/system/update/install", { method: "POST" }),
+  restartForHeadlessUpdate: () =>
+    request<HeadlessRestartResponse>("/api/system/update/restart", { method: "POST" }),
 };
