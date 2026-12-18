@@ -386,7 +386,8 @@ def test_hardware_capabilities_cover_6gb_8gb_12gb_and_24gb_rigs() -> None:
     # 6 GB GPU: sd15 & custom supported; sdxl unsupported
     caps_6gb = _by_id(
         build_hardware_capabilities(
-            _fake_sys_info(gpu_name="GTX 1660", vram_mb=6144, ram_mb=16384, tier="8gb")
+            _fake_sys_info(gpu_name="GTX 1660", vram_mb=6144, ram_mb=16384, tier="8gb"),
+            hide_unsupported_options=True,
         ).training.base_models
     )
     assert caps_6gb["sd15"].support == "supported"
@@ -396,7 +397,8 @@ def test_hardware_capabilities_cover_6gb_8gb_12gb_and_24gb_rigs() -> None:
     # 8 GB GPU + 16 GB RAM: SDXL finetunes, SD3.5 Medium, SD1.5 supported; flux-dev unsupported
     caps_8gb = _by_id(
         build_hardware_capabilities(
-            _fake_sys_info(gpu_name="RTX 4060", vram_mb=8192, ram_mb=16384, tier="8gb")
+            _fake_sys_info(gpu_name="RTX 4060", vram_mb=8192, ram_mb=16384, tier="8gb"),
+            hide_unsupported_options=True,
         ).training.base_models
     )
     for model_id in (
@@ -415,7 +417,8 @@ def test_hardware_capabilities_cover_6gb_8gb_12gb_and_24gb_rigs() -> None:
     # 12 GB GPU + 16 GB RAM: flux-dev-fp8 supported, BF16 flux-dev unsupported due to RAM
     caps_12gb_16ram = _by_id(
         build_hardware_capabilities(
-            _fake_sys_info(gpu_name="RTX 3060 12GB", vram_mb=12288, ram_mb=16384, tier="12gb")
+            _fake_sys_info(gpu_name="RTX 3060 12GB", vram_mb=12288, ram_mb=16384, tier="12gb"),
+            hide_unsupported_options=True,
         ).training.base_models
     )
     assert caps_12gb_16ram["flux-dev-fp8"].support == "supported"
@@ -425,7 +428,8 @@ def test_hardware_capabilities_cover_6gb_8gb_12gb_and_24gb_rigs() -> None:
     # 24 GB Studio: all 12 models supported
     caps_24gb = _by_id(
         build_hardware_capabilities(
-            _fake_sys_info(gpu_name="RTX 4090", vram_mb=24576, ram_mb=65536, tier="24gb_plus")
+            _fake_sys_info(gpu_name="RTX 4090", vram_mb=24576, ram_mb=65536, tier="24gb_plus"),
+            hide_unsupported_options=True,
         ).training.base_models
     )
     assert len(caps_24gb) == 12
