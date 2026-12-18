@@ -29,8 +29,8 @@ export const MODEL_OPTIONS: AutotagModelOption[] = [
   { value: "florence2", label: "Florence-2 (Ultra-Fast · Low VRAM)", group: "vlm" },
   { value: "joycaption_beta1", label: "JoyCaption Beta One (Uncensored · Latest)", group: "vlm" },
   { value: "joycaption", label: "JoyCaption Alpha Two (Legacy)", group: "vlm" },
-  { value: "wd14_swinv2", label: "WD14 SwinV2 v3 (Fast · Danbooru Tags)", group: "booru" },
-  { value: "wd14_eva02", label: "WD14 EVA02-Large v3 (Best · Danbooru Tags)", group: "booru" },
+  { value: "wd14_swinv2", label: "WD14 SwinV2 v3 (Fast · Danbooru)", group: "booru" },
+  { value: "wd14_eva02", label: "WD14 EVA02-Large v3 (Best · Danbooru)", group: "booru" },
   { value: "heuristic", label: "Local Heuristic (Fallback · No AI)", group: "offline" },
 ];
 

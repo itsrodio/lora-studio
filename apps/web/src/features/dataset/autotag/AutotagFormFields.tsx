@@ -109,7 +109,7 @@ export function AutotagFormFields({
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field className={showQuantField ? undefined : "sm:col-span-2"}>
+        <Field className="sm:col-span-2">
           <FieldLabel htmlFor="autotag-model" className="text-xs text-muted-foreground">
             Captioning / Tagging Model
           </FieldLabel>
@@ -125,7 +125,10 @@ export function AutotagFormFields({
                 {MODEL_OPTIONS.find((o) => o.value === effectiveModel)?.label ?? effectiveModel}
               </SelectValue>
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              align="start"
+              className="w-auto min-w-(--anchor-width) max-w-[min(34rem,calc(100vw-2rem))]"
+            >
               {GROUP_ORDER.map((group) => {
                 const items = visibleModels.filter((opt) => opt.group === group);
                 if (items.length === 0) return null;
@@ -257,7 +260,7 @@ export function AutotagFormFields({
           />
         </Field>
 
-        {isWd14 && (
+        {isWd14 ? (
           <Field>
             <FieldLabel htmlFor="autotag-ignore" className="text-xs text-muted-foreground">
               Exclude Tags (comma-separated)
@@ -271,26 +274,8 @@ export function AutotagFormFields({
               disabled={isRunning}
             />
           </Field>
-        )}
-      </div>
-
-      {isWd14 ? (
-        <Wd14OptionsFields
-          isRunning={isRunning}
-          generalThreshold={wd14GeneralThreshold}
-          characterThreshold={wd14CharacterThreshold}
-          replaceUnderscores={wd14ReplaceUnderscores}
-          includeCharacterTags={wd14IncludeCharacterTags}
-          includeRatingTags={wd14IncludeRatingTags}
-          onGeneralThresholdChange={onWd14GeneralThresholdChange}
-          onCharacterThresholdChange={onWd14CharacterThresholdChange}
-          onReplaceUnderscoresChange={onWd14ReplaceUnderscoresChange}
-          onIncludeCharacterTagsChange={onWd14IncludeCharacterTagsChange}
-          onIncludeRatingTagsChange={onWd14IncludeRatingTagsChange}
-        />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field>
+        ) : (
+          <Field className={showQuantField ? undefined : "sm:col-span-1"}>
             <FieldLabel htmlFor="autotag-ignore" className="text-xs text-muted-foreground">
               Ignore Intrinsic Traits (bake into trigger)
             </FieldLabel>
@@ -303,8 +288,10 @@ export function AutotagFormFields({
               disabled={isRunning || effectiveModel === "heuristic"}
             />
           </Field>
+        )}
 
-          <Field>
+        {!isWd14 && (
+          <Field className={showQuantField ? "sm:col-span-2" : undefined}>
             <FieldLabel htmlFor="autotag-custom" className="text-xs text-muted-foreground">
               Custom Prompt Override (optional)
             </FieldLabel>
@@ -319,7 +306,23 @@ export function AutotagFormFields({
               }
             />
           </Field>
-        </div>
+        )}
+      </div>
+
+      {isWd14 && (
+        <Wd14OptionsFields
+          isRunning={isRunning}
+          generalThreshold={wd14GeneralThreshold}
+          characterThreshold={wd14CharacterThreshold}
+          replaceUnderscores={wd14ReplaceUnderscores}
+          includeCharacterTags={wd14IncludeCharacterTags}
+          includeRatingTags={wd14IncludeRatingTags}
+          onGeneralThresholdChange={onWd14GeneralThresholdChange}
+          onCharacterThresholdChange={onWd14CharacterThresholdChange}
+          onReplaceUnderscoresChange={onWd14ReplaceUnderscoresChange}
+          onIncludeCharacterTagsChange={onWd14IncludeCharacterTagsChange}
+          onIncludeRatingTagsChange={onWd14IncludeRatingTagsChange}
+        />
       )}
 
       <div className="flex flex-wrap gap-4 text-xs">

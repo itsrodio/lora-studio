@@ -77,8 +77,8 @@ export function Wd14OptionsFields({
         </Field>
       </div>
 
-      <div className="flex flex-wrap gap-4 text-xs">
-        <Field orientation="horizontal" className="w-auto">
+      <div className="grid gap-x-3 gap-y-2.5 text-xs sm:grid-cols-2">
+        <Field orientation="horizontal" className="items-center">
           <Checkbox
             id="wd14-replace-underscores"
             checked={replaceUnderscores}
@@ -87,13 +87,14 @@ export function Wd14OptionsFields({
           />
           <FieldLabel
             htmlFor="wd14-replace-underscores"
+            title="Replaces underscores with spaces while preserving kaomoji (0_0, >_<)"
             className="cursor-pointer text-xs font-normal"
           >
-            Replace underscores with spaces (preserves kaomoji)
+            Replace underscores with spaces
           </FieldLabel>
         </Field>
 
-        <Field orientation="horizontal" className="w-auto">
+        <Field orientation="horizontal" className="items-center">
           <Checkbox
             id="wd14-include-character"
             checked={includeCharacterTags}
@@ -108,7 +109,7 @@ export function Wd14OptionsFields({
           </FieldLabel>
         </Field>
 
-        <Field orientation="horizontal" className="w-auto">
+        <Field orientation="horizontal" className="items-center">
           <Checkbox
             id="wd14-include-rating"
             checked={includeRatingTags}
