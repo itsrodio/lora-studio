@@ -1,7 +1,7 @@
 import type { Update } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, resolveApiUrl, type HeadlessUpdateStatus } from "@/lib/api";
 import { isTauriRuntime } from "@/lib/backend-lifecycle";
 import {
   readStoredBoolean,
@@ -21,6 +21,8 @@ export type UpdateStatus =
   | "ready-to-restart"
   | "error";
 
+export type UpdaterMode = "desktop" | "headless" | "web";
+
 export interface AvailableUpdateInfo {
   version: string;
   currentVersion: string;
@@ -35,7 +37,11 @@ export interface UpdateDownloadProgress {
 }
 
 export interface AppUpdaterState {
+  mode: UpdaterMode;
   supported: boolean;
+  canInstall: boolean;
+  unsupportedReason: string | null;
+  statusMessage: string | null;
   appVersion: string;
   status: UpdateStatus;
   autoCheckUpdates: boolean;
@@ -62,14 +68,24 @@ function formatUpdaterError(err: unknown): string {
   return raw;
 }
 
+function mapHeadlessStatus(res: HeadlessUpdateStatus): UpdateStatus {
+  if (res.status === "syncing") return "downloading";
+  if (res.status === "restarting") return "ready-to-restart";
+  return res.status;
+}
+
 export function useAppUpdater({
   fallbackVersion,
   onOpenUpdatesSettings,
 }: UseAppUpdaterOptions = {}): AppUpdaterState {
-  const supported = isTauriRuntime();
+  const isDesktop = isTauriRuntime();
   const [desktopVersion, setDesktopVersion] = useState<string | null>(null);
+  const [headlessSupported, setHeadlessSupported] = useState<boolean>(!isDesktop);
+  const [headlessCanInstall, setHeadlessCanInstall] = useState<boolean>(false);
+  const [unsupportedReason, setUnsupportedReason] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const appVersion = desktopVersion ?? fallbackVersion ?? "0.1.0";
-  const [status, setStatus] = useState<UpdateStatus>(supported ? "idle" : "unsupported");
+  const [status, setStatus] = useState<UpdateStatus>("idle");
   const [autoCheckUpdates, setAutoCheckUpdatesState] = useState<boolean>(() =>
     readStoredBoolean(UI_STORAGE_KEYS.autoCheckUpdates, true),
   );
@@ -81,6 +97,7 @@ export function useAppUpdater({
   const [error, setError] = useState<string | null>(null);
 
   const pendingUpdateRef = useRef<Update | null>(null);
+  const sseRef = useRef<EventSource | null>(null);
   const inFlightRef = useRef(false);
   const autoCheckedOnBootRef = useRef(false);
   const onOpenUpdatesRef = useRef(onOpenUpdatesSettings);
@@ -89,48 +106,126 @@ export function useAppUpdater({
     onOpenUpdatesRef.current = onOpenUpdatesSettings;
   }, [onOpenUpdatesSettings]);
 
-  // Read real desktop version from Tauri app metadata
+  const closeHeadlessStream = useCallback(() => {
+    sseRef.current?.close();
+    sseRef.current = null;
+  }, []);
+
+  const applyHeadlessSnapshot = useCallback(
+    (snap: HeadlessUpdateStatus, { silent = false }: { silent?: boolean } = {}) => {
+      setHeadlessSupported(snap.supported);
+      setHeadlessCanInstall(snap.can_install);
+      setUnsupportedReason(snap.unsupported_reason ?? null);
+      setStatusMessage(snap.message || null);
+      if (snap.last_checked_at) {
+        setLastCheckedAt(snap.last_checked_at);
+        writeStoredString(UI_STORAGE_KEYS.lastUpdateCheckAt, snap.last_checked_at);
+      }
+
+      const mapped = mapHeadlessStatus(snap);
+      if (!silent || mapped !== "error") {
+        setStatus(mapped);
+        setError(snap.error ?? null);
+      }
+
+      if (snap.available_version) {
+        setAvailableUpdate({
+          version: snap.available_version,
+          currentVersion: snap.current_version || appVersion,
+          date: snap.release_date ?? undefined,
+          body: snap.release_notes ?? undefined,
+        });
+      } else if (mapped === "up-to-date") {
+        setAvailableUpdate(null);
+      }
+
+      if (snap.status === "downloading" || snap.status === "syncing") {
+        setDownloadProgress({
+          downloaded: snap.downloaded_bytes ?? 0,
+          total: snap.total_bytes ?? null,
+          percent: snap.progress_pct ?? null,
+        });
+      } else if (snap.status === "ready-to-restart") {
+        setDownloadProgress(null);
+      }
+    },
+    [appVersion],
+  );
+
+  // Read real desktop version from Tauri metadata or initial headless updater status
   useEffect(() => {
-    if (!supported) return;
     let active = true;
-    import("@tauri-apps/api/app")
-      .then(({ getVersion }) => getVersion())
-      .then((version) => {
-        if (active && version) {
-          setDesktopVersion(version);
-        }
-      })
-      .catch(() => {
-        // Keep fallback version
-      });
+    if (isDesktop) {
+      import("@tauri-apps/api/app")
+        .then(({ getVersion }) => getVersion())
+        .then((version) => {
+          if (active && version) {
+            setDesktopVersion(version);
+          }
+        })
+        .catch(() => {
+          // Keep fallback version
+        });
+    } else {
+      api
+        .getHeadlessUpdateStatus()
+        .then((snap) => {
+          if (!active) return;
+          if (snap.current_version) {
+            setDesktopVersion(snap.current_version);
+          }
+          applyHeadlessSnapshot(snap, { silent: true });
+        })
+        .catch(() => {
+          if (active) {
+            setHeadlessSupported(false);
+            setStatus("unsupported");
+          }
+        });
+    }
     return () => {
       active = false;
     };
-  }, [supported]);
+  }, [isDesktop, applyHeadlessSnapshot]);
 
-  // Clean up any held updater resource on unmount
+  // Clean up held Tauri updater handle and SSE stream on unmount
   useEffect(() => {
     return () => {
+      closeHeadlessStream();
       const handle = pendingUpdateRef.current;
       pendingUpdateRef.current = null;
       if (handle) {
         void handle.close().catch(() => {});
       }
     };
-  }, []);
+  }, [closeHeadlessStream]);
 
   const setAutoCheckUpdates = useCallback((enabled: boolean) => {
     setAutoCheckUpdatesState(enabled);
     writeStoredBoolean(UI_STORAGE_KEYS.autoCheckUpdates, enabled);
   }, []);
 
+  const notifyUpdateAvailable = useCallback((version: string, isHeadless: boolean) => {
+    toast.info(`LoRA Studio v${version} is available`, {
+      description: isHeadless
+        ? "Open Studio Settings → Updates to update the headless server."
+        : "Open Studio Settings → Updates to download and install.",
+      action: onOpenUpdatesRef.current
+        ? {
+            label: "View update",
+            onClick: () => onOpenUpdatesRef.current?.(),
+          }
+        : undefined,
+    });
+  }, []);
+
   const checkForUpdates = useCallback(
     async ({ silent = false }: { silent?: boolean } = {}) => {
-      if (!supported) {
+      if (inFlightRef.current) return;
+      if (!isDesktop && !headlessSupported) {
         setStatus("unsupported");
         return;
       }
-      if (inFlightRef.current) return;
 
       inFlightRef.current = true;
       setError(null);
@@ -140,42 +235,41 @@ export function useAppUpdater({
       }
 
       try {
-        const { check } = await import("@tauri-apps/plugin-updater");
-        const update = await check();
+        if (isDesktop) {
+          const { check } = await import("@tauri-apps/plugin-updater");
+          const update = await check();
 
-        const checkedAt = new Date().toISOString();
-        setLastCheckedAt(checkedAt);
-        writeStoredString(UI_STORAGE_KEYS.lastUpdateCheckAt, checkedAt);
+          const checkedAt = new Date().toISOString();
+          setLastCheckedAt(checkedAt);
+          writeStoredString(UI_STORAGE_KEYS.lastUpdateCheckAt, checkedAt);
 
-        const prev = pendingUpdateRef.current;
-        if (prev && prev !== update) {
-          void prev.close().catch(() => {});
-        }
-        pendingUpdateRef.current = update;
+          const prev = pendingUpdateRef.current;
+          if (prev && prev !== update) {
+            void prev.close().catch(() => {});
+          }
+          pendingUpdateRef.current = update;
 
-        if (update) {
-          setAvailableUpdate({
-            version: update.version,
-            currentVersion: update.currentVersion,
-            date: update.date,
-            body: update.body,
-          });
-          setStatus("available");
-
-          if (silent) {
-            toast.info(`LoRA Studio v${update.version} is available`, {
-              description: "Open Studio Settings → Updates to download and install.",
-              action: onOpenUpdatesRef.current
-                ? {
-                    label: "View update",
-                    onClick: () => onOpenUpdatesRef.current?.(),
-                  }
-                : undefined,
+          if (update) {
+            setAvailableUpdate({
+              version: update.version,
+              currentVersion: update.currentVersion,
+              date: update.date,
+              body: update.body,
             });
+            setStatus("available");
+            if (silent) {
+              notifyUpdateAvailable(update.version, false);
+            }
+          } else {
+            setAvailableUpdate(null);
+            setStatus("up-to-date");
           }
         } else {
-          setAvailableUpdate(null);
-          setStatus("up-to-date");
+          const snap = await api.checkHeadlessUpdate();
+          applyHeadlessSnapshot(snap, { silent });
+          if (silent && snap.status === "available" && snap.available_version) {
+            notifyUpdateAvailable(snap.available_version, true);
+          }
         }
       } catch (err) {
         const message = formatUpdaterError(err);
@@ -187,8 +281,10 @@ export function useAppUpdater({
         inFlightRef.current = false;
       }
     },
-    [supported],
+    [isDesktop, headlessSupported, applyHeadlessSnapshot, notifyUpdateAvailable],
   );
+
+  const supported = isDesktop || headlessSupported;
 
   // Run one silent check shortly after startup when auto-check is enabled
   useEffect(() => {
@@ -205,8 +301,66 @@ export function useAppUpdater({
   }, [supported, autoCheckUpdates, checkForUpdates]);
 
   const installUpdate = useCallback(async () => {
+    if (inFlightRef.current) return;
+
+    if (!isDesktop) {
+      if (!headlessCanInstall) return;
+      inFlightRef.current = true;
+      setError(null);
+      setStatus("downloading");
+      setDownloadProgress({ downloaded: 0, total: null, percent: 0 });
+
+      try {
+        const initial = await api.installHeadlessUpdate();
+        applyHeadlessSnapshot(initial);
+        closeHeadlessStream();
+
+        const es = new EventSource(resolveApiUrl("/api/system/update/stream"));
+        sseRef.current = es;
+        es.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data) as {
+              type: string;
+              status?: HeadlessUpdateStatus;
+            };
+            if (!msg.status) return;
+            applyHeadlessSnapshot(msg.status);
+            if (msg.type === "done" || msg.status.status === "ready-to-restart") {
+              es.close();
+              sseRef.current = null;
+              inFlightRef.current = false;
+              toast.success(`Update v${msg.status.available_version ?? ""} installed`.trim(), {
+                description: "Restart LoRA Studio to finish applying the update.",
+              });
+            } else if (msg.type === "error" || msg.status.status === "error") {
+              es.close();
+              sseRef.current = null;
+              inFlightRef.current = false;
+              toast.error("Failed to install update", {
+                description: msg.status.error ?? msg.status.message,
+              });
+            }
+          } catch {
+            // ignore keepalive frames
+          }
+        };
+        es.onerror = () => {
+          es.close();
+          sseRef.current = null;
+          inFlightRef.current = false;
+        };
+      } catch (err) {
+        inFlightRef.current = false;
+        const message = formatUpdaterError(err);
+        setError(message);
+        setStatus("error");
+        toast.error("Failed to install update", { description: message });
+      }
+      return;
+    }
+
     const update = pendingUpdateRef.current;
-    if (!supported || !update || inFlightRef.current) return;
+    if (!update) return;
 
     inFlightRef.current = true;
     setError(null);
@@ -252,24 +406,51 @@ export function useAppUpdater({
     } finally {
       inFlightRef.current = false;
     }
-  }, [supported]);
+  }, [isDesktop, headlessCanInstall, applyHeadlessSnapshot, closeHeadlessStream]);
 
   const restartToApply = useCallback(async () => {
-    if (!supported) return;
     try {
       await api.stopActiveTasks().catch(() => {
         // Proceed with restart even if backend is unreachable
       });
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("restart_app");
+      if (isDesktop) {
+        const { invoke } = await import("@tauri-apps/api/core");
+        await invoke("restart_app");
+        return;
+      }
+      if (!headlessCanInstall) return;
+      setStatusMessage("Restarting headless server...");
+      await api.restartForHeadlessUpdate();
+
+      const deadline = Date.now() + 30_000;
+      await new Promise((resolve) => window.setTimeout(resolve, 700));
+      while (Date.now() < deadline) {
+        try {
+          await api.getHealth();
+          window.location.reload();
+          return;
+        } catch {
+          await new Promise((resolve) => window.setTimeout(resolve, 600));
+        }
+      }
+      toast.info("Server is restarting", {
+        description: "Reload the page in a few seconds if it does not refresh automatically.",
+      });
     } catch (err) {
       const message = formatUpdaterError(err);
       toast.error("Failed to restart LoRA Studio", { description: message });
     }
-  }, [supported]);
+  }, [isDesktop, headlessCanInstall]);
+
+  const mode: UpdaterMode = isDesktop ? "desktop" : headlessCanInstall ? "headless" : "web";
+  const canInstall = isDesktop || headlessCanInstall;
 
   return {
+    mode,
     supported,
+    canInstall,
+    unsupportedReason: isDesktop ? null : unsupportedReason,
+    statusMessage,
     appVersion,
     status,
     autoCheckUpdates,

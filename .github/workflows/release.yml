@@ -195,11 +195,39 @@ jobs:
             tar -czf "lora-studio-headless-linux-${ARCH}.tar.gz" -C "$STAGE" .
           done
 
-      - name: Upload headless bundles & install.sh to Release
+          python3 - <<'PY'
+          import datetime
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          tag = os.environ["TAG_NAME"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          version = tag.lstrip("vV")
+          platforms = {}
+          for arch in ("x86_64", "aarch64"):
+              filename = f"lora-studio-headless-linux-{arch}.tar.gz"
+              digest = hashlib.sha256(Path(filename).read_bytes()).hexdigest()
+              platforms[f"linux-{arch}"] = {
+                  "url": f"https://github.com/{repo}/releases/download/{tag}/{filename}",
+                  "sha256": digest,
+              }
+          manifest = {
+              "version": version,
+              "tag": tag,
+              "published_at": datetime.datetime.now(datetime.UTC).isoformat(),
+              "platforms": platforms,
+          }
+          Path("headless-latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Upload headless bundles, manifest & install.sh to Release
         run: >
           gh release upload "$TAG_NAME"
           lora-studio-headless-linux-x86_64.tar.gz
           lora-studio-headless-linux-aarch64.tar.gz
+          headless-latest.json
           scripts/install.sh
           --clobber
         env:

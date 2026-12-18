@@ -579,6 +579,90 @@
         }
       }
     },
+    "/api/system/update/status": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Headless Update Status",
+        "operationId": "getHeadlessUpdateStatus",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeadlessUpdateStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/update/check": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Check Headless Update",
+        "operationId": "checkHeadlessUpdate",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeadlessUpdateStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/update/install": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Install Headless Update",
+        "operationId": "installHeadlessUpdate",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeadlessUpdateStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/update/restart": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Restart For Headless Update",
+        "operationId": "restartForHeadlessUpdate",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeadlessRestartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/datasets": {
       "get": {
         "tags": [
@@ -6251,6 +6335,160 @@
           "recommended_vram_tier"
         ],
         "title": "HardwareProfile"
+      },
+      "HeadlessRestartResponse": {
+        "properties": {
+          "restarting": {
+            "type": "boolean",
+            "title": "Restarting"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "restarting",
+          "message"
+        ],
+        "title": "HeadlessRestartResponse"
+      },
+      "HeadlessUpdateStatus": {
+        "properties": {
+          "supported": {
+            "type": "boolean",
+            "title": "Supported",
+            "default": false
+          },
+          "can_install": {
+            "type": "boolean",
+            "title": "Can Install",
+            "default": false
+          },
+          "unsupported_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unsupported Reason"
+          },
+          "current_version": {
+            "type": "string",
+            "title": "Current Version",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "unsupported",
+              "checking",
+              "up-to-date",
+              "available",
+              "downloading",
+              "syncing",
+              "ready-to-restart",
+              "restarting",
+              "error"
+            ],
+            "title": "Status",
+            "default": "idle"
+          },
+          "available_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Version"
+          },
+          "release_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Date"
+          },
+          "release_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Notes"
+          },
+          "downloaded_bytes": {
+            "type": "integer",
+            "title": "Downloaded Bytes",
+            "default": 0
+          },
+          "total_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Bytes"
+          },
+          "progress_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Pct"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
+          }
+        },
+        "type": "object",
+        "title": "HeadlessUpdateStatus"
       },
       "HealthResponse": {
         "properties": {

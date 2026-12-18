@@ -296,6 +296,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/update/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Headless Update Status */
+        get: operations["getHeadlessUpdateStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/update/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Headless Update */
+        post: operations["checkHeadlessUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/update/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install Headless Update */
+        post: operations["installHeadlessUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/update/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart For Headless Update */
+        post: operations["restartForHeadlessUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/datasets": {
         parameters: {
             query?: never;
@@ -2440,6 +2508,63 @@ export interface components {
             /** Gpu Architecture */
             gpu_architecture?: string | null;
         };
+        /** HeadlessRestartResponse */
+        HeadlessRestartResponse: {
+            /** Restarting */
+            restarting: boolean;
+            /** Message */
+            message: string;
+        };
+        /** HeadlessUpdateStatus */
+        HeadlessUpdateStatus: {
+            /**
+             * Supported
+             * @default false
+             */
+            supported: boolean;
+            /**
+             * Can Install
+             * @default false
+             */
+            can_install: boolean;
+            /** Unsupported Reason */
+            unsupported_reason?: string | null;
+            /**
+             * Current Version
+             * @default
+             */
+            current_version: string;
+            /**
+             * Status
+             * @default idle
+             * @enum {string}
+             */
+            status: "idle" | "unsupported" | "checking" | "up-to-date" | "available" | "downloading" | "syncing" | "ready-to-restart" | "restarting" | "error";
+            /** Available Version */
+            available_version?: string | null;
+            /** Release Date */
+            release_date?: string | null;
+            /** Release Notes */
+            release_notes?: string | null;
+            /**
+             * Downloaded Bytes
+             * @default 0
+             */
+            downloaded_bytes: number;
+            /** Total Bytes */
+            total_bytes?: number | null;
+            /** Progress Pct */
+            progress_pct?: number | null;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Error */
+            error?: string | null;
+            /** Last Checked At */
+            last_checked_at?: string | null;
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -4041,6 +4166,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActiveTasksResponse"];
+                };
+            };
+        };
+    };
+    getHeadlessUpdateStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadlessUpdateStatus"];
+                };
+            };
+        };
+    };
+    checkHeadlessUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadlessUpdateStatus"];
+                };
+            };
+        };
+    };
+    installHeadlessUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadlessUpdateStatus"];
+                };
+            };
+        };
+    };
+    restartForHeadlessUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadlessRestartResponse"];
                 };
             };
         };

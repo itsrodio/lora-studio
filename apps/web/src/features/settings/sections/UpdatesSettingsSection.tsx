@@ -72,12 +72,17 @@ export function UpdatesSettingsSection({ updater }: UpdatesSettingsSectionProps)
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold">LoRA Studio v{updater.appVersion}</span>
                 <Badge variant="outline" className="text-[10px]">
-                  {updater.supported ? "Desktop" : "Web"}
+                  {updater.mode === "desktop"
+                    ? "Desktop"
+                    : updater.mode === "headless"
+                      ? "Headless"
+                      : "Web"}
                 </Badge>
               </div>
               <div className="text-xs text-muted-foreground">
                 {updater.status === "unsupported" &&
-                  "In-app updates are available in the LoRA Studio desktop app."}
+                  (updater.unsupportedReason ??
+                    "In-app updates are available in Desktop or Headless installs.")}
                 {updater.status === "idle" &&
                   `Last checked: ${formatLastChecked(updater.lastCheckedAt)}`}
                 {updater.status === "checking" && "Checking GitHub Releases..."}
@@ -86,7 +91,8 @@ export function UpdatesSettingsSection({ updater }: UpdatesSettingsSectionProps)
                 {updater.status === "available" &&
                   updater.availableUpdate &&
                   `Version v${updater.availableUpdate.version} is ready to download.`}
-                {updater.status === "downloading" && "Downloading and installing update package..."}
+                {updater.status === "downloading" &&
+                  (updater.statusMessage ?? "Downloading and installing update package...")}
                 {updater.status === "ready-to-restart" &&
                   "Update installed. Restart LoRA Studio to apply it."}
                 {updater.status === "error" && "Update check failed."}
@@ -164,27 +170,44 @@ export function UpdatesSettingsSection({ updater }: UpdatesSettingsSectionProps)
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2">
-                  {updater.status === "ready-to-restart" ? (
-                    <Button type="button" size="sm" onClick={() => void handleRestartForUpdate()}>
-                      <RefreshCw className="size-3.5" />
-                      Restart to Apply
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={updater.status === "downloading"}
-                      onClick={() => void updater.installUpdate()}
-                    >
-                      {updater.status === "downloading" ? (
-                        <Spinner className="size-3.5" />
-                      ) : (
-                        <Download className="size-3.5" />
-                      )}
-                      {updater.status === "downloading" ? "Downloading..." : "Download & Install"}
-                    </Button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {!updater.canInstall && updater.unsupportedReason && (
+                    <span className="text-[11px] text-muted-foreground">
+                      {updater.unsupportedReason}
+                    </span>
                   )}
+                  <div className="ml-auto flex justify-end gap-2">
+                    {updater.status === "ready-to-restart" ? (
+                      <Button type="button" size="sm" onClick={() => void handleRestartForUpdate()}>
+                        <RefreshCw className="size-3.5" />
+                        Restart to Apply
+                      </Button>
+                    ) : updater.canInstall ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={updater.status === "downloading"}
+                        onClick={() => void updater.installUpdate()}
+                      >
+                        {updater.status === "downloading" ? (
+                          <Spinner className="size-3.5" />
+                        ) : (
+                          <Download className="size-3.5" />
+                        )}
+                        {updater.status === "downloading" ? "Installing..." : "Download & Install"}
+                      </Button>
+                    ) : (
+                      <a
+                        href={GITHUB_RELEASES_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={buttonVariants({ variant: "outline", size: "sm" })}
+                      >
+                        GitHub Releases
+                        <ExternalLink className="size-3.5" />
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -213,8 +236,8 @@ export function UpdatesSettingsSection({ updater }: UpdatesSettingsSectionProps)
               Automatically check for updates
             </FieldLabel>
             <FieldDescription className="text-xs">
-              Check for new LoRA Studio desktop releases in the background on startup and notify you
-              when an update is available.
+              Check for new LoRA Studio releases in the background on startup and notify you when an
+              update is available.
             </FieldDescription>
           </FieldContent>
           <Switch

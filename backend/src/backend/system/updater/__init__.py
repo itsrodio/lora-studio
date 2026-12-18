@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+from backend.system.updater.core import (
+    DEFAULT_MANIFEST_URL,
+    RESTART_EXIT_CODE,
+    atomic_switch_current,
+    detect_platform_key,
+    download_archive_with_progress,
+    fetch_headless_manifest,
+    is_newer_version,
+    is_self_update_supported,
+    parse_semver_tuple,
+    prune_old_releases,
+    resolve_install_dir,
+    run_uv_sync_for_release,
+    safe_extract_tar_gz,
+    stage_and_install_release,
+    validate_download_url,
+    verify_sha256,
+)
+from backend.system.updater.manager import (
+    CliUpdateResult,
+    HeadlessUpdateManager,
+    headless_update_manager,
+    is_restart_requested,
+    reset_restart_requested_for_tests,
+    run_cli_update,
+)
+
+__all__ = [
+    "CliUpdateResult",
+    "DEFAULT_MANIFEST_URL",
+    "HeadlessUpdateManager",
+    "RESTART_EXIT_CODE",
+    "atomic_switch_current",
+    "detect_platform_key",
+    "download_archive_with_progress",
+    "fetch_headless_manifest",
+    "headless_update_manager",
+    "is_newer_version",
+    "is_restart_requested",
+    "is_self_update_supported",
+    "parse_semver_tuple",
+    "prune_old_releases",
+    "reset_restart_requested_for_tests",
+    "resolve_install_dir",
+    "run_cli_update",
+    "run_uv_sync_for_release",
+    "safe_extract_tar_gz",
+    "stage_and_install_release",
+    "validate_download_url",
+    "verify_sha256",
+]
