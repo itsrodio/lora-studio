@@ -1,4 +1,6 @@
+import { Box, Camera, Palette, Tags, User } from "lucide-react";
 import type { ModelChip } from "@/features/dataset/modelOptionHelpers";
+import type { WorkerTaskPresetItem } from "@/features/dataset/WorkerTaskPresets";
 import {
   filterOptionsByCapability,
   indexCapabilities,
@@ -100,6 +102,72 @@ export const MODEL_OPTIONS: AutotagModelOption[] = [
     label: "Local Heuristic (Fallback · No AI)",
     chips: [{ label: "Offline", tone: "neutral" }],
     group: "offline",
+  },
+];
+
+export type AutotagTaskPresetId = "portrait" | "object" | "style" | "camera_filter" | "anime_booru";
+
+export interface AutotagTaskPreset extends WorkerTaskPresetItem<AutotagTaskPresetId> {
+  mode: "vlm" | "booru";
+  promptStyle: NonNullable<AutotagStartRequest["prompt_style"]>;
+  customPrompt: string;
+  preferredModels: readonly NonNullable<AutotagStartRequest["model"]>[];
+}
+
+export const AUTOTAG_TASK_PRESETS: readonly AutotagTaskPreset[] = [
+  {
+    id: "portrait",
+    label: "Portrait / Character",
+    icon: User,
+    mode: "vlm",
+    promptStyle: "detailed",
+    preferredModels: ["qwen25vl", "qwen25vl3b", "joycaption_beta1"],
+    customPrompt:
+      "Describe the subject's pose, facial expression, hairstyle, clothing, accessories, background, lighting, and camera framing objectively for LoRA training. Avoid naming the person or using introductory filler phrases.",
+    hint: "Focuses on pose, outfit, lighting & framing while keeping identity in the trigger word.",
+  },
+  {
+    id: "object",
+    label: "Product / Object",
+    icon: Box,
+    mode: "vlm",
+    promptStyle: "detailed",
+    preferredModels: ["qwen25vl", "qwen25vl3b", "joycaption_beta1"],
+    customPrompt:
+      "Describe the main object or product in detail: shape, material, surface texture, color, angle, placement, background, and lighting. Keep descriptions objective and concise for LoRA training.",
+    hint: "Emphasizes material, shape, angle, and studio context for object LoRAs.",
+  },
+  {
+    id: "style",
+    label: "Art Style",
+    icon: Palette,
+    mode: "vlm",
+    promptStyle: "detailed",
+    preferredModels: ["qwen25vl", "qwen25vl3b", "joycaption_beta1"],
+    customPrompt:
+      "Describe only the content of the scene: subjects, objects, poses, setting, colors, and composition. Do NOT mention art style, medium, brushwork, rendering technique, or aesthetic so the LoRA learns the style itself.",
+    hint: "Describes scene content only — omits medium/style words so the LoRA absorbs the style.",
+  },
+  {
+    id: "camera_filter",
+    label: "Retro / Camera Look",
+    icon: Camera,
+    mode: "vlm",
+    promptStyle: "detailed",
+    preferredModels: ["qwen25vl", "qwen25vl3b", "joycaption_beta1"],
+    customPrompt:
+      "Describe only the subjects, actions, clothing, environment, and composition objectively. Do NOT mention camera type, film grain, noise, blur, compression artifacts, lens distortion, vignette, color cast, or vintage/low-fi quality so the LoRA learns the camera aesthetic.",
+    hint: "Omits film grain, blur, noise & camera artifacts to train vintage or bad-camera filter LoRAs.",
+  },
+  {
+    id: "anime_booru",
+    label: "Anime / Danbooru",
+    icon: Tags,
+    mode: "booru",
+    promptStyle: "booru_tags",
+    preferredModels: ["wd14_eva02", "wd14_swinv2"],
+    customPrompt: "",
+    hint: "Switches to WD14 Danbooru tagger for SDXL, Pony & Illustrious workflows.",
   },
 ];
 

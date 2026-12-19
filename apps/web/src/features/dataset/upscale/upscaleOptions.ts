@@ -1,4 +1,6 @@
+import { Camera, Palette, Sparkles, Wand2, Zap } from "lucide-react";
 import type { ModelChip } from "@/features/dataset/modelOptionHelpers";
+import type { WorkerTaskPresetItem } from "@/features/dataset/WorkerTaskPresets";
 import type { UpscaleStartRequest } from "@/lib/api";
 
 export type UpscaleModelGroup = "photo" | "anime" | "transformer" | "offline";
@@ -136,5 +138,60 @@ export const UPSCALE_MODELS: UpscaleModelOption[] = [
     ],
     group: "offline",
     description: "Instant CPU resize with mild unsharp mask.",
+  },
+];
+
+export type UpscaleTaskPresetId =
+  | "natural_photo"
+  | "vintage_degraded"
+  | "crisp_detail"
+  | "anime_art"
+  | "preserve_grain";
+
+export interface UpscaleTaskPreset extends WorkerTaskPresetItem<UpscaleTaskPresetId> {
+  preferredModels: readonly NonNullable<UpscaleStartRequest["model"]>[];
+  scale: number;
+}
+
+export const UPSCALE_TASK_PRESETS: readonly UpscaleTaskPreset[] = [
+  {
+    id: "natural_photo",
+    label: "Natural Photo",
+    icon: Camera,
+    preferredModels: ["nomos8k_sc_x4", "lsdir_x4", "realesrgan_x2"],
+    scale: 2,
+    hint: "Preserves natural skin texture & subtle grain (2×)",
+  },
+  {
+    id: "vintage_degraded",
+    label: "Old / Compressed",
+    icon: Wand2,
+    preferredModels: ["nomos8k_dat_x4", "nomos8k_hat_x4", "realesrgan_x4", "nomos8k_sc_x4"],
+    scale: 4,
+    hint: "Heavy artifact & JPEG recovery for degraded sources (4×)",
+  },
+  {
+    id: "crisp_detail",
+    label: "Sharp Textures",
+    icon: Sparkles,
+    preferredModels: ["ultrasharp_x4", "realesrgan_x4", "nomos8k_sc_x4"],
+    scale: 2,
+    hint: "Crisp edge & surface detail for products and architecture (2×)",
+  },
+  {
+    id: "anime_art",
+    label: "Anime / 2D Art",
+    icon: Palette,
+    preferredModels: ["animesharp_x4", "realesrgan_anime_x4"],
+    scale: 2,
+    hint: "Clean line-art recovery without plastic smoothing (2×)",
+  },
+  {
+    id: "preserve_grain",
+    label: "Keep Grain / Offline",
+    icon: Zap,
+    preferredModels: ["lanczos"],
+    scale: 2,
+    hint: "Offline Lanczos resize — keeps authentic film grain & camera artifacts intact",
   },
 ];

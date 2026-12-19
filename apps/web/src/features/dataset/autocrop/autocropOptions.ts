@@ -1,4 +1,6 @@
+import { Box, Film, PersonStanding, Sparkles, User } from "lucide-react";
 import type { ModelChip } from "@/features/dataset/modelOptionHelpers";
+import type { WorkerTaskPresetItem } from "@/features/dataset/WorkerTaskPresets";
 import type { AutoCropStartRequest } from "@/lib/api";
 
 export type AutoCropModelGroup = "yolo" | "vlm" | "offline";
@@ -122,4 +124,73 @@ export const ASPECT_OPTIONS: Array<{
   { value: "4:3", label: "4:3 Landscape" },
   { value: "3:2", label: "3:2 Landscape" },
   { value: "16:9", label: "16:9 Widescreen" },
+];
+
+export type AutoCropTaskPresetId =
+  | "portrait_photo"
+  | "full_body"
+  | "anime_character"
+  | "product_object"
+  | "wide_scene";
+
+export interface AutoCropTaskPreset extends WorkerTaskPresetItem<AutoCropTaskPresetId> {
+  preferredModels: readonly NonNullable<AutoCropStartRequest["model"]>[];
+  framing: NonNullable<AutoCropStartRequest["framing_preset"]>;
+  aspect: NonNullable<AutoCropStartRequest["aspect"]>;
+  padding: number;
+  subjectPrompt?: string;
+}
+
+export const AUTOCROP_TASK_PRESETS: readonly AutoCropTaskPreset[] = [
+  {
+    id: "portrait_photo",
+    label: "Photo Portrait",
+    icon: User,
+    preferredModels: ["yolo_face", "florence2", "heuristic"],
+    framing: "headshot",
+    aspect: "auto_bucket",
+    padding: 0.22,
+    hint: "YOLOv11s Face · Headshot framing · 22% breathing room",
+  },
+  {
+    id: "full_body",
+    label: "Full Body",
+    icon: PersonStanding,
+    preferredModels: ["yolo_person", "florence2", "heuristic"],
+    framing: "full_body",
+    aspect: "2:3",
+    padding: 0.14,
+    hint: "YOLOv11s Person · Full silhouette · 2:3 vertical",
+  },
+  {
+    id: "anime_character",
+    label: "Anime Character",
+    icon: Sparkles,
+    preferredModels: ["yolo_anime_face", "yolo_anime_person", "florence2"],
+    framing: "upper_body",
+    aspect: "auto_bucket",
+    padding: 0.2,
+    hint: "YOLOv8s Anime Face · Upper body · Closest bucket",
+  },
+  {
+    id: "product_object",
+    label: "Product / Object",
+    icon: Box,
+    preferredModels: ["florence2", "heuristic"],
+    framing: "auto",
+    aspect: "1:1",
+    subjectPrompt: "main object, product",
+    padding: 0.16,
+    hint: "Florence-2 Grounding · 1:1 square · Object-centered",
+  },
+  {
+    id: "wide_scene",
+    label: "Wide / Scene",
+    icon: Film,
+    preferredModels: ["heuristic", "florence2"],
+    framing: "auto",
+    aspect: "16:9",
+    padding: 0.08,
+    hint: "Fast Saliency · 16:9 widescreen · Minimal crop",
+  },
 ];

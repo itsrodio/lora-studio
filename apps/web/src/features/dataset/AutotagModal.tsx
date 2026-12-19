@@ -11,17 +11,24 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
+import { pickFirstVisibleModel } from "@/features/dataset/modelOptionHelpers";
 import {
   WorkerJobProgressCard,
   WorkerModalFooter,
   WorkerRuntimeInstallAlert,
 } from "@/features/dataset/WorkerModalShared";
+import { WorkerTaskPresets } from "@/features/dataset/WorkerTaskPresets";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useDatasetWorkerJob } from "@/hooks/useDatasetWorkerJob";
 import { useHardwareCapabilities } from "@/hooks/useHardwareCapabilities";
 import { type AutotagStartRequest, api, type DatasetItem, type QualitySpeedTier } from "@/lib/api";
 import { AutotagFormFields } from "./autotag/AutotagFormFields";
-import { resolveAutotagCapabilities } from "./autotag/autotagOptions";
+import {
+  AUTOTAG_TASK_PRESETS,
+  type AutotagTaskPresetId,
+  isWd14Model,
+  resolveAutotagCapabilities,
+} from "./autotag/autotagOptions";
 
 interface AutotagModalProps {
   open: boolean;
@@ -56,6 +63,7 @@ export function AutotagModal({
   const [ignoreTraits, setIgnoreTraits] = useState("");
   const [customPrompt, setCustomPrompt] = useState("");
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
+  const [activePresetId, setActivePresetId] = useState<AutotagTaskPresetId | null>(null);
   const [fineTuneOverride, setFineTuneOverride] = useState<boolean | null>(null);
   const [wd14GeneralThreshold, setWd14GeneralThreshold] = useState(0.35);
   const [wd14CharacterThreshold, setWd14CharacterThreshold] = useState(0.85);
@@ -78,10 +86,76 @@ export function AutotagModal({
     [capabilities, hideUnsupported, manualModel, manualQuant, qualityTier],
   );
 
+  const hasVlmOption = resolved.filteredModels.visible.some((o) => o.group === "vlm");
+  const hasBooruOption = resolved.filteredModels.visible.some((o) => o.group === "booru");
+
   const handleTierChange = (nextTier: QualitySpeedTier) => {
     setQualityTier(nextTier);
     setManualModel(null);
     setManualQuant(null);
+    setActivePresetId(null);
+  };
+
+  const handleModeChange = (mode: "vlm" | "booru") => {
+    setManualQuant(null);
+    if (mode === "booru") {
+      const next = pickFirstVisibleModel(
+        ["wd14_eva02", "wd14_swinv2"],
+        resolved.filteredModels.visible,
+      );
+      if (next) setManualModel(next);
+      setPromptStyle("booru_tags");
+      if (activePresetId && activePresetId !== "anime_booru") {
+        setActivePresetId(null);
+      }
+      return;
+    }
+
+    const profileModel =
+      resolved.activeProfile && !isWd14Model(resolved.activeProfile.model)
+        ? (resolved.activeProfile.model as NonNullable<AutotagStartRequest["model"]>)
+        : null;
+    const preferredVlm: NonNullable<AutotagStartRequest["model"]>[] = [
+      ...(profileModel ? [profileModel] : []),
+      "qwen25vl",
+      "qwen25vl3b",
+      "joycaption_beta1",
+      "florence2",
+    ];
+    const next = pickFirstVisibleModel(preferredVlm, resolved.filteredModels.visible);
+    if (next) setManualModel(next);
+    if (promptStyle === "booru_tags") {
+      setPromptStyle("detailed");
+    }
+    if (activePresetId === "anime_booru") {
+      setActivePresetId(null);
+    }
+  };
+
+  const handleSelectTaskPreset = (id: AutotagTaskPresetId) => {
+    if (activePresetId === id) {
+      setActivePresetId(null);
+      setCustomPrompt("");
+      return;
+    }
+    const preset = AUTOTAG_TASK_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    setActivePresetId(id);
+    setPromptStyle(preset.promptStyle);
+    setCustomPrompt(preset.customPrompt);
+    const currentIsCompatible =
+      preset.mode === "booru"
+        ? isWd14Model(resolved.effectiveModel)
+        : !isWd14Model(resolved.effectiveModel) &&
+          resolved.effectiveModel !== "florence2" &&
+          resolved.effectiveModel !== "heuristic";
+    if (!currentIsCompatible) {
+      const next = pickFirstVisibleModel(preset.preferredModels, resolved.filteredModels.visible);
+      if (next) {
+        setManualModel(next);
+        setManualQuant(null);
+      }
+    }
   };
 
   const {
@@ -182,6 +256,13 @@ export function AutotagModal({
             />
           )}
 
+          <WorkerTaskPresets
+            presets={AUTOTAG_TASK_PRESETS}
+            activePresetId={activePresetId}
+            onSelect={handleSelectTaskPreset}
+            disabled={isRunning}
+          />
+
           <AutotagFormFields
             isRunning={isRunning}
             hideUnsupported={hideUnsupported}
@@ -189,6 +270,9 @@ export function AutotagModal({
             isWd14={resolved.isWd14}
             fineTuneOpen={fineTuneOpen}
             onFineTuneOpenChange={setFineTuneOverride}
+            hasVlmOption={hasVlmOption}
+            hasBooruOption={hasBooruOption}
+            onModeChange={handleModeChange}
             filterNotice={
               <HardwareFilterNotice
                 variant="inline"
@@ -228,7 +312,10 @@ export function AutotagModal({
             onPromptStyleChange={setPromptStyle}
             onTriggerWordChange={setTriggerWord}
             onIgnoreTraitsChange={setIgnoreTraits}
-            onCustomPromptChange={setCustomPrompt}
+            onCustomPromptChange={(value) => {
+              setCustomPrompt(value);
+              setActivePresetId(null);
+            }}
             onCleanVlmFillerChange={setCleanVlmFiller}
             onOverwriteExistingChange={setOverwriteExisting}
             onOnlySelectedChange={setOnlySelected}

@@ -1,6 +1,5 @@
 import { Crop } from "lucide-react";
 import { useMemo, useState } from "react";
-import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,28 +11,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { AutoCropFormFields } from "@/features/dataset/autocrop/AutoCropFormFields";
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { withCapabilityChip } from "@/features/dataset/modelOptionHelpers";
-import { ModelSelectItemContent, ModelSelectValue } from "@/features/dataset/ModelOptionRow";
-import {
-  ASPECT_OPTIONS,
-  AUTOCROP_GROUP_LABELS,
-  AUTOCROP_GROUP_ORDER,
   AUTOCROP_MODEL_OPTIONS,
-  FRAMING_PRESET_OPTIONS,
+  AUTOCROP_TASK_PRESETS,
+  type AutoCropTaskPresetId,
   isYoloAutoCropModel,
 } from "@/features/dataset/autocrop/autocropOptions";
-import { Slider } from "@/components/ui/slider";
+import { pickFirstVisibleModel } from "@/features/dataset/modelOptionHelpers";
+import { WorkerTaskPresets } from "@/features/dataset/WorkerTaskPresets";
 import {
   WorkerJobProgressCard,
   WorkerModalFooter,
@@ -81,6 +68,7 @@ export function AutoCropModal({
   const [padding, setPadding] = useState(0.18);
   const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
+  const [activePresetId, setActivePresetId] = useState<AutoCropTaskPresetId | null>(null);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
 
@@ -111,6 +99,23 @@ export function AutoCropModal({
   const handleTierChange = (nextTier: QualitySpeedTier) => {
     setQualityTier(nextTier);
     setManualModel(null);
+    setActivePresetId(null);
+  };
+
+  const handleSelectTaskPreset = (id: AutoCropTaskPresetId) => {
+    if (activePresetId === id) {
+      setActivePresetId(null);
+      return;
+    }
+    const preset = AUTOCROP_TASK_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    setActivePresetId(id);
+    const nextModel = pickFirstVisibleModel(preset.preferredModels, filteredModels.visible);
+    if (nextModel) setManualModel(nextModel);
+    setFramingPreset(preset.framing);
+    setAspect(preset.aspect);
+    setPadding(preset.padding);
+    if (preset.subjectPrompt) setSubjectPrompt(preset.subjectPrompt);
   };
 
   const {
@@ -201,186 +206,44 @@ export function AutoCropModal({
             />
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field className="sm:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <FieldLabel htmlFor="autocrop-model" className="text-xs text-muted-foreground">
-                  Detection Engine
-                </FieldLabel>
-                <HardwareFilterNotice
-                  variant="inline"
-                  hardware={capabilities?.hardware}
-                  hideUnsupported={hideUnsupported}
-                  hiddenCount={filteredModels.hiddenCount}
-                  unsupportedCount={filteredModels.unsupportedCount}
-                  onOpenSettings={onOpenSettings}
-                />
-              </div>
-              <Select
-                value={effectiveModel}
-                onValueChange={(v) => {
-                  if (v) {
-                    setManualModel(v as NonNullable<AutoCropStartRequest["model"]>);
-                  }
-                }}
-                disabled={isRunning || (hideUnsupported && filteredModels.visible.length <= 1)}
-              >
-                <SelectTrigger id="autocrop-model" className="w-full">
-                  <SelectValue>
-                    {selectedModelOption ? (
-                      <ModelSelectValue
-                        name={selectedModelOption.name}
-                        chips={withCapabilityChip(
-                          selectedModelOption.chips,
-                          selectedModelCap,
-                          "Slow / Low VRAM",
-                        )}
-                      />
-                    ) : (
-                      effectiveModel
-                    )}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent
-                  align="start"
-                  className="w-auto min-w-(--anchor-width) max-w-[min(34rem,calc(100vw-2rem))]"
-                >
-                  {AUTOCROP_GROUP_ORDER.map((group) => {
-                    const groupItems = filteredModels.visible.filter((o) => o.group === group);
-                    if (groupItems.length === 0) return null;
-                    return (
-                      <SelectGroup key={group}>
-                        <SelectLabel>{AUTOCROP_GROUP_LABELS[group]}</SelectLabel>
-                        {groupItems.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>
-                            <ModelSelectItemContent
-                              name={opt.name}
-                              chips={withCapabilityChip(
-                                opt.chips,
-                                modelCapMap.get(opt.value),
-                                "Slow / Low VRAM",
-                              )}
-                            />
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-              {selectedModelOption?.description && (
-                <p className="text-[11px] leading-snug text-muted-foreground">
-                  {selectedModelOption.description}
-                </p>
-              )}
-              {selectedModelCap?.reason && (
-                <p
-                  className={`text-[11px] leading-snug ${
-                    selectedModelCap.support === "unsupported"
-                      ? "text-destructive"
-                      : selectedModelCap.support === "warning"
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-muted-foreground"
-                  }`}
-                >
-                  {selectedModelCap.reason}
-                </p>
-              )}
-            </Field>
+          <WorkerTaskPresets
+            presets={AUTOCROP_TASK_PRESETS}
+            activePresetId={activePresetId}
+            onSelect={handleSelectTaskPreset}
+            disabled={isRunning}
+          />
 
-            <Field>
-              <FieldLabel htmlFor="autocrop-aspect" className="text-xs text-muted-foreground">
-                Target Aspect Ratio
-              </FieldLabel>
-              <Select
-                value={aspect}
-                onValueChange={(v) => {
-                  if (v) setAspect(v as NonNullable<AutoCropStartRequest["aspect"]>);
-                }}
-                disabled={isRunning}
-              >
-                <SelectTrigger id="autocrop-aspect" className="w-full">
-                  <SelectValue>
-                    {ASPECT_OPTIONS.find((o) => o.value === aspect)?.label ?? aspect}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {ASPECT_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="autocrop-framing" className="text-xs text-muted-foreground">
-                Framing Preset
-              </FieldLabel>
-              <Select
-                value={framingPreset}
-                onValueChange={(v) => {
-                  if (v) setFramingPreset(v as NonNullable<AutoCropStartRequest["framing_preset"]>);
-                }}
-                disabled={isRunning || effectiveModel === "heuristic"}
-              >
-                <SelectTrigger id="autocrop-framing" className="w-full">
-                  <SelectValue>
-                    {FRAMING_PRESET_OPTIONS.find((o) => o.value === framingPreset)?.label ??
-                      framingPreset}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {FRAMING_PRESET_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-
-            {effectiveModel === "florence2" && (
-              <Field className="sm:col-span-2">
-                <FieldLabel htmlFor="autocrop-subject" className="text-xs text-muted-foreground">
-                  Target Subject (Florence-2)
-                </FieldLabel>
-                <Input
-                  id="autocrop-subject"
-                  type="text"
-                  value={subjectPrompt}
-                  onChange={(e) => setSubjectPrompt(e.target.value)}
-                  placeholder="person, face"
-                  disabled={isRunning}
-                />
-              </Field>
-            )}
-          </div>
-
-          <Field>
-            <div className="flex items-center justify-between text-xs">
-              <FieldLabel className="text-xs text-muted-foreground">
-                Margin / Breathing Room
-              </FieldLabel>
-              <span className="tabular-nums font-medium">{Math.round(padding * 100)}%</span>
-            </div>
-            <Slider
-              min={0}
-              max={0.45}
-              step={0.02}
-              value={[padding]}
-              onValueChange={(vals) => {
-                const next = Array.isArray(vals) ? vals[0] : vals;
-                if (typeof next === "number") setPadding(next);
-              }}
-              disabled={isRunning}
-            />
-            <FieldDescription className="text-[11px]">
-              Leaves background context around the subject so LoRA learns natural lighting and
-              edges.
-            </FieldDescription>
-          </Field>
+          <AutoCropFormFields
+            isRunning={isRunning}
+            hideUnsupported={hideUnsupported}
+            hardware={capabilities?.hardware}
+            hiddenCount={filteredModels.hiddenCount}
+            unsupportedCount={filteredModels.unsupportedCount}
+            onOpenSettings={onOpenSettings}
+            effectiveModel={effectiveModel}
+            selectedModelOption={selectedModelOption}
+            selectedModelCap={selectedModelCap}
+            visibleModels={filteredModels.visible}
+            modelCapMap={modelCapMap}
+            aspect={aspect}
+            framingPreset={framingPreset}
+            subjectPrompt={subjectPrompt}
+            padding={padding}
+            onModelChange={(model) => {
+              setManualModel(model);
+              setActivePresetId(null);
+            }}
+            onAspectChange={(next) => {
+              setAspect(next);
+              setActivePresetId(null);
+            }}
+            onFramingPresetChange={(next) => {
+              setFramingPreset(next);
+              setActivePresetId(null);
+            }}
+            onSubjectPromptChange={setSubjectPrompt}
+            onPaddingChange={setPadding}
+          />
 
           <div className="flex flex-wrap gap-4">
             <Field orientation="horizontal" className="w-auto">

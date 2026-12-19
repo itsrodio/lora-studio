@@ -23,12 +23,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { withCapabilityChip } from "@/features/dataset/modelOptionHelpers";
+import { pickFirstVisibleModel, withCapabilityChip } from "@/features/dataset/modelOptionHelpers";
 import { ModelSelectItemContent, ModelSelectValue } from "@/features/dataset/ModelOptionRow";
+import { WorkerTaskPresets } from "@/features/dataset/WorkerTaskPresets";
 import {
   UPSCALE_GROUP_LABELS,
   UPSCALE_GROUP_ORDER,
   UPSCALE_MODELS,
+  UPSCALE_TASK_PRESETS,
+  type UpscaleTaskPresetId,
 } from "@/features/dataset/upscale/upscaleOptions";
 import {
   WorkerJobProgressCard,
@@ -80,6 +83,7 @@ export function UpscaleModal({
   const [onlyLowRes, setOnlyLowRes] = useState(!defaultOnlySelected);
   const [minShortSide, setMinShortSide] = useState<number>(defaultThreshold);
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
+  const [activePresetId, setActivePresetId] = useState<UpscaleTaskPresetId | null>(null);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
 
@@ -111,6 +115,20 @@ export function UpscaleModal({
     setQualityTier(nextTier);
     setManualModel(null);
     setManualScale(null);
+    setActivePresetId(null);
+  };
+
+  const handleSelectTaskPreset = (id: UpscaleTaskPresetId) => {
+    if (activePresetId === id) {
+      setActivePresetId(null);
+      return;
+    }
+    const preset = UPSCALE_TASK_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    setActivePresetId(id);
+    const nextModel = pickFirstVisibleModel(preset.preferredModels, filteredModels.visible);
+    if (nextModel) setManualModel(nextModel);
+    setManualScale(preset.scale);
   };
 
   const {
@@ -197,6 +215,13 @@ export function UpscaleModal({
             />
           )}
 
+          <WorkerTaskPresets
+            presets={UPSCALE_TASK_PRESETS}
+            activePresetId={activePresetId}
+            onSelect={handleSelectTaskPreset}
+            disabled={isRunning}
+          />
+
           <div className="grid gap-3 sm:grid-cols-2">
             <Field className="sm:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -217,6 +242,7 @@ export function UpscaleModal({
                 onValueChange={(v) => {
                   if (v) {
                     setManualModel(v as NonNullable<UpscaleStartRequest["model"]>);
+                    setActivePresetId(null);
                   }
                 }}
                 disabled={isRunning || (hideUnsupported && filteredModels.visible.length <= 1)}
@@ -289,7 +315,10 @@ export function UpscaleModal({
               <Select
                 value={String(effectiveScale)}
                 onValueChange={(v) => {
-                  if (v) setManualScale(Number(v));
+                  if (v) {
+                    setManualScale(Number(v));
+                    setActivePresetId(null);
+                  }
                 }}
                 disabled={isRunning}
               >
