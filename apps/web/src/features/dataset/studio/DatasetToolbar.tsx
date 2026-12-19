@@ -9,9 +9,7 @@ import {
   Grid2X2,
   PanelLeft,
   PanelRight,
-  Search,
   Upload,
-  X,
 } from "lucide-react";
 import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -22,12 +20,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
@@ -43,8 +35,6 @@ interface DatasetToolbarProps {
   analytics: DatasetAnalyticsResponse | null;
   allItems: DatasetItem[];
   importing: boolean;
-  search: string;
-  activeTagFilter: string | null;
   viewMode: DatasetViewMode;
   isSidebarActive: boolean;
   isDesktopSidebarOpen: boolean;
@@ -59,10 +49,9 @@ interface DatasetToolbarProps {
   onOpenUpscale: () => void;
   onOpenAutotag: () => void;
   onOpenDuplicates: () => void;
+  onFilterGallery: (filter: string) => void;
   onRescanQuality: () => void;
   onTrainDataset: (datasetId: string) => void;
-  onSearchChange: (value: string) => void;
-  onClearTagFilter: () => void;
   onViewModeChange: (view: DatasetViewMode) => void;
   onToggleInspector: () => void;
 }
@@ -72,8 +61,6 @@ export function DatasetToolbar({
   analytics,
   allItems,
   importing,
-  search,
-  activeTagFilter,
   viewMode,
   isSidebarActive,
   isDesktopSidebarOpen,
@@ -88,10 +75,9 @@ export function DatasetToolbar({
   onOpenUpscale,
   onOpenAutotag,
   onOpenDuplicates,
+  onFilterGallery,
   onRescanQuality,
   onTrainDataset,
-  onSearchChange,
-  onClearTagFilter,
   onViewModeChange,
   onToggleInspector,
 }: DatasetToolbarProps) {
@@ -103,7 +89,7 @@ export function DatasetToolbar({
 
   return (
     <div className="@container flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/80 px-3 sm:px-4">
-      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 @[640px]:gap-2">
         <Tooltip>
           <TooltipTrigger
             render={
@@ -150,7 +136,9 @@ export function DatasetToolbar({
                 render={<Button type="button" size="sm" variant="outline" disabled={importing} />}
               >
                 {importing ? <Spinner className="size-3.5" /> : <Upload className="size-3.5" />}
-                <span className="hidden sm:inline">{importing ? "Importing..." : "Import"}</span>
+                <span className="hidden @[520px]:inline">
+                  {importing ? "Importing..." : "Import"}
+                </span>
                 <ChevronDown className="size-3.5 opacity-60" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
@@ -179,22 +167,33 @@ export function DatasetToolbar({
               type="button"
               size="sm"
               variant="outline"
+              aria-label="Export dataset"
+              title="Export dataset"
               disabled={activeDataset.item_count === 0}
               onClick={onOpenExport}
             >
               <Download className="size-3.5" />
-              <span className="hidden md:inline">Export</span>
+              <span className="hidden @[1080px]:inline">Export</span>
             </Button>
 
             <DatasetPipelineStrip
               pipeline={pipeline}
               disabled={activeDataset.item_count === 0}
               onRunStep={(stepId) => {
-                if (stepId === "crop") onOpenAutoCrop();
-                else if (stepId === "upscale") onOpenUpscale();
-                else onOpenAutotag();
+                if (stepId === "clean") {
+                  if (pipeline.duplicateGroupsCount > 0) onOpenDuplicates();
+                  else if (pipeline.blurryCount > 0) onFilterGallery("blurry");
+                  else onOpenDuplicates();
+                } else if (stepId === "crop") {
+                  onOpenAutoCrop();
+                } else if (stepId === "upscale") {
+                  onOpenUpscale();
+                } else {
+                  onOpenAutotag();
+                }
               }}
               onOpenDuplicates={onOpenDuplicates}
+              onFilterGallery={onFilterGallery}
               onRescanQuality={onRescanQuality}
             />
 
@@ -205,8 +204,8 @@ export function DatasetToolbar({
               onClick={() => onTrainDataset(activeDataset.id)}
               disabled={activeDataset.item_count === 0}
             >
-              <span className="hidden sm:inline">Train LoRA →</span>
-              <span className="sm:hidden">Train</span>
+              <span className="hidden @[640px]:inline">Train LoRA →</span>
+              <span className="@[640px]:hidden">Train</span>
             </Button>
           </>
         ) : (
@@ -218,46 +217,7 @@ export function DatasetToolbar({
       </div>
 
       {activeDataset && (
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {viewMode === "gallery" && (
-            <>
-              <InputGroup className="h-7 w-32 sm:w-44">
-                <InputGroupAddon align="inline-start">
-                  <Search className="size-3.5 text-muted-foreground" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  value={search}
-                  onChange={(e) => onSearchChange(e.target.value)}
-                  placeholder="Filter captions..."
-                  className="h-7 text-xs"
-                />
-                {search && (
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      size="icon-xs"
-                      aria-label="Clear search"
-                      onClick={() => onSearchChange("")}
-                    >
-                      <X className="size-3" />
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                )}
-              </InputGroup>
-
-              {activeTagFilter && (
-                <Badge
-                  variant="secondary"
-                  render={<button type="button" onClick={onClearTagFilter} />}
-                  className="hidden cursor-pointer bg-sky-500/15 text-sky-600 hover:bg-sky-500/25 md:inline-flex dark:text-sky-400"
-                >
-                  Tag: {activeTagFilter}
-                  <X className="size-3" />
-                </Badge>
-              )}
-            </>
-          )}
-
+        <div className="flex shrink-0 items-center gap-1.5 @[640px]:gap-2">
           <ToggleGroup
             variant="outline"
             size="sm"
@@ -270,11 +230,11 @@ export function DatasetToolbar({
           >
             <ToggleGroupItem value="gallery" className="text-xs">
               <Grid2X2 className="size-3.5" />
-              <span className="hidden md:inline">Gallery</span>
+              <span className="hidden @[580px]:inline">Gallery</span>
             </ToggleGroupItem>
             <ToggleGroupItem value="buckets" className="text-xs">
               <BarChart3 className="size-3.5" />
-              <span className="hidden md:inline">Health</span>
+              <span className="hidden @[580px]:inline">Health</span>
               {warningCount > 0 && (
                 <Badge className="ml-1 h-4 border-0 bg-amber-500/90 px-1 text-[10px] tabular-nums text-zinc-950">
                   {warningCount}

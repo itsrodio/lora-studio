@@ -105,11 +105,18 @@ export function BucketVisualizer({
       <DatasetGuidedPipelineCard
         pipeline={pipeline}
         onRunStep={(stepId) => {
-          if (stepId === "crop") onOpenAutoCrop();
-          else if (stepId === "upscale") onOpenUpscaleLowRes();
-          else onOpenAutotag();
+          if (stepId === "clean") {
+            if (pipeline.duplicateGroupsCount > 0) onOpenDuplicates();
+            else if (pipeline.blurryCount > 0) onFilterGallery("blurry");
+            else onOpenDuplicates();
+          } else if (stepId === "crop") {
+            onOpenAutoCrop();
+          } else if (stepId === "upscale") {
+            onOpenUpscaleLowRes();
+          } else {
+            onOpenAutotag();
+          }
         }}
-        onOpenDuplicates={onOpenDuplicates}
         onTrainDataset={
           activeDataset && onTrainDataset ? () => onTrainDataset(activeDataset.id) : undefined
         }

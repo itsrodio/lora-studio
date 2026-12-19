@@ -1,4 +1,4 @@
-import { CheckCircle2, Copy, Crop, Maximize2, Sparkles } from "lucide-react";
+import { CheckCircle2, Crop, Maximize2, ScanSearch, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,11 +8,11 @@ import type { DatasetPipelineStepId, DatasetPipelineSummary } from "../studio/da
 interface DatasetGuidedPipelineCardProps {
   pipeline: DatasetPipelineSummary;
   onRunStep: (stepId: DatasetPipelineStepId) => void;
-  onOpenDuplicates: () => void;
   onTrainDataset?: () => void;
 }
 
 function renderStepIcon(stepId: DatasetPipelineStepId, className: string) {
+  if (stepId === "clean") return <ScanSearch className={className} aria-hidden="true" />;
   if (stepId === "crop") return <Crop className={className} aria-hidden="true" />;
   if (stepId === "upscale") return <Maximize2 className={className} aria-hidden="true" />;
   return <Sparkles className={className} aria-hidden="true" />;
@@ -21,7 +21,6 @@ function renderStepIcon(stepId: DatasetPipelineStepId, className: string) {
 export function DatasetGuidedPipelineCard({
   pipeline,
   onRunStep,
-  onOpenDuplicates,
   onTrainDataset,
 }: DatasetGuidedPipelineCardProps) {
   const { nextStep } = pipeline;
@@ -65,7 +64,7 @@ export function DatasetGuidedPipelineCard({
           }`}
         />
 
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {pipeline.steps.map((step) => {
             if (step.state === "done") {
               return (
@@ -136,24 +135,6 @@ export function DatasetGuidedPipelineCard({
             );
           })}
         </div>
-
-        {pipeline.duplicateGroupsCount > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-xs">
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              <Copy className="size-3.5 shrink-0 text-amber-500" aria-hidden="true" />
-              <span>
-                <strong className="font-medium text-foreground">
-                  {pipeline.duplicateGroupsCount} duplicate{" "}
-                  {pipeline.duplicateGroupsCount === 1 ? "group" : "groups"}
-                </strong>{" "}
-                detected
-              </span>
-            </span>
-            <Button type="button" size="xs" variant="outline" onClick={onOpenDuplicates}>
-              Clean Duplicates
-            </Button>
-          </div>
-        )}
       </CardContent>
     </Card>
   );

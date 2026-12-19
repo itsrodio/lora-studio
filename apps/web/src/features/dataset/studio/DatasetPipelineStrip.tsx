@@ -4,8 +4,10 @@ import {
   ChevronRight,
   Copy,
   Crop,
+  Filter,
   Maximize2,
   RefreshCw,
+  ScanSearch,
   Sparkles,
   Wrench,
 } from "lucide-react";
@@ -28,10 +30,12 @@ interface DatasetPipelineStripProps {
   disabled: boolean;
   onRunStep: (stepId: DatasetPipelineStepId) => void;
   onOpenDuplicates: () => void;
+  onFilterGallery: (filter: string) => void;
   onRescanQuality: () => void;
 }
 
 function renderStepIcon(stepId: DatasetPipelineStepId, className: string) {
+  if (stepId === "clean") return <ScanSearch className={className} aria-hidden="true" />;
   if (stepId === "crop") return <Crop className={className} aria-hidden="true" />;
   if (stepId === "upscale") return <Maximize2 className={className} aria-hidden="true" />;
   return <Sparkles className={className} aria-hidden="true" />;
@@ -42,12 +46,64 @@ export function DatasetPipelineStrip({
   disabled,
   onRunStep,
   onOpenDuplicates,
+  onFilterGallery,
   onRescanQuality,
 }: DatasetPipelineStripProps) {
+  const hasQualityAttention = pipeline.duplicateGroupsCount > 0 || pipeline.blurryCount > 0;
+
+  const renderQualityMenuItems = () => (
+    <DropdownMenuGroup>
+      <DropdownMenuLabel className="text-[11px]">Dataset Quality &amp; Triage</DropdownMenuLabel>
+      <DropdownMenuItem onClick={onOpenDuplicates}>
+        <Copy className="size-4 text-muted-foreground" />
+        <div className="min-w-0">
+          <div className="text-xs font-medium">
+            Find Duplicates
+            {pipeline.duplicateGroupsCount > 0 ? ` (${pipeline.duplicateGroupsCount} grp)` : ""}
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            Exact SHA-256 &amp; perceptual dHash
+          </div>
+        </div>
+      </DropdownMenuItem>
+      {pipeline.blurryCount > 0 && (
+        <DropdownMenuItem onClick={() => onFilterGallery("blurry")}>
+          <Filter className="size-4 text-rose-500" />
+          <div className="min-w-0">
+            <div className="text-xs font-medium">Review Soft / Blurry ({pipeline.blurryCount})</div>
+            <div className="text-[11px] text-muted-foreground">
+              Filter gallery to exclude blurry frames
+            </div>
+          </div>
+        </DropdownMenuItem>
+      )}
+      {pipeline.lowResCount > 0 && (
+        <DropdownMenuItem onClick={() => onFilterGallery("low_res")}>
+          <Filter className="size-4 text-amber-500" />
+          <div className="min-w-0">
+            <div className="text-xs font-medium">Review Low-Res ({pipeline.lowResCount})</div>
+            <div className="text-[11px] text-muted-foreground">
+              Exclude unwanted shots before upscaling
+            </div>
+          </div>
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem onClick={onRescanQuality}>
+        <RefreshCw className="size-4 text-muted-foreground" />
+        <div className="min-w-0">
+          <div className="text-xs font-medium">Scan Quality &amp; Sharpness</div>
+          <div className="text-[11px] text-muted-foreground">
+            Recompute blur &amp; duplicate hashes
+          </div>
+        </div>
+      </DropdownMenuItem>
+    </DropdownMenuGroup>
+  );
+
   return (
     <>
       {/* Wide toolbar: inline Guided Pipeline + compact quality utilities menu */}
-      <div className="hidden items-center gap-1.5 @[920px]:inline-flex">
+      <div className="hidden items-center gap-1.5 @[960px]:inline-flex">
         <div
           role="group"
           aria-label="Dataset preparation pipeline"
@@ -92,12 +148,12 @@ export function DatasetPipelineStrip({
                     </span>
                   )}
                 </TooltipTrigger>
-                <TooltipContent className="max-w-xs space-y-0.5 text-xs">
+                <TooltipContent className="max-w-xs flex-col items-start gap-0.5 text-left text-xs">
                   <div className="font-medium">
                     {step.order}. {step.label}
                     {step.state === "done" ? " · Done" : ` · ${step.shortMetric}`}
                   </div>
-                  <div className="text-muted-foreground">{step.detail}</div>
+                  <div className="text-background/80">{step.detail}</div>
                 </TooltipContent>
               </Tooltip>
             </div>
@@ -119,46 +175,21 @@ export function DatasetPipelineStrip({
             }
           >
             <Wrench className="size-3.5" aria-hidden="true" />
-            {pipeline.duplicateGroupsCount > 0 && (
+            {hasQualityAttention && (
               <span
                 aria-hidden="true"
                 className="absolute top-1 right-1 size-1.5 rounded-full bg-amber-500"
               />
             )}
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" sideOffset={6} className="w-60">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-[11px]">Dataset Quality</DropdownMenuLabel>
-              <DropdownMenuItem onClick={onOpenDuplicates}>
-                <Copy className="size-4 text-muted-foreground" />
-                <div className="min-w-0">
-                  <div className="text-xs font-medium">
-                    Find Duplicates
-                    {pipeline.duplicateGroupsCount > 0
-                      ? ` (${pipeline.duplicateGroupsCount} grp)`
-                      : ""}
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Exact SHA-256 &amp; perceptual dHash
-                  </div>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onRescanQuality}>
-                <RefreshCw className="size-4 text-muted-foreground" />
-                <div className="min-w-0">
-                  <div className="text-xs font-medium">Scan Quality &amp; Sharpness</div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Recompute blur &amp; duplicate hashes
-                  </div>
-                </div>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
+          <DropdownMenuContent align="start" sideOffset={6} className="w-64">
+            {renderQualityMenuItems()}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
       {/* Narrow toolbar: smart next-step dropdown */}
-      <div className="inline-flex @[920px]:hidden">
+      <div className="inline-flex @[960px]:hidden">
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -179,7 +210,7 @@ export function DatasetPipelineStrip({
               <>
                 {renderStepIcon(pipeline.nextStep.id, "size-3.5 shrink-0")}
                 <span>{pipeline.nextStep.label}</span>
-                <span className="hidden text-[11px] tabular-nums opacity-85 sm:inline">
+                <span className="hidden text-[11px] tabular-nums opacity-85 @[680px]:inline">
                   ({pipeline.nextStep.shortMetric})
                 </span>
               </>
@@ -232,32 +263,7 @@ export function DatasetPipelineStrip({
               ))}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-[11px]">Dataset Quality</DropdownMenuLabel>
-              <DropdownMenuItem onClick={onOpenDuplicates}>
-                <Copy className="size-4 text-muted-foreground" />
-                <div className="min-w-0">
-                  <div className="text-xs font-medium">
-                    Find Duplicates
-                    {pipeline.duplicateGroupsCount > 0
-                      ? ` (${pipeline.duplicateGroupsCount} grp)`
-                      : ""}
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Exact SHA-256 &amp; perceptual dHash
-                  </div>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onRescanQuality}>
-                <RefreshCw className="size-4 text-muted-foreground" />
-                <div className="min-w-0">
-                  <div className="text-xs font-medium">Scan Quality &amp; Sharpness</div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Recompute blur &amp; duplicate hashes
-                  </div>
-                </div>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
+            {renderQualityMenuItems()}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

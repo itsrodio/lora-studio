@@ -6,6 +6,7 @@ import {
   Filter,
   Pencil,
   Plus,
+  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -30,6 +31,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   QUALITY_FILTER_OPTIONS,
@@ -47,6 +54,7 @@ interface DatasetSubbarProps {
   totalDatasetCount: number;
   selectedCount: number;
   viewMode: DatasetViewMode;
+  search: string;
   qualityFilter: string;
   activeTagFilter: string | null;
   hasActiveFilters: boolean;
@@ -57,6 +65,7 @@ interface DatasetSubbarProps {
   onEditDataset: () => void;
   onToggleSelectAll: () => void;
   onRemoveSelected: () => void;
+  onSearchChange: (value: string) => void;
   onQualityFilterChange: (value: string) => void;
   onClearTagFilter: () => void;
   onClearAllFilters: () => void;
@@ -72,6 +81,7 @@ export function DatasetSubbar({
   totalDatasetCount,
   selectedCount,
   viewMode,
+  search,
   qualityFilter,
   activeTagFilter,
   hasActiveFilters,
@@ -82,13 +92,14 @@ export function DatasetSubbar({
   onEditDataset,
   onToggleSelectAll,
   onRemoveSelected,
+  onSearchChange,
   onQualityFilterChange,
   onClearTagFilter,
   onClearAllFilters,
   onSortByChange,
 }: DatasetSubbarProps) {
   return (
-    <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/20 px-3 text-xs text-muted-foreground sm:px-4">
+    <div className="@container flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/20 px-3 text-xs text-muted-foreground sm:px-4">
       <div className="flex min-w-0 items-center gap-2">
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap gap-1 text-xs sm:gap-1.5">
@@ -195,16 +206,6 @@ export function DatasetSubbar({
                 : `${itemCount} item(s)`}{" "}
               · {selectedCount} selected
             </span>
-            {activeTagFilter && (
-              <Badge
-                variant="secondary"
-                render={<button type="button" onClick={onClearTagFilter} />}
-                className="inline-flex h-5 cursor-pointer bg-sky-500/15 px-1.5 text-[10px] text-sky-600 hover:bg-sky-500/25 md:hidden dark:text-sky-400"
-              >
-                {activeTagFilter}
-                <X className="size-2.5" />
-              </Badge>
-            )}
             {hasActiveFilters && (
               <Button
                 type="button"
@@ -248,6 +249,41 @@ export function DatasetSubbar({
       <div className="flex shrink-0 items-center gap-1.5">
         {viewMode === "gallery" && (
           <>
+            {activeTagFilter && (
+              <Badge
+                variant="secondary"
+                render={<button type="button" onClick={onClearTagFilter} />}
+                className="inline-flex h-6 cursor-pointer bg-sky-500/15 px-2 text-[11px] text-sky-600 hover:bg-sky-500/25 dark:text-sky-400"
+              >
+                Tag: {activeTagFilter}
+                <X className="size-3" />
+              </Badge>
+            )}
+
+            <InputGroup className="h-7 w-28 @[760px]:w-40 @[980px]:w-48">
+              <InputGroupAddon align="inline-start">
+                <Search className="size-3.5 text-muted-foreground" />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                value={search}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder="Filter captions..."
+                className="h-7 text-xs"
+              />
+              {search && (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label="Clear search"
+                    onClick={() => onSearchChange("")}
+                  >
+                    <X className="size-3" />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
+
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -255,12 +291,13 @@ export function DatasetSubbar({
                     type="button"
                     size="xs"
                     variant={qualityFilter !== "all" ? "secondary" : "outline"}
-                    className="h-6 gap-1 px-2 text-[11px]"
+                    aria-label="Filter photos"
+                    className="h-7 gap-1 px-2 text-[11px]"
                   />
                 }
               >
                 <Filter className="size-3 opacity-75" />
-                <span>
+                <span className="hidden @[620px]:inline">
                   {QUALITY_FILTER_OPTIONS.find((o) => o.value === qualityFilter)?.label ??
                     "All photos"}
                 </span>
@@ -290,12 +327,13 @@ export function DatasetSubbar({
                     type="button"
                     size="xs"
                     variant={sortBy !== "default" ? "secondary" : "outline"}
-                    className="h-6 gap-1 px-2 text-[11px]"
+                    aria-label="Sort gallery"
+                    className="h-7 gap-1 px-2 text-[11px]"
                   />
                 }
               >
                 <ArrowUpDown className="size-3 opacity-75" />
-                <span>
+                <span className="hidden @[680px]:inline">
                   {SORT_BY_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Default order"}
                 </span>
                 <ChevronDown className="size-3 opacity-60" />

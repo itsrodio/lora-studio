@@ -1,6 +1,6 @@
 import type { DatasetAnalyticsResponse, DatasetItem, DatasetSummary } from "@/lib/api";
 
-export type DatasetPipelineStepId = "crop" | "upscale" | "caption";
+export type DatasetPipelineStepId = "clean" | "crop" | "upscale" | "caption";
 export type DatasetPipelineStepState = "done" | "current" | "pending";
 
 export interface DatasetPipelineStep {
@@ -21,6 +21,8 @@ export interface DatasetPipelineSummary {
   nextStep: DatasetPipelineStep | null;
   allDone: boolean;
   duplicateGroupsCount: number;
+  blurryCount: number;
+  lowResCount: number;
 }
 
 export function buildDatasetPipeline({
@@ -39,6 +41,10 @@ export function buildDatasetPipeline({
       : Math.max(0, (activeDataset?.item_count ?? 0) - (activeDataset?.excluded_count ?? 0));
   const activeCount = analytics?.active_items ?? fallbackActiveCount;
 
+  const duplicateGroupsCount = analytics?.duplicate_groups_count ?? 0;
+  const blurryCount = analytics?.blurry_count ?? activeItems.filter((it) => it.is_blurry).length;
+  const cleanIssueCount = duplicateGroupsCount + blurryCount;
+
   const croppedCount = activeItems.filter((it) => Boolean(it.crop)).length;
   const riskyCropCount =
     analytics?.high_crop_loss_count ?? activeItems.filter((it) => it.crop_loss_pct >= 12).length;
@@ -47,12 +53,38 @@ export function buildDatasetPipeline({
   const captionedCount = analytics?.captions.captioned_count ?? activeDataset?.tagged_count ?? 0;
   const uncaptionedCount =
     analytics?.captions.uncaptioned_count ?? Math.max(0, activeCount - captionedCount);
-  const duplicateGroupsCount = analytics?.duplicate_groups_count ?? 0;
+
+  const cleanShortMetric =
+    duplicateGroupsCount > 0 && blurryCount > 0
+      ? `${duplicateGroupsCount} dup · ${blurryCount} soft`
+      : duplicateGroupsCount > 0
+        ? `${duplicateGroupsCount} dup`
+        : blurryCount > 0
+          ? `${blurryCount} soft`
+          : "clean";
+
+  const cleanDetail =
+    duplicateGroupsCount > 0 && blurryCount > 0
+      ? `${duplicateGroupsCount} duplicate group(s) and ${blurryCount} soft/blurry image(s) — exclude unwanted shots before running GPU tools.`
+      : duplicateGroupsCount > 0
+        ? `${duplicateGroupsCount} duplicate group(s) detected — clean duplicates before running GPU tools.`
+        : blurryCount > 0
+          ? `${blurryCount} soft/blurry image(s) detected — review and exclude unwanted shots first.`
+          : "No duplicate groups or blurry frames detected.";
 
   const rawSteps: Array<Omit<DatasetPipelineStep, "state"> & { done: boolean }> = [
     {
-      id: "crop",
+      id: "clean",
       order: 1,
+      label: "Clean",
+      done: activeCount > 0 && cleanIssueCount === 0,
+      shortMetric: cleanShortMetric,
+      detail: cleanDetail,
+      issueCount: cleanIssueCount,
+    },
+    {
+      id: "crop",
+      order: 2,
       label: "Crop",
       done: activeCount > 0 && riskyCropCount === 0,
       shortMetric:
@@ -71,19 +103,19 @@ export function buildDatasetPipeline({
     },
     {
       id: "upscale",
-      order: 2,
+      order: 3,
       label: "Upscale",
       done: activeCount > 0 && lowResCount === 0,
       shortMetric: lowResCount > 0 ? `${lowResCount} low-res` : "HD",
       detail:
         lowResCount > 0
-          ? `${lowResCount} image(s) below target resolution — upscale before captioning.`
+          ? `${lowResCount} image(s) below target resolution — upscale or exclude unwanted ones before captioning.`
           : "All active images meet the resolution target.",
       issueCount: lowResCount,
     },
     {
       id: "caption",
-      order: 3,
+      order: 4,
       label: "Caption",
       done: activeCount > 0 && uncaptionedCount === 0,
       shortMetric: `${captionedCount}/${activeCount}`,
@@ -126,5 +158,7 @@ export function buildDatasetPipeline({
     nextStep,
     allDone: activeCount > 0 && completedCount === totalSteps,
     duplicateGroupsCount,
+    blurryCount,
+    lowResCount,
   };
 }
