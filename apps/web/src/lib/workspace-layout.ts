@@ -37,7 +37,7 @@ function readStoredPx(key: string, side: PanelSide): number {
 
 let state: WorkspaceLayoutState = {
   leftSidebarWidth: readStoredPx(UI_STORAGE_KEYS.leftSidebarWidth, "left"),
-  leftSidebarOpen: readStoredBoolean(UI_STORAGE_KEYS.leftSidebarOpen, true),
+  leftSidebarOpen: readStoredBoolean(UI_STORAGE_KEYS.leftSidebarOpen, false),
   rightInspectorWidth: readStoredPx(UI_STORAGE_KEYS.rightInspectorWidth, "right"),
   rightInspectorOpen: readStoredBoolean(UI_STORAGE_KEYS.rightInspectorOpen, true),
 };
@@ -102,7 +102,7 @@ export function toggleRightInspector(): void {
 export function resetWorkspaceLayout(): void {
   state = {
     leftSidebarWidth: PANEL_BOUNDS.left.defaultPx,
-    leftSidebarOpen: true,
+    leftSidebarOpen: false,
     rightInspectorWidth: PANEL_BOUNDS.right.defaultPx,
     rightInspectorOpen: true,
   };

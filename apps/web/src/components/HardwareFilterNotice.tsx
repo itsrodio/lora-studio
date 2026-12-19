@@ -1,6 +1,7 @@
 import { EyeOff, Settings, SlidersHorizontal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { formatHardwareLabel } from "@/hooks/useHardwareCapabilities";
 import type { HardwareProfile } from "@/lib/api";
@@ -12,6 +13,7 @@ interface HardwareFilterNoticeProps {
   unsupportedCount: number;
   onOpenSettings?: (scope: SettingsScope) => void;
   compact?: boolean;
+  variant?: "inline" | "banner";
 }
 
 export function HardwareFilterNotice({
@@ -21,6 +23,7 @@ export function HardwareFilterNotice({
   unsupportedCount,
   onOpenSettings,
   compact = false,
+  variant = "inline",
 }: HardwareFilterNoticeProps) {
   if (hideUnsupported && hiddenCount === 0) {
     return null;
@@ -30,6 +33,71 @@ export function HardwareFilterNotice({
   }
 
   const hwLabel = formatHardwareLabel(hardware);
+
+  if (variant === "inline") {
+    if (hideUnsupported) {
+      const label = (
+        <>
+          <EyeOff className="size-3 shrink-0" aria-hidden="true" />
+          <span>{hiddenCount} hidden · Advanced Mode →</span>
+        </>
+      );
+      return (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              onOpenSettings ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenSettings("general")}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                />
+              ) : (
+                <span className="inline-flex shrink-0 items-center gap-1 px-1 py-0.5 text-[11px] font-medium text-muted-foreground" />
+              )
+            }
+          >
+            {label}
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs text-xs">
+            {hiddenCount} unsupported/irrational {hiddenCount === 1 ? "option" : "options"} hidden
+            for {hwLabel}. Click to open Settings → Advanced Mode.
+          </TooltipContent>
+        </Tooltip>
+      );
+    }
+
+    const advancedLabel = (
+      <>
+        <SlidersHorizontal className="size-3 shrink-0 text-amber-500" aria-hidden="true" />
+        <span>Advanced · {unsupportedCount} shown</span>
+      </>
+    );
+
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            onOpenSettings ? (
+              <button
+                type="button"
+                onClick={() => onOpenSettings("general")}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium text-amber-600 transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:text-amber-400"
+              />
+            ) : (
+              <span className="inline-flex shrink-0 items-center gap-1 px-1 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400" />
+            )
+          }
+        >
+          {advancedLabel}
+        </TooltipTrigger>
+        <TooltipContent className="max-w-xs text-xs">
+          Advanced Mode enabled — showing {unsupportedCount}{" "}
+          {unsupportedCount === 1 ? "option" : "options"} not recommended for {hwLabel}.
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
 
   if (hideUnsupported) {
     return (

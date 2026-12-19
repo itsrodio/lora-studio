@@ -1,4 +1,14 @@
-import { ArrowUpDown, CheckSquare, ChevronDown, Filter, Pencil, Trash2, X } from "lucide-react";
+import {
+  ArrowUpDown,
+  Check,
+  CheckSquare,
+  ChevronDown,
+  Filter,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
@@ -13,9 +23,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -23,9 +35,12 @@ import {
   QUALITY_FILTER_OPTIONS,
   SORT_BY_OPTIONS,
 } from "@/features/dataset/studio/datasetStudioConstants";
+import type { DatasetSummary } from "@/lib/api";
 import type { DatasetViewMode } from "@/lib/router";
 
 interface DatasetSubbarProps {
+  datasets: DatasetSummary[];
+  activeDatasetId: string;
   datasetName: string;
   triggerWord: string;
   itemCount: number;
@@ -36,8 +51,9 @@ interface DatasetSubbarProps {
   activeTagFilter: string | null;
   hasActiveFilters: boolean;
   sortBy: string;
+  onSelectDataset: (datasetId: string) => void;
+  onCreateDataset: () => void;
   onCloseDataset: () => void;
-  onBackToGallery: () => void;
   onEditDataset: () => void;
   onToggleSelectAll: () => void;
   onRemoveSelected: () => void;
@@ -48,6 +64,8 @@ interface DatasetSubbarProps {
 }
 
 export function DatasetSubbar({
+  datasets,
+  activeDatasetId,
   datasetName,
   triggerWord,
   itemCount,
@@ -58,8 +76,9 @@ export function DatasetSubbar({
   activeTagFilter,
   hasActiveFilters,
   sortBy,
+  onSelectDataset,
+  onCreateDataset,
   onCloseDataset,
-  onBackToGallery,
   onEditDataset,
   onToggleSelectAll,
   onRemoveSelected,
@@ -83,22 +102,53 @@ export function DatasetSubbar({
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem className="min-w-0">
-              {viewMode === "buckets" ? (
-                <BreadcrumbLink
-                  render={<button type="button" onClick={onBackToGallery} />}
-                  className="max-w-36 cursor-pointer truncate font-medium sm:max-w-56"
-                  title={datasetName}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <button
+                      type="button"
+                      className="inline-flex max-w-44 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:max-w-64"
+                      aria-label="Switch dataset"
+                      title={datasetName}
+                    />
+                  }
                 >
-                  {datasetName}
-                </BreadcrumbLink>
-              ) : (
-                <BreadcrumbPage
-                  className="max-w-40 truncate font-medium sm:max-w-60"
-                  title={datasetName}
-                >
-                  {datasetName}
-                </BreadcrumbPage>
-              )}
+                  <span className="truncate">{datasetName}</span>
+                  <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" sideOffset={6} className="w-64">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="text-[11px]">Switch Dataset</DropdownMenuLabel>
+                    {datasets.map((ds) => {
+                      const active = ds.id === activeDatasetId;
+                      return (
+                        <DropdownMenuItem
+                          key={ds.id}
+                          onClick={() => onSelectDataset(ds.id)}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span
+                            className={`min-w-0 flex-1 truncate ${active ? "font-semibold" : ""}`}
+                          >
+                            {ds.name}
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            <span className="text-[11px] tabular-nums text-muted-foreground">
+                              {ds.item_count}
+                            </span>
+                            {active && <Check className="size-3.5 text-primary" />}
+                          </span>
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={onCreateDataset} className="text-xs">
+                    <Plus className="size-3.5 text-primary" />
+                    <span>New Dataset...</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </BreadcrumbItem>
             {viewMode === "buckets" && (
               <>

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +29,7 @@ interface TrainingProfileCardProps {
   activePresetId: string | null;
   presetCapMap: Map<string, OptionCapability>;
   onApplyPreset: (preset: VramPreset) => void;
+  headerNotice?: ReactNode;
 }
 
 export function TrainingProfileCard({
@@ -46,12 +48,16 @@ export function TrainingProfileCard({
   activePresetId,
   presetCapMap,
   onApplyPreset,
+  headerNotice,
 }: TrainingProfileCardProps) {
   if (hideUnsupported && activeTrainingProfile) {
     return (
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Rig-Optimized Profile</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-sm">Rig-Optimized Profile</CardTitle>
+            {headerNotice}
+          </div>
           <CardDescription className="text-xs">
             Automatically tuned to squeeze maximum quality out of{" "}
             {presetsData?.detected_gpu
@@ -91,7 +97,10 @@ export function TrainingProfileCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">VRAM Hardware Presets</CardTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-sm">VRAM Hardware Presets</CardTitle>
+          {headerNotice}
+        </div>
         <CardDescription className="text-xs">
           Choose a hardware profile to auto-tune precision, quantization, and offloading for{" "}
           {presetsData.detected_gpu

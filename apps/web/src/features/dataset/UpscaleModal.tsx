@@ -23,10 +23,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { pickFirstVisibleModel, withCapabilityChip } from "@/features/dataset/modelOptionHelpers";
+import { ModelSelectItemContent, ModelSelectValue } from "@/features/dataset/ModelOptionRow";
+import { WorkerTaskPresets } from "@/features/dataset/WorkerTaskPresets";
 import {
   UPSCALE_GROUP_LABELS,
   UPSCALE_GROUP_ORDER,
   UPSCALE_MODELS,
+  UPSCALE_TASK_PRESETS,
+  type UpscaleTaskPresetId,
 } from "@/features/dataset/upscale/upscaleOptions";
 import {
   WorkerJobProgressCard,
@@ -78,6 +83,7 @@ export function UpscaleModal({
   const [onlyLowRes, setOnlyLowRes] = useState(!defaultOnlySelected);
   const [minShortSide, setMinShortSide] = useState<number>(defaultThreshold);
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
+  const [activePresetId, setActivePresetId] = useState<UpscaleTaskPresetId | null>(null);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
 
@@ -109,6 +115,20 @@ export function UpscaleModal({
     setQualityTier(nextTier);
     setManualModel(null);
     setManualScale(null);
+    setActivePresetId(null);
+  };
+
+  const handleSelectTaskPreset = (id: UpscaleTaskPresetId) => {
+    if (activePresetId === id) {
+      setActivePresetId(null);
+      return;
+    }
+    const preset = UPSCALE_TASK_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    setActivePresetId(id);
+    const nextModel = pickFirstVisibleModel(preset.preferredModels, filteredModels.visible);
+    if (nextModel) setManualModel(nextModel);
+    setManualScale(preset.scale);
   };
 
   const {
@@ -171,7 +191,7 @@ export function UpscaleModal({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Maximize2 className="size-4 text-primary" />
@@ -195,54 +215,76 @@ export function UpscaleModal({
             />
           )}
 
-          <HardwareFilterNotice
-            compact
-            hardware={capabilities?.hardware}
-            hideUnsupported={hideUnsupported}
-            hiddenCount={filteredModels.hiddenCount}
-            unsupportedCount={filteredModels.unsupportedCount}
-            onOpenSettings={onOpenSettings}
+          <WorkerTaskPresets
+            presets={UPSCALE_TASK_PRESETS}
+            activePresetId={activePresetId}
+            onSelect={handleSelectTaskPreset}
+            disabled={isRunning}
           />
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field className="sm:col-span-2">
-              <FieldLabel htmlFor="upscale-model" className="text-xs text-muted-foreground">
-                Upscaler Engine
-              </FieldLabel>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <FieldLabel htmlFor="upscale-model" className="text-xs text-muted-foreground">
+                  Upscaler Engine
+                </FieldLabel>
+                <HardwareFilterNotice
+                  variant="inline"
+                  hardware={capabilities?.hardware}
+                  hideUnsupported={hideUnsupported}
+                  hiddenCount={filteredModels.hiddenCount}
+                  unsupportedCount={filteredModels.unsupportedCount}
+                  onOpenSettings={onOpenSettings}
+                />
+              </div>
               <Select
                 value={effectiveModel}
                 onValueChange={(v) => {
                   if (v) {
                     setManualModel(v as NonNullable<UpscaleStartRequest["model"]>);
+                    setActivePresetId(null);
                   }
                 }}
                 disabled={isRunning || (hideUnsupported && filteredModels.visible.length <= 1)}
               >
                 <SelectTrigger id="upscale-model" className="w-full">
-                  <SelectValue>{selectedModelOption?.label ?? effectiveModel}</SelectValue>
+                  <SelectValue>
+                    {selectedModelOption ? (
+                      <ModelSelectValue
+                        name={selectedModelOption.name}
+                        chips={withCapabilityChip(
+                          selectedModelOption.chips,
+                          selectedModelCap,
+                          "Slow on CPU",
+                        )}
+                      />
+                    ) : (
+                      effectiveModel
+                    )}
+                  </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent
+                  align="start"
+                  className="w-auto min-w-(--anchor-width) max-w-[min(34rem,calc(100vw-2rem))]"
+                >
                   {UPSCALE_GROUP_ORDER.map((group) => {
                     const groupItems = filteredModels.visible.filter((o) => o.group === group);
                     if (groupItems.length === 0) return null;
                     return (
                       <SelectGroup key={group}>
                         <SelectLabel>{UPSCALE_GROUP_LABELS[group]}</SelectLabel>
-                        {groupItems.map((opt) => {
-                          const cap = modelCapMap.get(opt.value);
-                          const tag =
-                            cap?.support === "unsupported"
-                              ? " · Unsupported"
-                              : cap?.support === "warning"
-                                ? " · Slow on CPU"
-                                : "";
-                          return (
-                            <SelectItem key={opt.value} value={opt.value}>
-                              {opt.label}
-                              {tag}
-                            </SelectItem>
-                          );
-                        })}
+                        {groupItems.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            <ModelSelectItemContent
+                              name={opt.name}
+                              chips={withCapabilityChip(
+                                opt.chips,
+                                modelCapMap.get(opt.value),
+                                "Slow on CPU",
+                              )}
+                            />
+                          </SelectItem>
+                        ))}
                       </SelectGroup>
                     );
                   })}
@@ -273,7 +315,10 @@ export function UpscaleModal({
               <Select
                 value={String(effectiveScale)}
                 onValueChange={(v) => {
-                  if (v) setManualScale(Number(v));
+                  if (v) {
+                    setManualScale(Number(v));
+                    setActivePresetId(null);
+                  }
                 }}
                 disabled={isRunning}
               >

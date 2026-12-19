@@ -107,6 +107,7 @@ export function TrainingStudio({
           else setMobileSidebarOpen((v) => !v);
         }}
         isMonitorMode={isMonitorMode}
+        jobs={studio.jobs}
         selectedJob={selectedJob}
         presetsData={studio.presetsData}
         config={studio.config}
@@ -118,6 +119,7 @@ export function TrainingStudio({
             : Boolean(selectedDataset && selectedDataset.tagged_count > 0)
         }
         onNewRun={studio.openConfigureMode}
+        onSelectJob={studio.openMonitorJob}
         onPreviewYaml={() => void studio.handlePreviewYaml(caps.effectiveConfig)}
       />
 
@@ -164,21 +166,11 @@ export function TrainingStudio({
               )}
 
               {studio.config.engine !== "remote" && (
-                <>
-                  <TrainingEngineCard
-                    initialHealth={studio.presetsData?.engine_health ?? null}
-                    customPath={studio.config.ai_toolkit_path ?? undefined}
-                    onHealthChanged={studio.handleEngineHealthChanged}
-                  />
-
-                  <HardwareFilterNotice
-                    hardware={caps.capabilities?.hardware}
-                    hideUnsupported={caps.hideUnsupported}
-                    hiddenCount={caps.totalHiddenCount}
-                    unsupportedCount={caps.totalUnsupportedCount}
-                    onOpenSettings={onOpenSettings}
-                  />
-                </>
+                <TrainingEngineCard
+                  initialHealth={studio.presetsData?.engine_health ?? null}
+                  customPath={studio.config.ai_toolkit_path ?? undefined}
+                  onHealthChanged={studio.handleEngineHealthChanged}
+                />
               )}
 
               <TrainingProfileCard
@@ -197,6 +189,18 @@ export function TrainingStudio({
                 activePresetId={studio.activePresetId}
                 presetCapMap={caps.presetCapMap}
                 onApplyPreset={studio.applyPreset}
+                headerNotice={
+                  studio.config.engine !== "remote" ? (
+                    <HardwareFilterNotice
+                      variant="inline"
+                      hardware={caps.capabilities?.hardware}
+                      hideUnsupported={caps.hideUnsupported}
+                      hiddenCount={caps.totalHiddenCount}
+                      unsupportedCount={caps.totalUnsupportedCount}
+                      onOpenSettings={onOpenSettings}
+                    />
+                  ) : undefined
+                }
               />
 
               <TrainingIdentityCard

@@ -1,6 +1,8 @@
 import { Play, Square } from "lucide-react";
 import { useMemo } from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
+import { withCapabilityChip } from "@/features/dataset/modelOptionHelpers";
+import { ModelChips } from "@/features/dataset/ModelOptionRow";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -142,21 +144,22 @@ export function UpscaleModelPickerPanel({
           </Select>
         </Field>
 
-        <HardwareFilterNotice
-          compact
-          hardware={capabilities?.hardware}
-          hideUnsupported={hideUnsupported}
-          hiddenCount={filteredModels.hiddenCount}
-          unsupportedCount={filteredModels.unsupportedCount}
-          onOpenSettings={onOpenSettings}
-        />
-
         <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-foreground">Upscaler Models</span>
-            <span className="text-[11px] tabular-nums text-muted-foreground">
-              {selectedModels.length} / 4 selected
-            </span>
+            <div className="flex items-center gap-2">
+              <HardwareFilterNotice
+                variant="inline"
+                hardware={capabilities?.hardware}
+                hideUnsupported={hideUnsupported}
+                hiddenCount={filteredModels.hiddenCount}
+                unsupportedCount={filteredModels.unsupportedCount}
+                onOpenSettings={onOpenSettings}
+              />
+              <span className="text-[11px] tabular-nums text-muted-foreground">
+                {selectedModels.length} / 4 selected
+              </span>
+            </div>
           </div>
 
           {UPSCALE_GROUP_ORDER.map((group) => {
@@ -191,12 +194,16 @@ export function UpscaleModelPickerPanel({
                           className="mt-0.5"
                         />
                         <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center justify-between gap-1">
-                            <span className="text-xs leading-snug font-medium text-foreground">
-                              {opt.label}
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-xs leading-snug font-semibold text-foreground">
+                              {opt.name}
                             </span>
                             {cand && <CandidateStatusBadge candidate={cand} />}
                           </div>
+                          <ModelChips
+                            chips={withCapabilityChip(opt.chips, cap, "Slow on CPU")}
+                            className="flex-wrap"
+                          />
                           <p className="text-[11px] leading-snug text-muted-foreground">
                             {opt.description}
                           </p>
