@@ -18,16 +18,17 @@ import { getGpuVendorTheme, getVramProgressIndicatorClass, getVramUsagePct } fro
 
 interface HardwareOverviewGridProps {
   systemInfo: SystemInfoResponse | null;
+  stacked?: boolean;
 }
 
-export function HardwareOverviewGrid({ systemInfo }: HardwareOverviewGridProps) {
+export function HardwareOverviewGrid({ systemInfo, stacked = false }: HardwareOverviewGridProps) {
   const gpu = systemInfo?.gpus?.[0] ?? null;
   const vendorTheme = getGpuVendorTheme(gpu?.vendor);
   const vramPct = getVramUsagePct(gpu);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Card className={cn("lg:col-span-2", gpu && vendorTheme.cardAccentClass)}>
+    <div className={stacked ? "grid gap-4" : "grid gap-4 lg:grid-cols-3"}>
+      <Card className={cn(!stacked && "lg:col-span-2", gpu && vendorTheme.cardAccentClass)}>
         <CardHeader>
           <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             {gpu && <span className={cn("size-2 shrink-0 rounded-full", vendorTheme.dotClass)} />}
