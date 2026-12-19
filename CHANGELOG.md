@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.1](https://github.com/itsrodio/lora-studio/compare/v1.5.0...v1.5.1) (2026-12-19)
+
+
+### 🐛 Bug Fixes
+
+* **ci:** rename includeUpdaterJson to uploadUpdaterJson in release build ([#76](https://github.com/itsrodio/lora-studio/issues/76)) ([96f84e5](https://github.com/itsrodio/lora-studio/commit/96f84e539ff368925a7e3e99a3043e1f5d0e3764))
+
+
+### 🎨 UI
+
+* **studio:** add task presets, unified model badges, and progressive disclosure ([#78](https://github.com/itsrodio/lora-studio/issues/78)) ([4f50e6d](https://github.com/itsrodio/lora-studio/commit/4f50e6ddf7dea2f7abb79d291517d85867a88784))
+* **training:** redesign configure screen into two-column layout with sticky preflight ([#79](https://github.com/itsrodio/lora-studio/issues/79)) ([9cac67f](https://github.com/itsrodio/lora-studio/commit/9cac67f135d73efd3655a59c85e916c5c387e7a3))
+
 ## [1.5.0](https://github.com/itsrodio/lora-studio/compare/v1.4.0...v1.5.0) (2026-12-18)
 
 
