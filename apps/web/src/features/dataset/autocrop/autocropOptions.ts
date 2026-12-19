@@ -1,10 +1,13 @@
+import type { ModelChip } from "@/features/dataset/modelOptionHelpers";
 import type { AutoCropStartRequest } from "@/lib/api";
 
 export type AutoCropModelGroup = "yolo" | "vlm" | "offline";
 
 export interface AutoCropModelOption {
   value: NonNullable<AutoCropStartRequest["model"]>;
+  name: string;
   label: string;
+  chips: ModelChip[];
   group: AutoCropModelGroup;
   description: string;
 }
@@ -20,38 +23,72 @@ export const AUTOCROP_GROUP_LABELS: Record<AutoCropModelGroup, string> = {
 export const AUTOCROP_MODEL_OPTIONS: AutoCropModelOption[] = [
   {
     value: "yolo_face",
+    name: "YOLOv11s Face",
     label: "YOLOv11s Face (Photo / General)",
+    chips: [
+      { label: "Photo", tone: "sky" },
+      { label: "Fast ONNX", tone: "emerald" },
+      { label: "No VRAM", tone: "neutral" },
+    ],
     group: "yolo",
     description:
       "Fast face detector for precise headshot, upper-body, and portrait centering without GPU VRAM.",
   },
   {
     value: "yolo_person",
+    name: "YOLOv11s Person",
     label: "YOLOv11s Person (Photo / General)",
+    chips: [
+      { label: "Photo", tone: "sky" },
+      { label: "Full Body", tone: "primary" },
+      { label: "Fast ONNX", tone: "emerald" },
+    ],
     group: "yolo",
     description: "Detects full human silhouettes for upper-body or full-body photo LoRA framing.",
   },
   {
     value: "yolo_anime_face",
+    name: "YOLOv8s Anime Face",
     label: "YOLOv8s Anime Face v1.4",
+    chips: [
+      { label: "Anime", tone: "amber" },
+      { label: "Face", tone: "sky" },
+      { label: "ONNX", tone: "emerald" },
+    ],
     group: "yolo",
     description: "Tuned for anime and 2D illustration faces with accurate headshot/bust framing.",
   },
   {
     value: "yolo_anime_person",
+    name: "YOLOv8s Anime Person",
     label: "YOLOv8s Anime Person v1.3",
+    chips: [
+      { label: "Anime", tone: "amber" },
+      { label: "Full Body", tone: "primary" },
+      { label: "ONNX", tone: "emerald" },
+    ],
     group: "yolo",
     description: "Detects full anime/illustration characters for body-aware cropping.",
   },
   {
     value: "florence2",
+    name: "Florence-2 Grounding",
     label: "Florence-2 Subject Grounding (AI · GPU)",
+    chips: [
+      { label: "Any Object", tone: "primary" },
+      { label: "GPU", tone: "sky" },
+    ],
     group: "vlm",
     description: "Open-vocabulary subject grounding for arbitrary objects, scenes, or prompts.",
   },
   {
     value: "heuristic",
+    name: "Local Saliency",
     label: "Fast Local Saliency (Offline · No GPU)",
+    chips: [
+      { label: "Offline", tone: "neutral" },
+      { label: "Instant", tone: "emerald" },
+    ],
     group: "offline",
     description: "Instant Pillow edge-saliency framing with zero ML dependencies.",
   },

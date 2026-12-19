@@ -1,6 +1,8 @@
 import { Play, Square } from "lucide-react";
 import { useMemo } from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
+import { withCapabilityChip } from "@/features/dataset/modelOptionHelpers";
+import { ModelChips } from "@/features/dataset/ModelOptionRow";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -192,12 +194,16 @@ export function UpscaleModelPickerPanel({
                           className="mt-0.5"
                         />
                         <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center justify-between gap-1">
-                            <span className="text-xs leading-snug font-medium text-foreground">
-                              {opt.label}
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-xs leading-snug font-semibold text-foreground">
+                              {opt.name}
                             </span>
                             {cand && <CandidateStatusBadge candidate={cand} />}
                           </div>
+                          <ModelChips
+                            chips={withCapabilityChip(opt.chips, cap, "Slow on CPU")}
+                            className="flex-wrap"
+                          />
                           <p className="text-[11px] leading-snug text-muted-foreground">
                             {opt.description}
                           </p>

@@ -23,6 +23,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { withCapabilityChip } from "@/features/dataset/modelOptionHelpers";
+import { ModelSelectItemContent, ModelSelectValue } from "@/features/dataset/ModelOptionRow";
 import {
   ASPECT_OPTIONS,
   AUTOCROP_GROUP_LABELS,
@@ -175,7 +177,7 @@ export function AutoCropModal({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Crop className="size-4 text-primary" />
@@ -224,30 +226,43 @@ export function AutoCropModal({
                 disabled={isRunning || (hideUnsupported && filteredModels.visible.length <= 1)}
               >
                 <SelectTrigger id="autocrop-model" className="w-full">
-                  <SelectValue>{selectedModelOption?.label ?? effectiveModel}</SelectValue>
+                  <SelectValue>
+                    {selectedModelOption ? (
+                      <ModelSelectValue
+                        name={selectedModelOption.name}
+                        chips={withCapabilityChip(
+                          selectedModelOption.chips,
+                          selectedModelCap,
+                          "Slow / Low VRAM",
+                        )}
+                      />
+                    ) : (
+                      effectiveModel
+                    )}
+                  </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent
+                  align="start"
+                  className="w-auto min-w-(--anchor-width) max-w-[min(34rem,calc(100vw-2rem))]"
+                >
                   {AUTOCROP_GROUP_ORDER.map((group) => {
                     const groupItems = filteredModels.visible.filter((o) => o.group === group);
                     if (groupItems.length === 0) return null;
                     return (
                       <SelectGroup key={group}>
                         <SelectLabel>{AUTOCROP_GROUP_LABELS[group]}</SelectLabel>
-                        {groupItems.map((opt) => {
-                          const cap = modelCapMap.get(opt.value);
-                          const tag =
-                            cap?.support === "unsupported"
-                              ? " · Unsupported"
-                              : cap?.support === "warning"
-                                ? " · Slow / Low VRAM"
-                                : "";
-                          return (
-                            <SelectItem key={opt.value} value={opt.value}>
-                              {opt.label}
-                              {tag}
-                            </SelectItem>
-                          );
-                        })}
+                        {groupItems.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            <ModelSelectItemContent
+                              name={opt.name}
+                              chips={withCapabilityChip(
+                                opt.chips,
+                                modelCapMap.get(opt.value),
+                                "Slow / Low VRAM",
+                              )}
+                            />
+                          </SelectItem>
+                        ))}
                       </SelectGroup>
                     );
                   })}

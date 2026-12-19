@@ -1,7 +1,6 @@
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -15,13 +14,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { withCapabilityChip } from "@/features/dataset/modelOptionHelpers";
+import { ModelSelectItemContent, ModelSelectValue } from "@/features/dataset/ModelOptionRow";
 import type { AutotagStartRequest, OptionCapability } from "@/lib/api";
 import {
   AUTOTAG_GROUP_LABELS,
-  type AutotagModelChip,
   type AutotagModelGroup,
   type AutotagModelOption,
-  CHIP_TONE_CLASSES,
   MODEL_OPTIONS,
   QUANT_OPTIONS,
   STYLE_OPTIONS,
@@ -29,16 +28,6 @@ import {
 import { Wd14OptionsFields } from "./Wd14OptionsFields";
 
 const GROUP_ORDER: AutotagModelGroup[] = ["vlm", "booru", "offline"];
-
-function buildModelChips(option: AutotagModelOption, cap?: OptionCapability): AutotagModelChip[] {
-  if (cap?.support === "unsupported") {
-    return [...option.chips, { label: "Unsupported", tone: "destructive" }];
-  }
-  if (cap?.support === "warning") {
-    return [...option.chips, { label: "Tight fit", tone: "amber" }];
-  }
-  return option.chips;
-}
 
 interface AutotagFormFieldsProps {
   isRunning: boolean;
@@ -131,7 +120,7 @@ export function AutotagFormFields({
 }: AutotagFormFieldsProps) {
   const selectedModelOption = MODEL_OPTIONS.find((o) => o.value === effectiveModel);
   const selectedModelChips = selectedModelOption
-    ? buildModelChips(selectedModelOption, selectedModelCap)
+    ? withCapabilityChip(selectedModelOption.chips, selectedModelCap, "Tight fit")
     : [];
   const collapsedModelSummary = selectedModelOption
     ? showQuantField && effectiveModel !== "heuristic" && !isWd14
@@ -225,20 +214,10 @@ export function AutotagFormFields({
                 <SelectTrigger id="autotag-model" className="w-full">
                   <SelectValue>
                     {selectedModelOption ? (
-                      <span className="flex min-w-0 flex-1 items-center justify-between gap-2 pr-1">
-                        <span className="truncate font-medium">{selectedModelOption.name}</span>
-                        <span className="hidden shrink-0 items-center gap-1 sm:flex">
-                          {selectedModelChips.map((chip) => (
-                            <Badge
-                              key={chip.label}
-                              variant="outline"
-                              className={CHIP_TONE_CLASSES[chip.tone]}
-                            >
-                              {chip.label}
-                            </Badge>
-                          ))}
-                        </span>
-                      </span>
+                      <ModelSelectValue
+                        name={selectedModelOption.name}
+                        chips={selectedModelChips}
+                      />
                     ) : (
                       effectiveModel
                     )}
@@ -255,23 +234,14 @@ export function AutotagFormFields({
                       <SelectGroup key={group}>
                         <SelectLabel>{AUTOTAG_GROUP_LABELS[group]}</SelectLabel>
                         {items.map((opt) => {
-                          const chips = buildModelChips(opt, modelCapMap.get(opt.value));
+                          const chips = withCapabilityChip(
+                            opt.chips,
+                            modelCapMap.get(opt.value),
+                            "Tight fit",
+                          );
                           return (
                             <SelectItem key={opt.value} value={opt.value}>
-                              <span className="flex w-full items-center justify-between gap-3">
-                                <span className="font-semibold text-foreground">{opt.name}</span>
-                                <span className="flex shrink-0 items-center gap-1">
-                                  {chips.map((chip) => (
-                                    <Badge
-                                      key={chip.label}
-                                      variant="outline"
-                                      className={CHIP_TONE_CLASSES[chip.tone]}
-                                    >
-                                      {chip.label}
-                                    </Badge>
-                                  ))}
-                                </span>
-                              </span>
+                              <ModelSelectItemContent name={opt.name} chips={chips} />
                             </SelectItem>
                           );
                         })}
