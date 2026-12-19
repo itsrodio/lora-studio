@@ -390,6 +390,7 @@ export function DatasetStudio({
       <DatasetToolbar
         activeDataset={data.activeDataset}
         analytics={data.analytics}
+        allItems={data.allItems}
         importing={importState.importing}
         search={data.search}
         activeTagFilter={data.activeTagFilter}
@@ -468,8 +469,11 @@ export function DatasetStudio({
 
           <DatasetViewport
             viewMode={viewMode}
+            activeDataset={data.activeDataset}
             items={data.items}
+            allItems={data.allItems}
             allItemsById={data.allItemsById}
+            onTrainDataset={onTrainDataset}
             selectedIds={selection.selectedIds}
             activeItemId={selection.activeItemId}
             imageRevisions={data.imageRevisions}

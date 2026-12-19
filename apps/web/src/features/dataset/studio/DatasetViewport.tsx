@@ -6,6 +6,7 @@ import type {
   BucketDistributionResponse,
   DatasetAnalyticsResponse,
   DatasetItem,
+  DatasetSummary,
   ImageTransformRequest,
 } from "@/lib/api";
 import type { DatasetViewMode } from "@/lib/router";
@@ -16,8 +17,11 @@ const BucketVisualizer = lazy(() =>
 
 interface DatasetViewportProps {
   viewMode: DatasetViewMode;
+  activeDataset: DatasetSummary | null;
   items: DatasetItem[];
+  allItems: DatasetItem[];
   allItemsById: Map<string, DatasetItem>;
+  onTrainDataset: (datasetId: string) => void;
   selectedIds: Set<string>;
   activeItemId: string | null;
   imageRevisions: Record<string, number>;
@@ -52,8 +56,11 @@ interface DatasetViewportProps {
 
 export function DatasetViewport({
   viewMode,
+  activeDataset,
   items,
+  allItems,
   allItemsById,
+  onTrainDataset,
   selectedIds,
   activeItemId,
   imageRevisions,
@@ -131,9 +138,12 @@ export function DatasetViewport({
               }
             >
               <BucketVisualizer
+                activeDataset={activeDataset}
+                allItems={allItems}
                 distribution={buckets}
                 analytics={analytics}
                 itemsById={allItemsById}
+                onTrainDataset={onTrainDataset}
                 onOpenPhotoView={(item) => onOpenPhoto(item, "view")}
                 onOpenPhotoCrop={(item) => onOpenPhoto(item, "crop")}
                 onUpscalePhoto={(itemId) => onUpscaleItems([itemId])}

@@ -2,31 +2,24 @@ import {
   ArrowLeft,
   BarChart3,
   ChevronDown,
-  Copy,
-  Crop,
   Download,
   FileArchive,
   FolderKanban,
   FolderOpen,
   Grid2X2,
-  Maximize2,
   PanelLeft,
   PanelRight,
-  RefreshCw,
   Search,
-  Sparkles,
   Upload,
   X,
 } from "lucide-react";
+import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -40,12 +33,15 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { DatasetAnalyticsResponse, DatasetSummary } from "@/lib/api";
+import type { DatasetAnalyticsResponse, DatasetItem, DatasetSummary } from "@/lib/api";
 import type { DatasetViewMode } from "@/lib/router";
+import { buildDatasetPipeline } from "./datasetPipeline";
+import { DatasetPipelineStrip } from "./DatasetPipelineStrip";
 
 interface DatasetToolbarProps {
   activeDataset: DatasetSummary | null;
   analytics: DatasetAnalyticsResponse | null;
+  allItems: DatasetItem[];
   importing: boolean;
   search: string;
   activeTagFilter: string | null;
@@ -74,6 +70,7 @@ interface DatasetToolbarProps {
 export function DatasetToolbar({
   activeDataset,
   analytics,
+  allItems,
   importing,
   search,
   activeTagFilter,
@@ -99,9 +96,13 @@ export function DatasetToolbar({
   onToggleInspector,
 }: DatasetToolbarProps) {
   const warningCount = analytics?.warnings.filter((w) => w.severity !== "info").length ?? 0;
+  const pipeline = useMemo(
+    () => buildDatasetPipeline({ activeDataset, analytics, allItems }),
+    [activeDataset, analytics, allItems],
+  );
 
   return (
-    <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/80 px-3 sm:px-4">
+    <div className="@container flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/80 px-3 sm:px-4">
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         <Tooltip>
           <TooltipTrigger
@@ -185,99 +186,22 @@ export function DatasetToolbar({
               <span className="hidden md:inline">Export</span>
             </Button>
 
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button type="button" size="sm" disabled={activeDataset.item_count === 0} />
-                }
-              >
-                <Sparkles className="size-3.5" />
-                <span className="hidden sm:inline">AI Tools</span>
-                <span className="sm:hidden">AI</span>
-                <ChevronDown className="size-3.5 opacity-80" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" sideOffset={6} className="w-64">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="text-[11px]">
-                    Prepare Pipeline (Recommended Order)
-                  </DropdownMenuLabel>
-                  <DropdownMenuItem onClick={onOpenAutoCrop}>
-                    <Crop className="size-4 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium">
-                        1. Smart Auto-Crop
-                        {(analytics?.high_crop_loss_count ?? 0) > 0
-                          ? ` (${analytics?.high_crop_loss_count} risky)`
-                          : ""}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Frame subjects before captioning
-                      </div>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={onOpenUpscale}>
-                    <Maximize2 className="size-4 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium">
-                        2. Upscale Images
-                        {(analytics?.resolution.low_res_count ?? 0) > 0
-                          ? ` (${analytics?.resolution.low_res_count} low-res)`
-                          : ""}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Real-ESRGAN / UltraSharp / Lanczos
-                      </div>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={onOpenAutotag}>
-                    <Sparkles className="size-4 text-primary" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium">
-                        3. VLM Auto-Tag
-                        {(analytics?.captions.uncaptioned_count ?? 0) > 0
-                          ? ` (${analytics?.captions.uncaptioned_count} untagged)`
-                          : ""}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Captions final cropped frames
-                      </div>
-                    </div>
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="text-[11px]">Dataset Quality</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={onOpenDuplicates}>
-                    <Copy className="size-4 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium">
-                        Find Duplicates
-                        {(analytics?.duplicate_groups_count ?? 0) > 0
-                          ? ` (${analytics?.duplicate_groups_count} grp)`
-                          : ""}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Exact SHA-256 &amp; perceptual dHash
-                      </div>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={onRescanQuality}>
-                    <RefreshCw className="size-4 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium">Scan Quality &amp; Sharpness</div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Recompute blur &amp; duplicate hashes
-                      </div>
-                    </div>
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <DatasetPipelineStrip
+              pipeline={pipeline}
+              disabled={activeDataset.item_count === 0}
+              onRunStep={(stepId) => {
+                if (stepId === "crop") onOpenAutoCrop();
+                else if (stepId === "upscale") onOpenUpscale();
+                else onOpenAutotag();
+              }}
+              onOpenDuplicates={onOpenDuplicates}
+              onRescanQuality={onRescanQuality}
+            />
 
             <Button
               type="button"
               size="sm"
-              variant="secondary"
+              variant={pipeline.allDone ? "default" : "secondary"}
               onClick={() => onTrainDataset(activeDataset.id)}
               disabled={activeDataset.item_count === 0}
             >

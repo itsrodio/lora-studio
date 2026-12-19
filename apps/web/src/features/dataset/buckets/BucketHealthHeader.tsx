@@ -157,37 +157,11 @@ export function BucketHealthHeader({
       {/* Pre-flight Health Warnings */}
       {analytics && analytics.warnings.length > 0 ? (
         <Card>
-          <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
+          <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm">
               <AlertTriangle className="size-4 text-amber-500" />
               Dataset Health Checks ({analytics.warnings.length})
             </CardTitle>
-            <div className="flex flex-wrap gap-1.5">
-              {analytics.captions.filler_phrase_count > 0 && (
-                <Button type="button" size="xs" variant="outline" onClick={onCleanVlmFiller}>
-                  <Eraser className="size-3" />
-                  Strip VLM Filler
-                </Button>
-              )}
-              {analytics.resolution.low_res_count > 0 && (
-                <Button type="button" size="xs" variant="outline" onClick={onOpenUpscaleLowRes}>
-                  <Maximize2 className="size-3" />
-                  Upscale Low-Res
-                </Button>
-              )}
-              {analytics.duplicate_groups_count > 0 && (
-                <Button type="button" size="xs" variant="outline" onClick={onOpenDuplicates}>
-                  <Copy className="size-3" />
-                  Clean Duplicates
-                </Button>
-              )}
-              {distribution.high_crop_loss_count > 0 && (
-                <Button type="button" size="xs" variant="outline" onClick={onOpenAutoCrop}>
-                  <Crop className="size-3" />
-                  Smart Auto-Crop
-                </Button>
-              )}
-            </div>
           </CardHeader>
           <CardContent className="space-y-2">
             {analytics.warnings.map((w) => (

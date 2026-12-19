@@ -1,4 +1,5 @@
 import { BarChart3 } from "lucide-react";
+import { useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Empty,
@@ -7,15 +8,25 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import type { BucketDistributionResponse, DatasetAnalyticsResponse, DatasetItem } from "@/lib/api";
+import type {
+  BucketDistributionResponse,
+  DatasetAnalyticsResponse,
+  DatasetItem,
+  DatasetSummary,
+} from "@/lib/api";
 import { BucketActionableLists } from "./buckets/BucketActionableLists";
 import { BucketDistributionCharts } from "./buckets/BucketDistributionCharts";
 import { BucketHealthHeader } from "./buckets/BucketHealthHeader";
+import { DatasetGuidedPipelineCard } from "./buckets/DatasetGuidedPipelineCard";
+import { buildDatasetPipeline } from "./studio/datasetPipeline";
 
 interface BucketVisualizerProps {
+  activeDataset?: DatasetSummary | null;
+  allItems?: DatasetItem[];
   distribution: BucketDistributionResponse | null;
   analytics: DatasetAnalyticsResponse | null;
   itemsById: Map<string, DatasetItem>;
+  onTrainDataset?: (datasetId: string) => void;
   onOpenPhotoView: (item: DatasetItem) => void;
   onOpenPhotoCrop: (item: DatasetItem) => void;
   onUpscalePhoto: (itemId: string) => void;
@@ -29,9 +40,12 @@ interface BucketVisualizerProps {
 }
 
 export function BucketVisualizer({
+  activeDataset = null,
+  allItems,
   distribution,
   analytics,
   itemsById,
+  onTrainDataset,
   onOpenPhotoView,
   onOpenPhotoCrop,
   onUpscalePhoto,
@@ -43,6 +57,15 @@ export function BucketVisualizer({
   onRescanQuality,
   onFilterGallery,
 }: BucketVisualizerProps) {
+  const pipelineItems = useMemo(
+    () => allItems ?? Array.from(itemsById.values()),
+    [allItems, itemsById],
+  );
+  const pipeline = useMemo(
+    () => buildDatasetPipeline({ activeDataset, analytics, allItems: pipelineItems }),
+    [activeDataset, analytics, pipelineItems],
+  );
+
   if (!distribution || distribution.total_items === 0) {
     return (
       <Card>
@@ -79,6 +102,19 @@ export function BucketVisualizer({
 
   return (
     <div className="space-y-5">
+      <DatasetGuidedPipelineCard
+        pipeline={pipeline}
+        onRunStep={(stepId) => {
+          if (stepId === "crop") onOpenAutoCrop();
+          else if (stepId === "upscale") onOpenUpscaleLowRes();
+          else onOpenAutotag();
+        }}
+        onOpenDuplicates={onOpenDuplicates}
+        onTrainDataset={
+          activeDataset && onTrainDataset ? () => onTrainDataset(activeDataset.id) : undefined
+        }
+      />
+
       <BucketHealthHeader
         distribution={distribution}
         analytics={analytics}
