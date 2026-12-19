@@ -1,5 +1,8 @@
+import { type ModelChip, withCapabilityChip } from "@/features/dataset/modelOptionHelpers";
 import type { TrainingQuickFix } from "@/features/training/TrainingTroubleshootingCard";
 import type {
+  BaseModelOption,
+  OptionCapability,
   TrainingConfig,
   TrainingJob,
   TrainingPresetsResponse,
@@ -29,6 +32,51 @@ export const DTYPE_OPTIONS: ReadonlyArray<{
   { value: "bf16", label: "bfloat16" },
   { value: "fp16", label: "float16" },
 ];
+
+export function formatBaseModelDisplayName(model: BaseModelOption): string {
+  if (model.id === "flux-dev-fp8") return "FLUX.1-dev";
+  if (model.id === "custom") return "Custom Model";
+  return model.name;
+}
+
+export function buildBaseModelChips(
+  model: BaseModelOption,
+  cap?: OptionCapability,
+  options?: { includeSize?: boolean },
+): ModelChip[] {
+  const chips: ModelChip[] = [];
+
+  if (model.id === "flux-dev-fp8") {
+    chips.push({ label: "FP8", tone: "sky" });
+  } else if (model.id === "flux-schnell") {
+    chips.push({ label: "Fast", tone: "emerald" });
+  } else if (model.id === "custom") {
+    chips.push({ label: "Local / HF", tone: "neutral" });
+  }
+
+  if (model.domain === "photorealism") {
+    chips.push({ label: "Photo", tone: "emerald" });
+  } else if (model.domain === "anime") {
+    chips.push({ label: "Anime", tone: "primary" });
+  }
+
+  if (model.id !== "custom") {
+    chips.push({
+      label: `${model.min_vram_gb}GB+`,
+      tone: model.min_vram_gb <= 8 ? "emerald" : "sky",
+    });
+  }
+
+  if (options?.includeSize && model.approx_size_gb > 0) {
+    chips.push({ label: `~${model.approx_size_gb}GB`, tone: "neutral" });
+  }
+
+  if (model.gated) {
+    chips.push({ label: "Gated", tone: "amber" });
+  }
+
+  return withCapabilityChip(chips, cap);
+}
 
 export function createInitialTrainingConfig(initialDatasetId?: string | null): TrainingConfig {
   return {
