@@ -189,6 +189,16 @@ export function DatasetStudio({
     [data, navigateDatasetView, viewMode],
   );
 
+  const handleFilterGallery = useCallback(
+    (filter: string) => {
+      data.setSearch("");
+      data.setActiveTagFilter(null);
+      data.setQualityFilter(filter);
+      navigateDatasetView("gallery");
+    },
+    [data, navigateDatasetView],
+  );
+
   const hasActiveFilters = Boolean(
     data.search.trim() || data.activeTagFilter || data.qualityFilter !== "all",
   );
@@ -390,9 +400,8 @@ export function DatasetStudio({
       <DatasetToolbar
         activeDataset={data.activeDataset}
         analytics={data.analytics}
+        allItems={data.allItems}
         importing={importState.importing}
-        search={data.search}
-        activeTagFilter={data.activeTagFilter}
         viewMode={viewMode}
         isSidebarActive={isMdUp ? leftPanel.isOpen : mobileSidebarOpen}
         isDesktopSidebarOpen={leftPanel.isOpen}
@@ -410,10 +419,9 @@ export function DatasetStudio({
         onOpenUpscale={() => modalState.openUpscale(null)}
         onOpenAutotag={() => modalState.openAutotag(null)}
         onOpenDuplicates={() => modalState.setDuplicatesOpen(true)}
+        onFilterGallery={handleFilterGallery}
         onRescanQuality={() => void mutations.handleRescanQuality()}
         onTrainDataset={onTrainDataset}
-        onSearchChange={data.setSearch}
-        onClearTagFilter={() => data.setActiveTagFilter(null)}
         onViewModeChange={navigateDatasetView}
         onToggleInspector={() => {
           if (isXlUp) rightPanel.toggle();
@@ -442,6 +450,7 @@ export function DatasetStudio({
             totalDatasetCount={data.activeDataset.item_count}
             selectedCount={selection.selectedIds.size}
             viewMode={viewMode}
+            search={data.search}
             qualityFilter={data.qualityFilter}
             activeTagFilter={data.activeTagFilter}
             hasActiveFilters={hasActiveFilters}
@@ -460,6 +469,7 @@ export function DatasetStudio({
             onRemoveSelected={() =>
               modalState.setDeleteItemTargets(Array.from(selection.selectedIds))
             }
+            onSearchChange={data.setSearch}
             onQualityFilterChange={data.setQualityFilter}
             onClearTagFilter={() => data.setActiveTagFilter(null)}
             onClearAllFilters={() => data.resetFilters(true)}
@@ -468,8 +478,11 @@ export function DatasetStudio({
 
           <DatasetViewport
             viewMode={viewMode}
+            activeDataset={data.activeDataset}
             items={data.items}
+            allItems={data.allItems}
             allItemsById={data.allItemsById}
+            onTrainDataset={onTrainDataset}
             selectedIds={selection.selectedIds}
             activeItemId={selection.activeItemId}
             imageRevisions={data.imageRevisions}
@@ -508,12 +521,7 @@ export function DatasetStudio({
               })
             }
             onRescanQuality={() => void mutations.handleRescanQuality()}
-            onFilterGallery={(filter) => {
-              data.setSearch("");
-              data.setActiveTagFilter(null);
-              data.setQualityFilter(filter);
-              navigateDatasetView("gallery");
-            }}
+            onFilterGallery={handleFilterGallery}
           />
         </>
       )}
