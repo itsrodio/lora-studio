@@ -43,6 +43,7 @@ from backend.dataset.schemas.core import (
     ImportPathsRequest,
     ImportResult,
     ItemStatus,
+    ProjectModality,
 )
 from backend.dataset.schemas.jobs import (
     AutoCropAspect,
@@ -124,6 +125,7 @@ __all__ = [
     "ItemBucketAssignment",
     "ItemStatus",
     "OrientationStat",
+    "ProjectModality",
     "ResolutionHealthStats",
     "TagFrequency",
     "TagFrequencyMode",
