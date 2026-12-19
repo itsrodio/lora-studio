@@ -11,11 +11,32 @@ import type {
 
 export type AutotagModelGroup = "vlm" | "booru" | "offline";
 
+export type AutotagChipTone = "neutral" | "primary" | "emerald" | "sky" | "amber" | "destructive";
+
+export interface AutotagModelChip {
+  label: string;
+  tone: AutotagChipTone;
+}
+
 export interface AutotagModelOption {
   value: NonNullable<AutotagStartRequest["model"]>;
+  name: string;
   label: string;
+  chips: AutotagModelChip[];
   group: AutotagModelGroup;
 }
+
+export const CHIP_TONE_CLASSES: Record<AutotagChipTone, string> = {
+  neutral: "h-4 border-border/80 bg-muted/60 px-1.5 text-[10px] font-medium text-muted-foreground",
+  primary: "h-4 border-primary/30 bg-primary/10 px-1.5 text-[10px] font-medium text-primary",
+  emerald:
+    "h-4 border-emerald-500/30 bg-emerald-500/10 px-1.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400",
+  sky: "h-4 border-sky-500/30 bg-sky-500/10 px-1.5 text-[10px] font-medium text-sky-700 dark:text-sky-400",
+  amber:
+    "h-4 border-amber-500/30 bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400",
+  destructive:
+    "h-4 border-destructive/30 bg-destructive/10 px-1.5 text-[10px] font-medium text-destructive",
+};
 
 export const AUTOTAG_GROUP_LABELS: Record<AutotagModelGroup, string> = {
   vlm: "Vision-Language Models",
@@ -24,14 +45,80 @@ export const AUTOTAG_GROUP_LABELS: Record<AutotagModelGroup, string> = {
 };
 
 export const MODEL_OPTIONS: AutotagModelOption[] = [
-  { value: "qwen25vl3b", label: "Qwen2.5-VL-3B (4-bit · Fast 8GB)", group: "vlm" },
-  { value: "qwen25vl", label: "Qwen2.5-VL-7B (4-bit · Best)", group: "vlm" },
-  { value: "florence2", label: "Florence-2 (Ultra-Fast · Low VRAM)", group: "vlm" },
-  { value: "joycaption_beta1", label: "JoyCaption Beta One (Uncensored · Latest)", group: "vlm" },
-  { value: "joycaption", label: "JoyCaption Alpha Two (Legacy)", group: "vlm" },
-  { value: "wd14_swinv2", label: "WD14 SwinV2 v3 (Fast · Danbooru)", group: "booru" },
-  { value: "wd14_eva02", label: "WD14 EVA02-Large v3 (Best · Danbooru)", group: "booru" },
-  { value: "heuristic", label: "Local Heuristic (Fallback · No AI)", group: "offline" },
+  {
+    value: "qwen25vl3b",
+    name: "Qwen2.5-VL-3B",
+    label: "Qwen2.5-VL-3B (4-bit · Fast 8GB)",
+    chips: [
+      { label: "4-bit", tone: "sky" },
+      { label: "Fast 8GB", tone: "emerald" },
+    ],
+    group: "vlm",
+  },
+  {
+    value: "qwen25vl",
+    name: "Qwen2.5-VL-7B",
+    label: "Qwen2.5-VL-7B (4-bit · Best)",
+    chips: [
+      { label: "4-bit", tone: "sky" },
+      { label: "Best", tone: "primary" },
+    ],
+    group: "vlm",
+  },
+  {
+    value: "florence2",
+    name: "Florence-2",
+    label: "Florence-2 (Ultra-Fast · Low VRAM)",
+    chips: [
+      { label: "Ultra-Fast", tone: "emerald" },
+      { label: "Low VRAM", tone: "neutral" },
+    ],
+    group: "vlm",
+  },
+  {
+    value: "joycaption_beta1",
+    name: "JoyCaption Beta One",
+    label: "JoyCaption Beta One (Uncensored · Latest)",
+    chips: [
+      { label: "Uncensored", tone: "amber" },
+      { label: "Latest", tone: "primary" },
+    ],
+    group: "vlm",
+  },
+  {
+    value: "joycaption",
+    name: "JoyCaption Alpha Two",
+    label: "JoyCaption Alpha Two (Legacy)",
+    chips: [{ label: "Legacy", tone: "neutral" }],
+    group: "vlm",
+  },
+  {
+    value: "wd14_swinv2",
+    name: "WD14 SwinV2 v3",
+    label: "WD14 SwinV2 v3 (Fast · Danbooru)",
+    chips: [
+      { label: "Fast", tone: "emerald" },
+      { label: "Danbooru", tone: "sky" },
+    ],
+    group: "booru",
+  },
+  {
+    value: "wd14_eva02",
+    name: "WD14 EVA02-Large v3",
+    label: "WD14 EVA02-Large v3 (Best · Danbooru)",
+    chips: [
+      { label: "Best", tone: "primary" },
+      { label: "Danbooru", tone: "sky" },
+    ],
+    group: "booru",
+  },
+  {
+    value: "heuristic",
+    name: "Local Heuristic",
+    label: "Local Heuristic (Fallback · No AI)",
+    chips: [{ label: "Offline", tone: "neutral" }],
+    group: "offline",
+  },
 ];
 
 export function isWd14Model(model: string): boolean {

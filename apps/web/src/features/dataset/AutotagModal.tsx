@@ -56,6 +56,7 @@ export function AutotagModal({
   const [ignoreTraits, setIgnoreTraits] = useState("");
   const [customPrompt, setCustomPrompt] = useState("");
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
+  const [fineTuneOverride, setFineTuneOverride] = useState<boolean | null>(null);
   const [wd14GeneralThreshold, setWd14GeneralThreshold] = useState(0.35);
   const [wd14CharacterThreshold, setWd14CharacterThreshold] = useState(0.85);
   const [wd14ReplaceUnderscores, setWd14ReplaceUnderscores] = useState(true);
@@ -63,6 +64,7 @@ export function AutotagModal({
   const [wd14IncludeRatingTags, setWd14IncludeRatingTags] = useState(false);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
+  const fineTuneOpen = fineTuneOverride ?? !hideUnsupported;
 
   const resolved = useMemo(
     () =>
@@ -112,6 +114,7 @@ export function AutotagModal({
     if (open) {
       setOnlySelected(defaultOnlySelected && selectedIds.length > 0);
       setTriggerWord(defaultTriggerWord);
+      setFineTuneOverride(null);
       setError(null);
     }
   }
@@ -158,7 +161,7 @@ export function AutotagModal({
         if (!next) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>VLM Auto-Tagging Worker</DialogTitle>
           <DialogDescription>
@@ -179,20 +182,23 @@ export function AutotagModal({
             />
           )}
 
-          <HardwareFilterNotice
-            compact
-            hardware={capabilities?.hardware}
-            hideUnsupported={hideUnsupported}
-            hiddenCount={resolved.totalHiddenCount}
-            unsupportedCount={resolved.totalUnsupportedCount}
-            onOpenSettings={onOpenSettings}
-          />
-
           <AutotagFormFields
             isRunning={isRunning}
             hideUnsupported={hideUnsupported}
             showQuantField={resolved.showQuantField}
             isWd14={resolved.isWd14}
+            fineTuneOpen={fineTuneOpen}
+            onFineTuneOpenChange={setFineTuneOverride}
+            filterNotice={
+              <HardwareFilterNotice
+                variant="inline"
+                hardware={capabilities?.hardware}
+                hideUnsupported={hideUnsupported}
+                hiddenCount={resolved.totalHiddenCount}
+                unsupportedCount={resolved.totalUnsupportedCount}
+                onOpenSettings={onOpenSettings}
+              />
+            }
             effectiveModel={resolved.effectiveModel}
             effectiveQuant={resolved.effectiveQuant}
             visibleModels={resolved.filteredModels.visible}
