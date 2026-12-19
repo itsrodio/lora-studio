@@ -178,6 +178,9 @@ class BaseDatasetWorkerManager[StatusT: WorkerJobStatus]:
     ) -> DatasetItem | None:
         raise NotImplementedError
 
+    def _cleanup_context(self, context: Any) -> None:
+        """Optional hook called in finally after the worker subprocess finishes or is cancelled."""
+
     def _run_worker_thread(
         self,
         loop: asyncio.AbstractEventLoop,
@@ -217,13 +220,16 @@ class BaseDatasetWorkerManager[StatusT: WorkerJobStatus]:
         if session is None:
             return self.status_cls(dataset_id=dataset_id, status="idle")
         with session.lock:
+            if session.status.status != "running":
+                return session.status.model_copy()
             session.cancelled = True
             proc = session.process
         if proc is not None and proc.poll() is None:
             await asyncio.to_thread(terminate_process_tree, proc, 5.0)
         with session.lock:
-            session.status.status = "cancelled"
-            session.status.message = self.cancelled_message
+            if session.status.status == "running":
+                session.status.status = "cancelled"
+                session.status.message = self.cancelled_message
             snap = session.status.model_dump()
             status_copy = session.status.model_copy()
         self._broadcast(session, {"type": "status", "status": snap})
