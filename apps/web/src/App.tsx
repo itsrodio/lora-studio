@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Activity, Flame, FolderKanban, RefreshCw, Settings, WifiOff } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ActiveJobsDock } from "@/components/ActiveJobsDock";
@@ -21,13 +22,13 @@ import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { SystemDashboard } from "@/features/dashboard/SystemDashboard";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useRemoteServerStatus } from "@/hooks/useRemoteServerStatus";
 import { api, getApiAuthToken, getApiBaseUrl, type SystemInfoResponse } from "@/lib/api";
 import { isHeadlessWebRuntime, useBackendLifecycle } from "@/lib/backend-lifecycle";
 import { useTauriExternalLinks } from "@/lib/external-links";
-import { defaultRouteForTab, useStudioRoute } from "@/lib/router";
+import { getGpuVendorTheme } from "@/lib/gpu-theme";
+import { defaultRouteForTab, hadInitialLegacySystemRoute, useStudioRoute } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
 import type { StudioTab } from "@/lib/ui-state";
 import { useAppUpdater } from "@/lib/updater";
@@ -41,6 +42,11 @@ const TrainingStudio = lazy(() =>
 );
 const SettingsModal = lazy(() =>
   import("@/features/settings/SettingsModal").then((m) => ({ default: m.SettingsModal })),
+);
+const SystemDiagnosticsDrawer = lazy(() =>
+  import("@/features/dashboard/SystemDiagnosticsDrawer").then((m) => ({
+    default: m.SystemDiagnosticsDrawer,
+  })),
 );
 
 function WorkspaceFallback() {
@@ -63,6 +69,9 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsScope, setSettingsScope] = useState<SettingsScope>("general");
   const [settingsVersion, setSettingsVersion] = useState(0);
+  const [systemDrawerOpen, setSystemDrawerOpen] = useState<boolean>(() =>
+    hadInitialLegacySystemRoute(),
+  );
   const [datasetTaskAction, setDatasetTaskAction] = useState<DatasetTaskAction | null>(null);
   const [visitedTabs, setVisitedTabs] = useState<Set<StudioTab>>(() => new Set([tab]));
 
@@ -73,9 +82,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (tab === "system") {
-      document.title = "System & Hardware — LoRA Studio";
-    } else if (tab === "training") {
+    if (tab === "training") {
       document.title = "Training Studio — LoRA Studio";
     }
   }, [tab]);
@@ -208,6 +215,12 @@ export default function App() {
     [navigate],
   );
 
+  const primaryGpu = systemInfo?.gpus?.[0] ?? null;
+  const gpuTheme = getGpuVendorTheme(primaryGpu?.vendor);
+  const tierLabel = systemInfo
+    ? systemInfo.recommended_vram_tier.replace("_", " ").toUpperCase()
+    : null;
+
   return (
     <TooltipProvider>
       <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
@@ -216,7 +229,9 @@ export default function App() {
           <div className="flex min-w-0 items-center gap-3 sm:gap-5">
             <button
               type="button"
-              onClick={() => navigate({ tab: "system" })}
+              onClick={() =>
+                navigate({ tab: "datasets", datasetId: null, itemId: null, view: "gallery" })
+              }
               className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <BrandMark className="size-7 shrink-0" />
@@ -229,10 +244,6 @@ export default function App() {
               aria-label="Primary studio navigation"
             >
               <TabsList draggable>
-                <TabsTrigger value="system" className="px-2.5 text-xs">
-                  <Activity className="size-3.5" />
-                  <span>System</span>
-                </TabsTrigger>
                 <TabsTrigger value="datasets" className="px-2.5 text-xs">
                   <FolderKanban className="size-3.5" />
                   <span>Datasets</span>
@@ -245,19 +256,48 @@ export default function App() {
             </Tabs>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <Tooltip>
               <TooltipTrigger
                 render={
                   <Badge
                     variant="outline"
-                    className="hidden text-[10px] tracking-wide sm:inline-flex"
+                    className="mr-0.5 hidden text-[10px] tracking-wide sm:inline-flex"
                   />
                 }
               >
                 {backendStatus.mode.toUpperCase()}
               </TooltipTrigger>
               <TooltipContent>Running in {backendStatus.mode} backend mode</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant={systemDrawerOpen ? "secondary" : "ghost"}
+                    size="icon-sm"
+                    className="relative"
+                    aria-label="Open System & Diagnostics"
+                    aria-expanded={systemDrawerOpen}
+                    onClick={() => setSystemDrawerOpen((v) => !v)}
+                  />
+                }
+              >
+                <Activity className="size-4" />
+                <span
+                  className={cn(
+                    "absolute top-1.5 right-1.5 size-1.5 rounded-full ring-2 ring-card",
+                    backendStatus.state === "ready" && primaryGpu
+                      ? gpuTheme.dotClass
+                      : "bg-amber-500",
+                  )}
+                  aria-hidden="true"
+                />
+              </TooltipTrigger>
+              <TooltipContent>
+                {tierLabel ? `System & Diagnostics · Tier: ${tierLabel}` : "System & Diagnostics"}
+              </TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger
@@ -335,18 +375,6 @@ export default function App() {
             </div>
           ) : (
             <div className="h-full overflow-hidden">
-              <div className={tab === "system" ? "h-full overflow-hidden" : "hidden"}>
-                <SystemDashboard
-                  systemInfo={systemInfo}
-                  remoteStatus={remoteStatus}
-                  onRefresh={() => {
-                    void fetchSystemInfo();
-                    void remoteStatus.refresh();
-                  }}
-                  onNavigate={(next) => navigate(defaultRouteForTab(next))}
-                  onOpenRemoteSettings={() => openSettings("remote")}
-                />
-              </div>
               {visitedTabs.has("datasets") && (
                 <div className={tab === "datasets" ? "h-full overflow-hidden" : "hidden"}>
                   <Suspense fallback={<WorkspaceFallback />}>
@@ -388,9 +416,24 @@ export default function App() {
           systemInfo={systemInfo}
           connected={backendStatus.state === "ready"}
           remoteStatus={remoteStatus}
+          systemDrawerOpen={systemDrawerOpen}
+          onOpenSystemDrawer={() => setSystemDrawerOpen((v) => !v)}
           onOpenRemoteSettings={() => openSettings("remote")}
         />
       </div>
+      <Suspense fallback={null}>
+        <SystemDiagnosticsDrawer
+          open={systemDrawerOpen}
+          onOpenChange={setSystemDrawerOpen}
+          systemInfo={systemInfo}
+          remoteStatus={remoteStatus}
+          onRefresh={() => {
+            void fetchSystemInfo();
+            void remoteStatus.refresh();
+          }}
+          onOpenRemoteSettings={() => openSettings("remote")}
+        />
+      </Suspense>
       {settingsOpen && (
         <Suspense fallback={null}>
           <SettingsModal
@@ -414,6 +457,7 @@ export default function App() {
         connected={backendStatus.state === "ready"}
         onNavigateRoute={navigate}
         onOpenDatasetTaskAction={(action) => setDatasetTaskAction({ ...action, nonce: Date.now() })}
+        onOpenSystemDrawer={() => setSystemDrawerOpen(true)}
       />
       <CloseGuardDialog backendStatus={backendStatus} />
       <Toaster theme={resolvedTheme} position="top-right" offset={{ top: 56, right: 16 }} />

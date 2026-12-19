@@ -1,6 +1,6 @@
-export type StudioTab = "system" | "datasets" | "training";
+export type StudioTab = "datasets" | "training";
 
-const STUDIO_TABS: readonly StudioTab[] = ["system", "datasets", "training"];
+const STUDIO_TABS: readonly StudioTab[] = ["datasets", "training"];
 
 export const UI_STORAGE_KEYS = {
   tab: "lora-studio:tab",

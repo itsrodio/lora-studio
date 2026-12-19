@@ -18,6 +18,7 @@ export function useActiveJobs(
   connected: boolean,
   onNavigateRoute: (route: StudioRoute) => void,
   onOpenDatasetTaskAction?: (action: Omit<DatasetTaskAction, "nonce">) => void,
+  onOpenSystemDrawer?: () => void,
 ) {
   const [tasks, setTasks] = useState<ActiveTaskInfo[]>([]);
   const [stoppingKeys, setStoppingKeys] = useState<Set<string>>(() => new Set());
@@ -36,13 +37,18 @@ export function useActiveJobs(
 
   const navigateToTask = useCallback(
     (task: ActiveTaskInfo) => {
-      onNavigateRoute(taskToStudioRoute(task));
+      const targetRoute = taskToStudioRoute(task);
+      if (targetRoute) {
+        onNavigateRoute(targetRoute);
+      } else {
+        onOpenSystemDrawer?.();
+      }
       const action = taskToDatasetAction(task);
       if (action) {
         onOpenDatasetTaskAction?.(action);
       }
     },
-    [onNavigateRoute, onOpenDatasetTaskAction],
+    [onNavigateRoute, onOpenDatasetTaskAction, onOpenSystemDrawer],
   );
 
   const notifyTaskEnded = useCallback(

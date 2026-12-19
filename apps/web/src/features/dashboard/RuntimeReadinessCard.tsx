@@ -161,6 +161,7 @@ interface RuntimeReadinessCardProps {
   systemInfo: SystemInfoResponse;
   installStatus: RuntimeInstallStatus | null;
   engineInstallStatus: TrainingEngineInstallStatus | null;
+  compact?: boolean;
   onInstallVlm: () => void;
   onInstallEngine: () => void;
   onStopEngineInstall: () => void;
@@ -172,6 +173,7 @@ export function RuntimeReadinessCard({
   systemInfo,
   installStatus,
   engineInstallStatus,
+  compact = false,
   onInstallVlm,
   onInstallEngine,
   onStopEngineInstall,
@@ -278,7 +280,11 @@ export function RuntimeReadinessCard({
           />
         )}
 
-        <ItemGroup className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ItemGroup
+          className={
+            compact ? "grid gap-3 sm:grid-cols-2" : "grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+          }
+        >
           {buildRuntimeEntries(env, primaryGpuVendor).map((entry) => (
             <Item
               key={entry.label}
