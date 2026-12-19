@@ -39,17 +39,25 @@ class UpscaleManager(BaseDatasetWorkerManager[UpscaleJobStatus]):
             selected = set(req.item_ids)
             all_items = [it for it in all_items if it.id in selected]
 
-        threshold = req.min_short_side or low_res_threshold(ds.target_resolution)
+        default_threshold = low_res_threshold(ds.target_resolution)
+        threshold = req.min_short_side or default_threshold
         if req.only_low_res:
-            target_items = [
-                it
-                for it in all_items
-                if min(it.effective_width, it.effective_height)
-                < bucket_low_res_threshold(
-                    assign_bucket(it.width, it.height, ds.target_resolution, it.crop)[0],
-                    threshold,
-                )
-            ]
+            if threshold > default_threshold:
+                target_items = [
+                    it
+                    for it in all_items
+                    if min(it.effective_width, it.effective_height) < threshold
+                ]
+            else:
+                target_items = [
+                    it
+                    for it in all_items
+                    if min(it.effective_width, it.effective_height)
+                    < bucket_low_res_threshold(
+                        assign_bucket(it.width, it.height, ds.target_resolution, it.crop)[0],
+                        threshold,
+                    )
+                ]
         else:
             target_items = all_items
 
