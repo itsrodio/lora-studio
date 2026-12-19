@@ -7,7 +7,6 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { TrainingEngineCard } from "@/features/training/TrainingEngineCard";
 import { TrainingMonitor } from "@/features/training/TrainingMonitor";
-import { TrainingPreflightCard } from "@/features/training/TrainingPreflightCard";
 import type { RemoteServerStatusState } from "@/hooks/useRemoteServerStatus";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import { isHeadlessWebRuntime } from "@/lib/backend-lifecycle";
@@ -15,8 +14,10 @@ import type { StudioRoute } from "@/lib/router";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 import { recommendStepsForDataset } from "./studio/trainingConfigHelpers";
 import { ExecutionTargetCard } from "./studio/ExecutionTargetCard";
+import { TrainingAdvancedSection } from "./studio/TrainingAdvancedSection";
 import { TrainingHyperparamsCard } from "./studio/TrainingHyperparamsCard";
 import { TrainingIdentityCard } from "./studio/TrainingIdentityCard";
+import { TrainingLaunchSidebar } from "./studio/TrainingLaunchSidebar";
 import { TrainingProfileCard } from "./studio/TrainingProfileCard";
 import { TrainingRunsSidebar } from "./studio/TrainingRunsSidebar";
 import { TrainingSamplesCard } from "./studio/TrainingSamplesCard";
@@ -46,6 +47,7 @@ export function TrainingStudio({
 }: TrainingStudioProps) {
   const isMdUp = useMediaQuery("(min-width: 768px)", true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [advancedOverride, setAdvancedOverride] = useState<boolean | null>(null);
   const appliedSmartDefaultRef = useRef(false);
 
   const leftPanel = useSyncedResizablePanel({
@@ -85,6 +87,19 @@ export function TrainingStudio({
     selectedBaseModel?.default_steps ?? 1000,
   );
   const isMonitorMode = studio.mode === "monitor" && Boolean(selectedJob);
+  const advancedOpen = advancedOverride ?? !caps.hideUnsupported;
+  const canStart =
+    studio.preflight !== null
+      ? studio.preflight.can_start
+      : Boolean(selectedDataset && selectedDataset.tagged_count > 0);
+  const isRemoteTarget = studio.config.engine === "remote";
+  const remoteGpu = remoteStatus?.probe?.gpus?.[0];
+  const availableVramMb = isRemoteTarget
+    ? (remoteGpu?.vram_total_mb ?? 0)
+    : (studio.presetsData?.detected_vram_mb ?? 0);
+  const targetLabel = isRemoteTarget
+    ? (remoteGpu?.name ?? "Remote GPU")
+    : (studio.presetsData?.detected_gpu ?? "CPU mode");
 
   const leftSidebarContent = (
     <TrainingRunsSidebar
@@ -113,18 +128,14 @@ export function TrainingStudio({
         config={studio.config}
         remoteProbe={remoteStatus?.probe ?? null}
         starting={studio.starting}
-        canStart={
-          studio.preflight !== null
-            ? studio.preflight.can_start
-            : Boolean(selectedDataset && selectedDataset.tagged_count > 0)
-        }
+        canStart={canStart}
         onNewRun={studio.openConfigureMode}
         onSelectJob={studio.openMonitorJob}
         onPreviewYaml={() => void studio.handlePreviewYaml(caps.effectiveConfig)}
       />
 
       <ScrollArea className="min-h-0 flex-1">
-        <div className="mx-auto max-w-5xl p-4 sm:p-6">
+        <div className="mx-auto max-w-6xl p-4 sm:p-6">
           {isMonitorMode && selectedJob ? (
             <TrainingMonitor
               key={selectedJob.id}
@@ -139,115 +150,151 @@ export function TrainingStudio({
             <form
               id="training-config-form"
               onSubmit={(e) => void studio.handleStartTraining(e, caps.effectiveConfig)}
-              className="space-y-5"
+              className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start xl:grid-cols-[minmax(0,1fr)_360px]"
             >
-              {studio.error && (
-                <Alert variant="destructive">
-                  <AlertDescription className="text-xs">{studio.error}</AlertDescription>
-                </Alert>
-              )}
+              <div className="min-w-0 space-y-5">
+                {studio.error && (
+                  <Alert variant="destructive">
+                    <AlertDescription className="text-xs">{studio.error}</AlertDescription>
+                  </Alert>
+                )}
 
-              {!isHeadlessWebRuntime() && (
-                <ExecutionTargetCard
+                {!isHeadlessWebRuntime() && (
+                  <ExecutionTargetCard
+                    config={studio.config}
+                    remoteConfig={remoteStatus?.config ?? studio.remoteConfig}
+                    remoteProbe={remoteStatus?.probe ?? null}
+                    hasLocalGpu={(caps.capabilities?.hardware.gpu_vendor ?? "cpu") !== "cpu"}
+                    onSelectTarget={(target) => {
+                      studio.setConfig((prev) => ({
+                        ...prev,
+                        engine: target === "remote" ? "remote" : undefined,
+                        dry_run:
+                          target === "remote" ? false : !studio.presetsData?.engine_health?.ready,
+                      }));
+                    }}
+                    onOpenSettings={onOpenSettings}
+                  />
+                )}
+
+                {studio.config.engine !== "remote" && (
+                  <TrainingEngineCard
+                    initialHealth={studio.presetsData?.engine_health ?? null}
+                    customPath={studio.config.ai_toolkit_path ?? undefined}
+                    onHealthChanged={studio.handleEngineHealthChanged}
+                  />
+                )}
+
+                <TrainingProfileCard
+                  hideUnsupported={caps.hideUnsupported}
+                  activeTrainingProfile={caps.activeTrainingProfile}
+                  qualityTier={caps.qualityTier}
+                  onQualityTierChange={caps.handleQualityTierChange}
+                  hardware={caps.capabilities?.hardware}
+                  presetsData={studio.presetsData}
+                  selectedBaseModelName={selectedBaseModel?.name}
+                  effectiveBaseModel={caps.effectiveBaseModel}
+                  effectiveDtype={caps.effectiveDtype}
+                  effectiveOptimizer={caps.effectiveOptimizer}
                   config={studio.config}
-                  remoteConfig={remoteStatus?.config ?? studio.remoteConfig}
-                  remoteProbe={remoteStatus?.probe ?? null}
-                  hasLocalGpu={(caps.capabilities?.hardware.gpu_vendor ?? "cpu") !== "cpu"}
-                  onSelectTarget={(target) => {
-                    studio.setConfig((prev) => ({
-                      ...prev,
-                      engine: target === "remote" ? "remote" : undefined,
-                      dry_run:
-                        target === "remote" ? false : !studio.presetsData?.engine_health?.ready,
-                    }));
-                  }}
+                  visiblePresets={caps.filteredPresets.visible}
+                  activePresetId={studio.activePresetId}
+                  presetCapMap={caps.presetCapMap}
+                  onApplyPreset={studio.applyPreset}
+                  headerNotice={
+                    studio.config.engine !== "remote" ? (
+                      <HardwareFilterNotice
+                        variant="inline"
+                        hardware={caps.capabilities?.hardware}
+                        hideUnsupported={caps.hideUnsupported}
+                        hiddenCount={caps.totalHiddenCount}
+                        unsupportedCount={caps.totalUnsupportedCount}
+                        onOpenSettings={onOpenSettings}
+                      />
+                    ) : undefined
+                  }
+                />
+
+                <TrainingIdentityCard
+                  config={studio.config}
+                  setConfig={studio.setConfig}
+                  datasets={studio.datasets}
+                  selectedDataset={selectedDataset}
+                  models={studio.presetsData?.models ?? []}
+                  visibleModels={caps.filteredModels.visible}
+                  indexedModels={studio.indexedModels}
+                  effectiveBaseModel={caps.effectiveBaseModel}
+                  selectedBaseModel={selectedBaseModel}
+                  baseModelCapMap={caps.baseModelCapMap}
+                  selectedModelCap={caps.selectedModelCap}
                   onOpenSettings={onOpenSettings}
                 />
-              )}
 
-              {studio.config.engine !== "remote" && (
-                <TrainingEngineCard
-                  initialHealth={studio.presetsData?.engine_health ?? null}
-                  customPath={studio.config.ai_toolkit_path ?? undefined}
-                  onHealthChanged={studio.handleEngineHealthChanged}
-                />
-              )}
+                <TrainingAdvancedSection
+                  open={advancedOpen}
+                  onOpenChange={setAdvancedOverride}
+                  config={studio.config}
+                  effectiveOptimizer={caps.effectiveOptimizer}
+                  effectiveDtype={caps.effectiveDtype}
+                >
+                  <TrainingHyperparamsCard
+                    config={studio.config}
+                    setConfig={studio.setConfig}
+                    recommendedSteps={recommendedSteps}
+                    hideUnsupported={caps.hideUnsupported}
+                    effectiveOptimizer={caps.effectiveOptimizer}
+                    effectiveDtype={caps.effectiveDtype}
+                    visibleOptimizers={caps.filteredOptimizers.visible}
+                    visibleDtypes={caps.filteredDtypes.visible}
+                    optimizerCapMap={caps.optimizerCapMap}
+                    dtypeCapMap={caps.dtypeCapMap}
+                    selectedOptimizerCap={caps.selectedOptimizerCap}
+                    selectedDtypeCap={caps.selectedDtypeCap}
+                    headerNotice={
+                      studio.config.engine !== "remote" ? (
+                        <HardwareFilterNotice
+                          variant="inline"
+                          hardware={caps.capabilities?.hardware}
+                          hideUnsupported={caps.hideUnsupported}
+                          hiddenCount={
+                            caps.filteredOptimizers.hiddenCount + caps.filteredDtypes.hiddenCount
+                          }
+                          unsupportedCount={
+                            caps.filteredOptimizers.unsupportedCount +
+                            caps.filteredDtypes.unsupportedCount
+                          }
+                          onOpenSettings={onOpenSettings}
+                        />
+                      ) : undefined
+                    }
+                  />
 
-              <TrainingProfileCard
-                hideUnsupported={caps.hideUnsupported}
-                activeTrainingProfile={caps.activeTrainingProfile}
-                qualityTier={caps.qualityTier}
-                onQualityTierChange={caps.handleQualityTierChange}
-                hardware={caps.capabilities?.hardware}
-                presetsData={studio.presetsData}
-                selectedBaseModelName={selectedBaseModel?.name}
-                effectiveBaseModel={caps.effectiveBaseModel}
-                effectiveDtype={caps.effectiveDtype}
-                effectiveOptimizer={caps.effectiveOptimizer}
+                  <TrainingSamplesCard
+                    config={studio.config}
+                    setConfig={studio.setConfig}
+                    effectivePromptsText={studio.effectivePromptsText}
+                    customPromptsText={studio.customPromptsText}
+                    onPromptsChange={studio.setCustomPromptsText}
+                    defaultToolkitPath={studio.presetsData?.ai_toolkit_path}
+                  />
+                </TrainingAdvancedSection>
+              </div>
+
+              <TrainingLaunchSidebar
                 config={studio.config}
-                visiblePresets={caps.filteredPresets.visible}
-                activePresetId={studio.activePresetId}
-                presetCapMap={caps.presetCapMap}
-                onApplyPreset={studio.applyPreset}
-                headerNotice={
-                  studio.config.engine !== "remote" ? (
-                    <HardwareFilterNotice
-                      variant="inline"
-                      hardware={caps.capabilities?.hardware}
-                      hideUnsupported={caps.hideUnsupported}
-                      hiddenCount={caps.totalHiddenCount}
-                      unsupportedCount={caps.totalUnsupportedCount}
-                      onOpenSettings={onOpenSettings}
-                    />
-                  ) : undefined
-                }
-              />
-
-              <TrainingIdentityCard
-                config={studio.config}
-                setConfig={studio.setConfig}
-                datasets={studio.datasets}
+                effectiveConfig={caps.effectiveConfig}
                 selectedDataset={selectedDataset}
-                models={studio.presetsData?.models ?? []}
-                visibleModels={caps.filteredModels.visible}
-                indexedModels={studio.indexedModels}
-                effectiveBaseModel={caps.effectiveBaseModel}
                 selectedBaseModel={selectedBaseModel}
-                baseModelCapMap={caps.baseModelCapMap}
-                selectedModelCap={caps.selectedModelCap}
-                onOpenSettings={onOpenSettings}
-              />
-
-              <TrainingPreflightCard
-                config={caps.effectiveConfig}
+                preflight={studio.preflight}
                 refreshSignal={studio.engineRefreshNonce + settingsVersion}
+                availableVramMb={availableVramMb}
+                targetLabel={targetLabel}
+                starting={studio.starting}
+                canStart={canStart}
                 onPreflightChange={studio.setPreflight}
                 onOpenSettings={onOpenSettings}
-                onAction={studio.handlePreflightAction}
-              />
-
-              <TrainingHyperparamsCard
-                config={studio.config}
-                setConfig={studio.setConfig}
-                recommendedSteps={recommendedSteps}
-                hideUnsupported={caps.hideUnsupported}
-                effectiveOptimizer={caps.effectiveOptimizer}
-                effectiveDtype={caps.effectiveDtype}
-                visibleOptimizers={caps.filteredOptimizers.visible}
-                visibleDtypes={caps.filteredDtypes.visible}
-                optimizerCapMap={caps.optimizerCapMap}
-                dtypeCapMap={caps.dtypeCapMap}
-                selectedOptimizerCap={caps.selectedOptimizerCap}
-                selectedDtypeCap={caps.selectedDtypeCap}
-              />
-
-              <TrainingSamplesCard
-                config={studio.config}
-                setConfig={studio.setConfig}
-                effectivePromptsText={studio.effectivePromptsText}
-                customPromptsText={studio.customPromptsText}
-                onPromptsChange={studio.setCustomPromptsText}
-                defaultToolkitPath={studio.presetsData?.ai_toolkit_path}
+                onPreflightAction={studio.handlePreflightAction}
+                onPreviewYaml={() => void studio.handlePreviewYaml(caps.effectiveConfig)}
               />
             </form>
           )}

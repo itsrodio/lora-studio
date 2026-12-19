@@ -215,7 +215,7 @@ export function TrainingWorkspaceToolbar({
             <span className="sm:hidden">New</span>
           </Button>
         ) : (
-          <>
+          <div className="flex items-center gap-1.5 lg:hidden">
             <Button type="button" size="sm" variant="outline" onClick={onPreviewYaml}>
               <FileCode2 className="size-3.5" />
               <span className="hidden sm:inline">Preview YAML</span>
@@ -230,7 +230,7 @@ export function TrainingWorkspaceToolbar({
               {starting ? <Spinner className="size-3.5" /> : <Play className="size-3.5" />}
               {starting ? "Launching..." : "Start Training"}
             </Button>
-          </>
+          </div>
         )}
       </div>
     </div>

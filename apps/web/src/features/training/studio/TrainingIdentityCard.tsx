@@ -12,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ModelSelectItemContent, ModelSelectValue } from "@/features/dataset/ModelOptionRow";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import type {
   BaseModelOption,
@@ -21,6 +22,7 @@ import type {
   TrainingConfig,
 } from "@/lib/api";
 import { CustomModelSourceField } from "./CustomModelSourceField";
+import { buildBaseModelChips, formatBaseModelDisplayName } from "./trainingConfigHelpers";
 
 type BaseModelGroupKey = NonNullable<BaseModelOption["group"]>;
 
@@ -149,34 +151,36 @@ export function TrainingIdentityCard({
             >
               <SelectTrigger id="train-base-model" className="w-full">
                 <SelectValue>
-                  {selectedBaseModel
-                    ? `${selectedBaseModel.name} (min ${selectedBaseModel.min_vram_gb} GB${selectedBaseModel.approx_size_gb ? ` · ~${selectedBaseModel.approx_size_gb} GB` : ""}${selectedBaseModel.gated ? " · Gated" : ""})`
-                    : effectiveBaseModel}
+                  {selectedBaseModel ? (
+                    <ModelSelectValue
+                      name={formatBaseModelDisplayName(selectedBaseModel)}
+                      chips={buildBaseModelChips(selectedBaseModel, selectedModelCap)}
+                    />
+                  ) : (
+                    effectiveBaseModel
+                  )}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent
+                align="start"
+                className="w-auto min-w-(--anchor-width) max-w-[min(34rem,calc(100vw-2rem))]"
+              >
                 {BASE_MODEL_GROUP_ORDER.map((group) => {
                   const groupItems = visibleModels.filter((m) => (m.group ?? "sdxl") === group);
                   if (groupItems.length === 0) return null;
                   return (
                     <SelectGroup key={group}>
                       <SelectLabel>{BASE_MODEL_GROUP_LABELS[group]}</SelectLabel>
-                      {groupItems.map((m) => {
-                        const cap = baseModelCapMap.get(m.id);
-                        const tag =
-                          cap?.support === "unsupported"
-                            ? " · Unsupported"
-                            : cap?.support === "warning"
-                              ? " · Tight fit"
-                              : "";
-                        return (
-                          <SelectItem key={m.id} value={m.id}>
-                            {m.name} (min {m.min_vram_gb} GB
-                            {m.approx_size_gb ? ` · ~${m.approx_size_gb} GB` : ""}
-                            {m.gated ? " · Gated" : ""}){tag}
-                          </SelectItem>
-                        );
-                      })}
+                      {groupItems.map((m) => (
+                        <SelectItem key={m.id} value={m.id}>
+                          <ModelSelectItemContent
+                            name={formatBaseModelDisplayName(m)}
+                            chips={buildBaseModelChips(m, baseModelCapMap.get(m.id), {
+                              includeSize: true,
+                            })}
+                          />
+                        </SelectItem>
+                      ))}
                     </SelectGroup>
                   );
                 })}
