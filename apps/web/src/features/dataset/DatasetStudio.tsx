@@ -434,6 +434,8 @@ export function DatasetStudio({
       ) : (
         <>
           <DatasetSubbar
+            datasets={data.datasets}
+            activeDatasetId={data.activeDataset.id}
             datasetName={data.activeDataset.name}
             triggerWord={data.activeDataset.trigger_word}
             itemCount={data.items.length}
@@ -444,8 +446,9 @@ export function DatasetStudio({
             activeTagFilter={data.activeTagFilter}
             hasActiveFilters={hasActiveFilters}
             sortBy={data.sortBy}
+            onSelectDataset={(id) => navigateToDataset(id)}
+            onCreateDataset={() => modalState.setCreateOpen(true)}
             onCloseDataset={closeDataset}
-            onBackToGallery={() => navigateDatasetView("gallery")}
             onEditDataset={() => modalState.setEditDatasetTarget(data.activeDataset)}
             onToggleSelectAll={() =>
               selection.setSelectedIds(

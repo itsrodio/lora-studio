@@ -107,6 +107,7 @@ export function TrainingStudio({
           else setMobileSidebarOpen((v) => !v);
         }}
         isMonitorMode={isMonitorMode}
+        jobs={studio.jobs}
         selectedJob={selectedJob}
         presetsData={studio.presetsData}
         config={studio.config}
@@ -118,6 +119,7 @@ export function TrainingStudio({
             : Boolean(selectedDataset && selectedDataset.tagged_count > 0)
         }
         onNewRun={studio.openConfigureMode}
+        onSelectJob={studio.openMonitorJob}
         onPreviewYaml={() => void studio.handlePreviewYaml(caps.effectiveConfig)}
       />
 

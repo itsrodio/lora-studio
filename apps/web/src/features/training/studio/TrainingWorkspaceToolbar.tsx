@@ -1,6 +1,24 @@
-import { ArrowLeft, FileCode2, Flame, PanelLeft, Play, Plus } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  FileCode2,
+  Flame,
+  PanelLeft,
+  Play,
+  Plus,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
@@ -12,12 +30,14 @@ import type {
   TrainingPresetsResponse,
 } from "@/lib/api";
 import { formatGb } from "@/lib/format";
+import { statusDotClass } from "./trainingConfigHelpers";
 
 interface TrainingWorkspaceToolbarProps {
   isSidebarOpen: boolean;
   isDesktopSidebarOpen: boolean;
   onToggleSidebar: () => void;
   isMonitorMode: boolean;
+  jobs: TrainingJob[];
   selectedJob: TrainingJob | null;
   presetsData: TrainingPresetsResponse | null;
   config?: TrainingConfig;
@@ -25,6 +45,7 @@ interface TrainingWorkspaceToolbarProps {
   starting: boolean;
   canStart: boolean;
   onNewRun: () => void;
+  onSelectJob: (jobId: string) => void;
   onPreviewYaml: () => void;
 }
 
@@ -33,6 +54,7 @@ export function TrainingWorkspaceToolbar({
   isDesktopSidebarOpen,
   onToggleSidebar,
   isMonitorMode,
+  jobs,
   selectedJob,
   presetsData,
   config,
@@ -40,6 +62,7 @@ export function TrainingWorkspaceToolbar({
   starting,
   canStart,
   onNewRun,
+  onSelectJob,
   onPreviewYaml,
 }: TrainingWorkspaceToolbarProps) {
   return (
@@ -87,9 +110,71 @@ export function TrainingWorkspaceToolbar({
           </>
         )}
 
-        <Flame className="size-4 shrink-0 text-amber-500" />
-        <h1 className="truncate text-sm font-semibold tracking-tight">
-          {isMonitorMode && selectedJob ? selectedJob.name : "New Photo LoRA Run"}
+        <h1 className="flex min-w-0 items-center">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  className="inline-flex min-w-0 max-w-60 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:max-w-xs"
+                  aria-label="Switch training run"
+                />
+              }
+            >
+              <Flame className="size-4 shrink-0 text-amber-500" aria-hidden="true" />
+              <span className="truncate text-sm font-semibold tracking-tight">
+                {isMonitorMode && selectedJob ? selectedJob.name : "New Photo LoRA Run"}
+              </span>
+              <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" sideOffset={6} className="w-72">
+              <DropdownMenuItem
+                onClick={onNewRun}
+                className="flex items-center justify-between gap-2 text-xs"
+              >
+                <span className="flex items-center gap-2">
+                  <Plus className="size-3.5 text-primary" />
+                  <span className={!isMonitorMode ? "font-semibold" : ""}>New Photo LoRA Run</span>
+                </span>
+                {!isMonitorMode && <Check className="size-3.5 text-primary" />}
+              </DropdownMenuItem>
+              {jobs.length > 0 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="text-[11px]">
+                      Training Runs ({jobs.length})
+                    </DropdownMenuLabel>
+                    {jobs.map((job) => {
+                      const active = isMonitorMode && selectedJob?.id === job.id;
+                      return (
+                        <DropdownMenuItem
+                          key={job.id}
+                          onClick={() => onSelectJob(job.id)}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="flex min-w-0 flex-1 items-center gap-2">
+                            <span
+                              className={`inline-block size-1.5 shrink-0 rounded-full ${statusDotClass(job.status)}`}
+                            />
+                            <span className={`truncate ${active ? "font-semibold" : ""}`}>
+                              {job.name}
+                            </span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            <span className="text-[11px] tabular-nums text-muted-foreground">
+                              {job.current_step}/{job.total_steps}
+                            </span>
+                            {active && <Check className="size-3.5 text-primary" />}
+                          </span>
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuGroup>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </h1>
         {isMonitorMode && selectedJob ? (
           <Badge
