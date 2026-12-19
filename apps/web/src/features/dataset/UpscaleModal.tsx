@@ -1,5 +1,5 @@
 import { Columns2, Maximize2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -34,6 +34,10 @@ import {
   UPSCALE_TASK_PRESETS,
   type UpscaleTaskPresetId,
 } from "@/features/dataset/upscale/upscaleOptions";
+import {
+  readDatasetWorkerPrefs,
+  writeDatasetWorkerPrefs,
+} from "@/features/dataset/workerPrefsStorage";
 import {
   WorkerEmptyTargetsNotice,
   WorkerJobProgressCard,
@@ -79,16 +83,43 @@ export function UpscaleModal({
   onItemUpdated,
   onCompleted,
 }: UpscaleModalProps) {
-  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
-  const [manualModel, setManualModel] = useState<NonNullable<UpscaleStartRequest["model"]> | null>(
-    null,
+  const savedPrefs = useMemo(() => readDatasetWorkerPrefs(datasetId).upscale, [datasetId]);
+  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>(
+    savedPrefs?.qualityTier ?? "quality",
   );
-  const [manualScale, setManualScale] = useState<number | null>(null);
+  const [manualModel, setManualModel] = useState<NonNullable<UpscaleStartRequest["model"]> | null>(
+    savedPrefs?.manualModel ?? null,
+  );
+  const [manualScale, setManualScale] = useState<number | null>(savedPrefs?.manualScale ?? null);
   const [onlyLowRes, setOnlyLowRes] = useState(!defaultOnlySelected);
-  const [minShortSide, setMinShortSide] = useState<number>(defaultThreshold);
+  const [minShortSide, setMinShortSide] = useState<number>(
+    savedPrefs?.customMinShortSide ?? defaultThreshold,
+  );
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
-  const [activePresetId, setActivePresetId] = useState<UpscaleTaskPresetId | null>(null);
+  const [activePresetId, setActivePresetId] = useState<UpscaleTaskPresetId | null>(
+    savedPrefs?.activePresetId ?? null,
+  );
   const [isStarting, setIsStarting] = useState(false);
+
+  useEffect(() => {
+    writeDatasetWorkerPrefs(datasetId, {
+      upscale: {
+        qualityTier,
+        activePresetId,
+        manualModel,
+        manualScale,
+        customMinShortSide: minShortSide === defaultThreshold ? null : minShortSide,
+      },
+    });
+  }, [
+    activePresetId,
+    datasetId,
+    defaultThreshold,
+    manualModel,
+    manualScale,
+    minShortSide,
+    qualityTier,
+  ]);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
 
@@ -112,7 +143,20 @@ export function UpscaleModal({
       ? desiredModel
       : (pickRecommendedOption(filteredModels.visible, modelCapMap) ?? desiredModel)
   ) as NonNullable<UpscaleStartRequest["model"]>;
-  const effectiveScale = manualScale ?? activeProfile?.scale ?? 2;
+  const targets = useMemo(
+    () =>
+      computeUpscaleTargets({
+        items,
+        onlySelected,
+        selectedIds,
+        onlyLowRes,
+        minShortSide,
+        defaultThreshold,
+        fallbackLowResCount: lowResCount,
+      }),
+    [defaultThreshold, items, lowResCount, minShortSide, onlyLowRes, onlySelected, selectedIds],
+  );
+  const effectiveScale = manualScale ?? targets.recommendedScale;
   const selectedModelCap = modelCapMap.get(effectiveModel);
   const selectedModelOption = UPSCALE_MODELS.find((o) => o.value === effectiveModel);
 
@@ -133,7 +177,7 @@ export function UpscaleModal({
     setActivePresetId(id);
     const nextModel = pickFirstVisibleModel(preset.preferredModels, filteredModels.visible);
     if (nextModel) setManualModel(nextModel);
-    setManualScale(preset.scale);
+    setManualScale(null);
   };
 
   const {
@@ -163,7 +207,6 @@ export function UpscaleModal({
     if (open) {
       setOnlySelected(defaultOnlySelected && selectedIds.length > 0);
       setOnlyLowRes(!defaultOnlySelected);
-      setMinShortSide(defaultThreshold);
       setError(null);
     }
   }
@@ -171,20 +214,6 @@ export function UpscaleModal({
   const clearEmptyStatus = () => {
     setJobStatus((prev) => (prev?.status === "completed" && prev.total === 0 ? null : prev));
   };
-
-  const targets = useMemo(
-    () =>
-      computeUpscaleTargets({
-        items,
-        onlySelected,
-        selectedIds,
-        onlyLowRes,
-        minShortSide,
-        defaultThreshold,
-        fallbackLowResCount: lowResCount,
-      }),
-    [defaultThreshold, items, lowResCount, minShortSide, onlyLowRes, onlySelected, selectedIds],
-  );
 
   const handleStart = async () => {
     if (isStarting) return;
@@ -344,19 +373,27 @@ export function UpscaleModal({
                 value={String(effectiveScale)}
                 onValueChange={(v) => {
                   if (v) {
-                    setManualScale(Number(v));
-                    setActivePresetId(null);
+                    const next = Number(v);
+                    setManualScale(next === targets.recommendedScale ? null : next);
                   }
                 }}
                 disabled={isRunning}
               >
                 <SelectTrigger id="upscale-scale" className="w-full">
-                  <SelectValue>{effectiveScale}× Resolution</SelectValue>
+                  <SelectValue>
+                    {effectiveScale}× Resolution{manualScale === null ? " (Auto)" : ""}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="2">2× Resolution (Recommended)</SelectItem>
-                  <SelectItem value="3">3× Resolution</SelectItem>
-                  <SelectItem value="4">4× Resolution</SelectItem>
+                  <SelectItem value="2">
+                    2× Resolution{targets.recommendedScale === 2 ? " (Recommended)" : ""}
+                  </SelectItem>
+                  <SelectItem value="3">
+                    3× Resolution{targets.recommendedScale === 3 ? " (Recommended)" : ""}
+                  </SelectItem>
+                  <SelectItem value="4">
+                    4× Resolution{targets.recommendedScale === 4 ? " (Recommended)" : ""}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </Field>

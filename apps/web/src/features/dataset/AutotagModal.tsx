@@ -1,5 +1,5 @@
 import { Sparkles } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -12,6 +12,10 @@ import {
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { pickFirstVisibleModel } from "@/features/dataset/modelOptionHelpers";
+import {
+  readDatasetWorkerPrefs,
+  writeDatasetWorkerPrefs,
+} from "@/features/dataset/workerPrefsStorage";
 import {
   WorkerEmptyTargetsNotice,
   WorkerJobProgressCard,
@@ -57,24 +61,84 @@ export function AutotagModal({
   onItemUpdated,
   onCompleted,
 }: AutotagModalProps) {
-  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
-  const [manualModel, setManualModel] = useState<AutotagStartRequest["model"] | null>(null);
-  const [manualQuant, setManualQuant] = useState<AutotagStartRequest["quantization"] | null>(null);
-  const [promptStyle, setPromptStyle] = useState<AutotagStartRequest["prompt_style"]>("detailed");
+  const savedPrefs = useMemo(() => readDatasetWorkerPrefs(datasetId).autotag, [datasetId]);
+  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>(
+    savedPrefs?.qualityTier ?? "quality",
+  );
+  const [manualModel, setManualModel] = useState<AutotagStartRequest["model"] | null>(
+    savedPrefs?.manualModel ?? null,
+  );
+  const [manualQuant, setManualQuant] = useState<AutotagStartRequest["quantization"] | null>(
+    savedPrefs?.manualQuant ?? null,
+  );
+  const [promptStyle, setPromptStyle] = useState<AutotagStartRequest["prompt_style"]>(
+    savedPrefs?.promptStyle ?? "detailed",
+  );
   const [triggerWord, setTriggerWord] = useState(defaultTriggerWord);
-  const [overwriteExisting, setOverwriteExisting] = useState(false);
-  const [cleanVlmFiller, setCleanVlmFiller] = useState(true);
-  const [ignoreTraits, setIgnoreTraits] = useState("");
-  const [customPrompt, setCustomPrompt] = useState("");
+  const [overwriteExisting, setOverwriteExisting] = useState(
+    savedPrefs?.overwriteExisting ?? false,
+  );
+  const [cleanVlmFiller, setCleanVlmFiller] = useState(savedPrefs?.cleanVlmFiller ?? true);
+  const [ignoreTraits, setIgnoreTraits] = useState(savedPrefs?.ignoreTraits ?? "");
+  const [customPrompt, setCustomPrompt] = useState(savedPrefs?.customPrompt ?? "");
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
-  const [activePresetId, setActivePresetId] = useState<AutotagTaskPresetId | null>(null);
+  const [activePresetId, setActivePresetId] = useState<AutotagTaskPresetId | null>(
+    savedPrefs?.activePresetId ?? null,
+  );
   const [fineTuneOverride, setFineTuneOverride] = useState<boolean | null>(null);
   const [isStarting, setIsStarting] = useState(false);
-  const [wd14GeneralThreshold, setWd14GeneralThreshold] = useState(0.35);
-  const [wd14CharacterThreshold, setWd14CharacterThreshold] = useState(0.85);
-  const [wd14ReplaceUnderscores, setWd14ReplaceUnderscores] = useState(true);
-  const [wd14IncludeCharacterTags, setWd14IncludeCharacterTags] = useState(true);
-  const [wd14IncludeRatingTags, setWd14IncludeRatingTags] = useState(false);
+  const [wd14GeneralThreshold, setWd14GeneralThreshold] = useState(
+    savedPrefs?.wd14GeneralThreshold ?? 0.35,
+  );
+  const [wd14CharacterThreshold, setWd14CharacterThreshold] = useState(
+    savedPrefs?.wd14CharacterThreshold ?? 0.85,
+  );
+  const [wd14ReplaceUnderscores, setWd14ReplaceUnderscores] = useState(
+    savedPrefs?.wd14ReplaceUnderscores ?? true,
+  );
+  const [wd14IncludeCharacterTags, setWd14IncludeCharacterTags] = useState(
+    savedPrefs?.wd14IncludeCharacterTags ?? true,
+  );
+  const [wd14IncludeRatingTags, setWd14IncludeRatingTags] = useState(
+    savedPrefs?.wd14IncludeRatingTags ?? false,
+  );
+
+  useEffect(() => {
+    writeDatasetWorkerPrefs(datasetId, {
+      autotag: {
+        qualityTier,
+        activePresetId,
+        manualModel,
+        manualQuant,
+        promptStyle,
+        cleanVlmFiller,
+        ignoreTraits,
+        customPrompt,
+        overwriteExisting,
+        wd14GeneralThreshold,
+        wd14CharacterThreshold,
+        wd14ReplaceUnderscores,
+        wd14IncludeCharacterTags,
+        wd14IncludeRatingTags,
+      },
+    });
+  }, [
+    activePresetId,
+    cleanVlmFiller,
+    customPrompt,
+    datasetId,
+    ignoreTraits,
+    manualModel,
+    manualQuant,
+    overwriteExisting,
+    promptStyle,
+    qualityTier,
+    wd14CharacterThreshold,
+    wd14GeneralThreshold,
+    wd14IncludeCharacterTags,
+    wd14IncludeRatingTags,
+    wd14ReplaceUnderscores,
+  ]);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
   const fineTuneOpen = fineTuneOverride ?? !hideUnsupported;

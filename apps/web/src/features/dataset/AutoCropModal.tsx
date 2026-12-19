@@ -1,5 +1,5 @@
 import { Crop } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,10 @@ import {
 } from "@/features/dataset/autocrop/autocropOptions";
 import { pickFirstVisibleModel } from "@/features/dataset/modelOptionHelpers";
 import { WorkerTaskPresets } from "@/features/dataset/WorkerTaskPresets";
+import {
+  readDatasetWorkerPrefs,
+  writeDatasetWorkerPrefs,
+} from "@/features/dataset/workerPrefsStorage";
 import {
   WorkerEmptyTargetsNotice,
   WorkerJobProgressCard,
@@ -61,19 +65,54 @@ export function AutoCropModal({
   onItemUpdated,
   onCompleted,
 }: AutoCropModalProps) {
-  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
-  const [manualModel, setManualModel] = useState<NonNullable<AutoCropStartRequest["model"]> | null>(
-    null,
+  const savedPrefs = useMemo(() => readDatasetWorkerPrefs(datasetId).autocrop, [datasetId]);
+  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>(
+    savedPrefs?.qualityTier ?? "quality",
   );
-  const [aspect, setAspect] = useState<NonNullable<AutoCropStartRequest["aspect"]>>("auto_bucket");
-  const [framingPreset, setFramingPreset] =
-    useState<NonNullable<AutoCropStartRequest["framing_preset"]>>("auto");
-  const [subjectPrompt, setSubjectPrompt] = useState("person, face");
-  const [padding, setPadding] = useState(0.18);
-  const [overwriteExisting, setOverwriteExisting] = useState(false);
+  const [manualModel, setManualModel] = useState<NonNullable<AutoCropStartRequest["model"]> | null>(
+    savedPrefs?.manualModel ?? null,
+  );
+  const [aspect, setAspect] = useState<NonNullable<AutoCropStartRequest["aspect"]>>(
+    savedPrefs?.aspect ?? "auto_bucket",
+  );
+  const [framingPreset, setFramingPreset] = useState<
+    NonNullable<AutoCropStartRequest["framing_preset"]>
+  >(savedPrefs?.framingPreset ?? "auto");
+  const [subjectPrompt, setSubjectPrompt] = useState(savedPrefs?.subjectPrompt ?? "person, face");
+  const [padding, setPadding] = useState(savedPrefs?.padding ?? 0.18);
+  const [overwriteExisting, setOverwriteExisting] = useState(
+    savedPrefs?.overwriteExisting ?? false,
+  );
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
-  const [activePresetId, setActivePresetId] = useState<AutoCropTaskPresetId | null>(null);
+  const [activePresetId, setActivePresetId] = useState<AutoCropTaskPresetId | null>(
+    savedPrefs?.activePresetId ?? null,
+  );
   const [isStarting, setIsStarting] = useState(false);
+
+  useEffect(() => {
+    writeDatasetWorkerPrefs(datasetId, {
+      autocrop: {
+        qualityTier,
+        activePresetId,
+        manualModel,
+        aspect,
+        framingPreset,
+        subjectPrompt,
+        padding,
+        overwriteExisting,
+      },
+    });
+  }, [
+    activePresetId,
+    aspect,
+    datasetId,
+    framingPreset,
+    manualModel,
+    overwriteExisting,
+    padding,
+    qualityTier,
+    subjectPrompt,
+  ]);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
 
