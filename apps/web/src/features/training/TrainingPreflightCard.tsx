@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import {
   api,
@@ -33,6 +34,7 @@ import {
 interface TrainingPreflightCardProps {
   config: TrainingConfig;
   refreshSignal: number;
+  variant?: "card" | "sidebar";
   onPreflightChange?: (preflight: TrainingPreflightResponse | null) => void;
   onOpenSettings?: (scope: SettingsScope) => void;
   onAction?: (action: NonNullable<TrainingPreflightCheck["action"]>) => void;
@@ -41,6 +43,7 @@ interface TrainingPreflightCardProps {
 export function TrainingPreflightCard({
   config,
   refreshSignal,
+  variant = "card",
   onPreflightChange,
   onOpenSettings,
   onAction,
@@ -134,7 +137,8 @@ export function TrainingPreflightCard({
   const warningCount = checks.filter((c) => c.status === "warning").length;
   const modelStatus = preflight?.model_status;
   const hasIssues = blockerCount > 0 || warningCount > 0;
-  const isExpanded = expandedOverride ?? hasIssues;
+  const isSidebar = variant === "sidebar";
+  const isExpanded = expandedOverride ?? (isSidebar ? true : hasIssues);
 
   const borderTone =
     blockerCount > 0
@@ -160,104 +164,276 @@ export function TrainingPreflightCard({
     onAction?.(check.action);
   };
 
+  const renderActionButtons = (check: TrainingPreflightCheck) => {
+    if (!check.action && !check.action_url) return null;
+    return (
+      <div
+        className={
+          isSidebar
+            ? "flex flex-wrap items-center gap-1.5 pt-1"
+            : "flex shrink-0 items-center gap-1.5"
+        }
+      >
+        {check.action && check.action !== "open_hf_repo" && (
+          <Button
+            type="button"
+            size="xs"
+            variant={check.status === "blocker" ? "default" : "outline"}
+            onClick={() => handleCheckAction(check)}
+          >
+            {check.action === "open_dataset" && <FolderOpen className="size-3" />}
+            {check.action === "open_hf_settings" && <KeyRound className="size-3" />}
+            {check.action === "open_models_settings" && <HardDrive className="size-3" />}
+            {check.action === "open_remote_settings" && <Server className="size-3" />}
+            {check.action === "install_engine" && <Wrench className="size-3" />}
+            {check.action === "switch_sdxl" && <Sparkles className="size-3" />}
+            {check.action === "enable_low_vram" && <SlidersHorizontal className="size-3" />}
+            {check.action_label ?? "Fix"}
+          </Button>
+        )}
+        {check.action_url && (
+          <a
+            href={check.action_url}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ size: "xs", variant: "outline" })}
+          >
+            <ExternalLink className="size-3" />
+            {check.action === "open_hf_repo"
+              ? (check.action_label ?? "Model Page")
+              : "License Page"}
+          </a>
+        )}
+      </div>
+    );
+  };
+
   return (
     <Card size="sm" className={borderTone}>
       <CardContent className="space-y-3 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-            {loading && !preflight ? (
-              <Spinner className="size-4 text-primary" />
-            ) : blockerCount > 0 ? (
-              <XCircle className="size-4 shrink-0 text-destructive" />
-            ) : warningCount > 0 ? (
-              <AlertTriangle className="size-4 shrink-0 text-amber-500" />
-            ) : (
-              <ShieldCheck className="size-4 shrink-0 text-emerald-500" />
-            )}
-
-            <span className="font-semibold text-foreground">Pre-flight Readiness</span>
-
-            {preflight && (
-              <Badge
-                variant={blockerCount > 0 ? "destructive" : "secondary"}
-                className={
-                  blockerCount > 0
-                    ? "h-5 px-1.5 text-[10px]"
-                    : warningCount > 0
-                      ? "h-5 bg-amber-500/15 px-1.5 text-[10px] text-amber-700 dark:text-amber-300"
-                      : "h-5 bg-emerald-500/15 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300"
-                }
-              >
-                {blockerCount > 0
-                  ? `${blockerCount} ${blockerCount === 1 ? "blocker" : "blockers"}`
-                  : warningCount > 0
-                    ? `${warningCount} ${warningCount === 1 ? "warning" : "warnings"}`
-                    : "Ready to train"}
-              </Badge>
-            )}
-
-            {modelStatus && !config.dry_run && (
-              <Badge
-                variant="outline"
-                className={
-                  modelStatus.cached_locally
-                    ? "h-5 gap-1 border-emerald-500/30 bg-emerald-500/10 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300"
-                    : "h-5 gap-1 px-1.5 text-[10px] text-muted-foreground"
-                }
-              >
-                {modelStatus.cached_locally ? (
-                  <>
-                    <HardDrive className="size-2.5" />
-                    Cached locally
-                  </>
+        {isSidebar ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2 text-xs">
+                {loading && !preflight ? (
+                  <Spinner className="size-4 shrink-0 text-primary" />
+                ) : blockerCount > 0 ? (
+                  <XCircle className="size-4 shrink-0 text-destructive" />
+                ) : warningCount > 0 ? (
+                  <AlertTriangle className="size-4 shrink-0 text-amber-500" />
                 ) : (
-                  <>
-                    <CloudDownload className="size-2.5" />
-                    Download ~{modelStatus.approx_size_gb} GB
-                  </>
+                  <ShieldCheck className="size-4 shrink-0 text-emerald-500" />
                 )}
-              </Badge>
-            )}
+                <span className="truncate font-semibold text-foreground">Pre-flight Readiness</span>
+              </div>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        disabled={loading}
+                        aria-label="Re-check readiness"
+                        onClick={() => void runCheck(config)}
+                      />
+                    }
+                  >
+                    {loading ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
+                  </TooltipTrigger>
+                  <TooltipContent>Re-check readiness</TooltipContent>
+                </Tooltip>
+                {checks.length > 0 && (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          type="button"
+                          size="icon-xs"
+                          variant="ghost"
+                          aria-label={
+                            isExpanded ? "Hide readiness checks" : "Show readiness checks"
+                          }
+                          aria-expanded={isExpanded}
+                          onClick={() => setExpandedOverride((prev) => !(prev ?? true))}
+                        />
+                      }
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="size-3" />
+                      ) : (
+                        <ChevronDown className="size-3" />
+                      )}
+                    </TooltipTrigger>
+                    <TooltipContent>{isExpanded ? "Hide checks" : "Show checks"}</TooltipContent>
+                  </Tooltip>
+                )}
+              </div>
+            </div>
 
-            {modelStatus?.gated && !config.dry_run && (
-              <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
-                <Lock className="size-2.5" />
-                {modelStatus.hf_token_configured ? "Gated · Token set" : "Gated · Token required"}
-              </Badge>
-            )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {preflight && (
+                <Badge
+                  variant={blockerCount > 0 ? "destructive" : "secondary"}
+                  className={
+                    blockerCount > 0
+                      ? "h-5 px-1.5 text-[10px]"
+                      : warningCount > 0
+                        ? "h-5 bg-amber-500/15 px-1.5 text-[10px] text-amber-700 dark:text-amber-300"
+                        : "h-5 bg-emerald-500/15 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300"
+                  }
+                >
+                  {blockerCount > 0
+                    ? `${blockerCount} ${blockerCount === 1 ? "blocker" : "blockers"}`
+                    : warningCount > 0
+                      ? `${warningCount} ${warningCount === 1 ? "warning" : "warnings"}`
+                      : "Ready to train"}
+                </Badge>
+              )}
+
+              {modelStatus && !config.dry_run && (
+                <Badge
+                  variant="outline"
+                  className={
+                    modelStatus.cached_locally
+                      ? "h-5 gap-1 border-emerald-500/30 bg-emerald-500/10 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300"
+                      : "h-5 gap-1 px-1.5 text-[10px] text-muted-foreground"
+                  }
+                >
+                  {modelStatus.cached_locally ? (
+                    <>
+                      <HardDrive className="size-2.5" />
+                      Cached locally
+                    </>
+                  ) : (
+                    <>
+                      <CloudDownload className="size-2.5" />
+                      Download ~{modelStatus.approx_size_gb} GB
+                    </>
+                  )}
+                </Badge>
+              )}
+
+              {modelStatus?.gated && !config.dry_run && (
+                <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
+                  <Lock className="size-2.5" />
+                  {modelStatus.hf_token_configured ? "Token set" : "Token required"}
+                </Badge>
+              )}
+            </div>
           </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+              {loading && !preflight ? (
+                <Spinner className="size-4 text-primary" />
+              ) : blockerCount > 0 ? (
+                <XCircle className="size-4 shrink-0 text-destructive" />
+              ) : warningCount > 0 ? (
+                <AlertTriangle className="size-4 shrink-0 text-amber-500" />
+              ) : (
+                <ShieldCheck className="size-4 shrink-0 text-emerald-500" />
+              )}
 
-          <div className="flex shrink-0 items-center gap-1">
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              disabled={loading}
-              onClick={() => void runCheck(config)}
-            >
-              {loading ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
-              Re-check
-            </Button>
-            {checks.length > 0 && (
+              <span className="font-semibold text-foreground">Pre-flight Readiness</span>
+
+              {preflight && (
+                <Badge
+                  variant={blockerCount > 0 ? "destructive" : "secondary"}
+                  className={
+                    blockerCount > 0
+                      ? "h-5 px-1.5 text-[10px]"
+                      : warningCount > 0
+                        ? "h-5 bg-amber-500/15 px-1.5 text-[10px] text-amber-700 dark:text-amber-300"
+                        : "h-5 bg-emerald-500/15 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300"
+                  }
+                >
+                  {blockerCount > 0
+                    ? `${blockerCount} ${blockerCount === 1 ? "blocker" : "blockers"}`
+                    : warningCount > 0
+                      ? `${warningCount} ${warningCount === 1 ? "warning" : "warnings"}`
+                      : "Ready to train"}
+                </Badge>
+              )}
+
+              {modelStatus && !config.dry_run && (
+                <Badge
+                  variant="outline"
+                  className={
+                    modelStatus.cached_locally
+                      ? "h-5 gap-1 border-emerald-500/30 bg-emerald-500/10 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300"
+                      : "h-5 gap-1 px-1.5 text-[10px] text-muted-foreground"
+                  }
+                >
+                  {modelStatus.cached_locally ? (
+                    <>
+                      <HardDrive className="size-2.5" />
+                      Cached locally
+                    </>
+                  ) : (
+                    <>
+                      <CloudDownload className="size-2.5" />
+                      Download ~{modelStatus.approx_size_gb} GB
+                    </>
+                  )}
+                </Badge>
+              )}
+
+              {modelStatus?.gated && !config.dry_run && (
+                <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
+                  <Lock className="size-2.5" />
+                  {modelStatus.hf_token_configured ? "Gated · Token set" : "Gated · Token required"}
+                </Badge>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
               <Button
                 type="button"
                 size="xs"
                 variant="ghost"
-                onClick={() => setExpandedOverride((prev) => !(prev ?? hasIssues))}
+                disabled={loading}
+                onClick={() => void runCheck(config)}
               >
-                {isExpanded ? "Hide" : "Details"}
-                {isExpanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+                {loading ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
+                Re-check
               </Button>
-            )}
+              {checks.length > 0 && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => setExpandedOverride((prev) => !(prev ?? hasIssues))}
+                >
+                  {isExpanded ? "Hide" : "Details"}
+                  {isExpanded ? (
+                    <ChevronUp className="size-3" />
+                  ) : (
+                    <ChevronDown className="size-3" />
+                  )}
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {isExpanded && checks.length > 0 && (
-          <div className="space-y-1.5 border-t border-border/60 pt-2.5">
+          <div
+            className={
+              isSidebar
+                ? "max-h-64 space-y-1.5 overflow-y-auto border-t border-border/60 pt-2.5 pr-0.5"
+                : "space-y-1.5 border-t border-border/60 pt-2.5"
+            }
+          >
             {checks.map((check) => (
               <div
                 key={check.id}
-                className="flex flex-wrap items-start justify-between gap-2 rounded-md bg-background/60 px-2.5 py-2 text-xs"
+                className={
+                  isSidebar
+                    ? "flex flex-col gap-1 rounded-md bg-background/60 px-2.5 py-2 text-xs"
+                    : "flex flex-wrap items-start justify-between gap-2 rounded-md bg-background/60 px-2.5 py-2 text-xs"
+                }
               >
                 <div className="flex min-w-0 flex-1 items-start gap-2">
                   {check.status === "blocker" ? (
@@ -270,47 +446,11 @@ export function TrainingPreflightCard({
                   <div className="min-w-0 space-y-0.5">
                     <div className="font-medium text-foreground">{check.title}</div>
                     <p className="text-[11px] leading-snug text-muted-foreground">{check.detail}</p>
+                    {isSidebar && renderActionButtons(check)}
                   </div>
                 </div>
 
-                {(check.action || check.action_url) && (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {check.action && check.action !== "open_hf_repo" && (
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant={check.status === "blocker" ? "default" : "outline"}
-                        onClick={() => handleCheckAction(check)}
-                      >
-                        {check.action === "open_dataset" && <FolderOpen className="size-3" />}
-                        {check.action === "open_hf_settings" && <KeyRound className="size-3" />}
-                        {check.action === "open_models_settings" && (
-                          <HardDrive className="size-3" />
-                        )}
-                        {check.action === "open_remote_settings" && <Server className="size-3" />}
-                        {check.action === "install_engine" && <Wrench className="size-3" />}
-                        {check.action === "switch_sdxl" && <Sparkles className="size-3" />}
-                        {check.action === "enable_low_vram" && (
-                          <SlidersHorizontal className="size-3" />
-                        )}
-                        {check.action_label ?? "Fix"}
-                      </Button>
-                    )}
-                    {check.action_url && (
-                      <a
-                        href={check.action_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={buttonVariants({ size: "xs", variant: "outline" })}
-                      >
-                        <ExternalLink className="size-3" />
-                        {check.action === "open_hf_repo"
-                          ? (check.action_label ?? "Model Page")
-                          : "License Page"}
-                      </a>
-                    )}
-                  </div>
-                )}
+                {!isSidebar && renderActionButtons(check)}
               </div>
             ))}
           </div>
