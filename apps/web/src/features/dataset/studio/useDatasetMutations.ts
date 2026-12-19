@@ -70,11 +70,13 @@ export function useDatasetMutations({
     trigger_word: string;
     target_resolution: number;
     description?: string;
+    modality?: "image" | "video";
   }) => {
     try {
       const created = await api.createDataset({
         ...payload,
         description: payload.description ?? "",
+        modality: payload.modality ?? "image",
       });
       await loadDatasets();
       navigateToDataset(created.id);
