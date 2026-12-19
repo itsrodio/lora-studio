@@ -39,6 +39,7 @@ interface DatasetStudioProps {
   onTrainDataset: (datasetId: string) => void;
   onOpenSettings?: (scope?: SettingsScope) => void;
   onActiveProjectChange?: (project: DatasetSummary | null) => void;
+  onProjectsChange?: (projects: DatasetSummary[]) => void;
 }
 
 export function DatasetStudio({
@@ -52,6 +53,7 @@ export function DatasetStudio({
   onTrainDataset,
   onOpenSettings,
   onActiveProjectChange,
+  onProjectsChange,
 }: DatasetStudioProps) {
   const isMdUp = useMediaQuery("(min-width: 768px)", true);
   const isXlUp = useMediaQuery("(min-width: 1280px)", true);
@@ -126,6 +128,10 @@ export function DatasetStudio({
   useEffect(() => {
     onActiveProjectChange?.(data.activeDataset);
   }, [data.activeDataset, onActiveProjectChange]);
+
+  useEffect(() => {
+    onProjectsChange?.(data.datasets);
+  }, [data.datasets, onProjectsChange]);
 
   useDatasetLiveStreams({
     activeDatasetId,
@@ -412,8 +418,6 @@ export function DatasetStudio({
           if (isMdUp) leftPanel.toggle();
           else setMobileSidebarOpen((v) => !v);
         }}
-        onBack={() => (viewMode === "buckets" ? navigateDatasetView("gallery") : closeDataset())}
-        backLabel={viewMode === "buckets" ? "Back to Data" : "Back to Projects"}
         onPickFiles={() => importState.fileInputRef.current?.click()}
         onPickFolder={() => importState.folderInputRef.current?.click()}
         onOpenExport={() => modalState.setExportOpen(true)}
@@ -442,40 +446,35 @@ export function DatasetStudio({
         />
       ) : (
         <>
-          <DatasetSubbar
-            datasets={data.datasets}
-            activeDatasetId={data.activeDataset.id}
-            datasetName={data.activeDataset.name}
-            triggerWord={data.activeDataset.trigger_word}
-            itemCount={data.items.length}
-            totalDatasetCount={data.activeDataset.item_count}
-            selectedCount={selection.selectedIds.size}
-            viewMode={viewMode}
-            search={data.search}
-            qualityFilter={data.qualityFilter}
-            activeTagFilter={data.activeTagFilter}
-            hasActiveFilters={hasActiveFilters}
-            sortBy={data.sortBy}
-            onSelectDataset={(id) => navigateToDataset(id)}
-            onCreateDataset={() => modalState.setCreateOpen(true)}
-            onCloseDataset={closeDataset}
-            onEditDataset={() => modalState.setEditDatasetTarget(data.activeDataset)}
-            onToggleSelectAll={() =>
-              selection.setSelectedIds(
-                selection.selectedIds.size === data.items.length
-                  ? new Set()
-                  : new Set(data.items.map((it) => it.id)),
-              )
-            }
-            onRemoveSelected={() =>
-              modalState.setDeleteItemTargets(Array.from(selection.selectedIds))
-            }
-            onSearchChange={data.setSearch}
-            onQualityFilterChange={data.setQualityFilter}
-            onClearTagFilter={() => data.setActiveTagFilter(null)}
-            onClearAllFilters={() => data.resetFilters(true)}
-            onSortByChange={data.setSortBy}
-          />
+          {viewMode === "gallery" && (
+            <DatasetSubbar
+              triggerWord={data.activeDataset.trigger_word}
+              itemCount={data.items.length}
+              totalDatasetCount={data.activeDataset.item_count}
+              selectedCount={selection.selectedIds.size}
+              search={data.search}
+              qualityFilter={data.qualityFilter}
+              activeTagFilter={data.activeTagFilter}
+              hasActiveFilters={hasActiveFilters}
+              sortBy={data.sortBy}
+              onEditDataset={() => modalState.setEditDatasetTarget(data.activeDataset)}
+              onToggleSelectAll={() =>
+                selection.setSelectedIds(
+                  selection.selectedIds.size === data.items.length
+                    ? new Set()
+                    : new Set(data.items.map((it) => it.id)),
+                )
+              }
+              onRemoveSelected={() =>
+                modalState.setDeleteItemTargets(Array.from(selection.selectedIds))
+              }
+              onSearchChange={data.setSearch}
+              onQualityFilterChange={data.setQualityFilter}
+              onClearTagFilter={() => data.setActiveTagFilter(null)}
+              onClearAllFilters={() => data.resetFilters(true)}
+              onSortByChange={data.setSortBy}
+            />
+          )}
 
           <DatasetViewport
             viewMode={viewMode}

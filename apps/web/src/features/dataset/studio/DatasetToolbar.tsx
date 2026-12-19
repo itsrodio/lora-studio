@@ -1,5 +1,4 @@
 import {
-  ArrowLeft,
   ChevronDown,
   Download,
   FileArchive,
@@ -34,8 +33,6 @@ interface DatasetToolbarProps {
   isDesktopSidebarOpen: boolean;
   isInspectorActive: boolean;
   onToggleSidebar: () => void;
-  onBack: () => void;
-  backLabel: string;
   onPickFiles: () => void;
   onPickFolder: () => void;
   onOpenExport: () => void;
@@ -58,8 +55,6 @@ export function DatasetToolbar({
   isDesktopSidebarOpen,
   isInspectorActive,
   onToggleSidebar,
-  onBack,
-  backLabel,
   onPickFiles,
   onPickFolder,
   onOpenExport,
@@ -102,23 +97,6 @@ export function DatasetToolbar({
 
         {activeDataset ? (
           <>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label={backLabel}
-                    onClick={onBack}
-                  />
-                }
-              >
-                <ArrowLeft className="size-3.5" />
-              </TooltipTrigger>
-              <TooltipContent>{backLabel}</TooltipContent>
-            </Tooltip>
-
             <Separator orientation="vertical" className="h-4" />
 
             <DropdownMenu>

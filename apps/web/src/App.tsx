@@ -1,13 +1,5 @@
 import { cn } from "cn";
-import {
-  Activity,
-  ArrowLeft,
-  FolderKanban,
-  Image,
-  RefreshCw,
-  Settings,
-  WifiOff,
-} from "lucide-react";
+import { Activity, FolderKanban, RefreshCw, Settings, WifiOff } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ActiveJobsDock } from "@/components/ActiveJobsDock";
 import type { DatasetTaskAction } from "@/components/active-jobs/task-dock-helpers";
@@ -29,6 +21,7 @@ import { Progress } from "@/components/ui/progress";
 import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ProjectHeaderBreadcrumb } from "@/features/project/ProjectHeaderBreadcrumb";
 import { ProjectStepper } from "@/features/project/ProjectStepper";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useRemoteServerStatus } from "@/hooks/useRemoteServerStatus";
@@ -86,6 +79,7 @@ export default function App() {
   const isExportViewport = activeStep === "export";
 
   const [activeProject, setActiveProject] = useState<DatasetSummary | null>(null);
+  const [projects, setProjects] = useState<DatasetSummary[]>([]);
   const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
   const { theme, setTheme, resolvedTheme, systemTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -113,6 +107,24 @@ export default function App() {
       // handled via studio route validation
     }
   }, []);
+
+  useEffect(() => {
+    if (backendStatus.state !== "ready") {
+      return;
+    }
+    let cancelled = false;
+    void api
+      .listDatasets()
+      .then((list) => {
+        if (!cancelled) setProjects(list);
+      })
+      .catch(() => {
+        // ignore transient error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [backendStatus.state, activeProjectId]);
 
   useEffect(() => {
     if (backendStatus.state !== "ready" || !activeProjectId) {
@@ -295,15 +307,32 @@ export default function App() {
     <TooltipProvider>
       <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
         {/* Global Top Studio Header */}
-        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/80 px-3 backdrop-blur sm:gap-3 sm:px-4">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <header
+          className={cn(
+            "h-12 shrink-0 items-center gap-2 border-b border-border bg-card/80 px-3 backdrop-blur sm:gap-3 sm:px-4",
+            route.view === "project"
+              ? "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+              : "flex justify-between",
+          )}
+        >
+          <div
+            className={cn(
+              "flex min-w-0 items-center gap-2",
+              route.view === "project" ? "justify-self-start sm:gap-2.5" : "sm:gap-3",
+            )}
+          >
             <button
               type="button"
               onClick={() => navigate({ view: "projects" })}
               className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <BrandMark className="size-7 shrink-0" />
-              <span className="hidden text-sm font-semibold tracking-tight sm:inline">
+              <span
+                className={cn(
+                  "hidden text-sm font-semibold tracking-tight",
+                  route.view === "project" ? "lg:inline" : "sm:inline",
+                )}
+              >
                 LoRA Studio
               </span>
             </button>
@@ -316,48 +345,32 @@ export default function App() {
                 <span>Projects</span>
               </span>
             ) : (
-              <div className="flex min-w-0 items-center gap-1.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => navigate({ view: "projects" })}
-                  aria-label="Back to Projects"
-                  className="shrink-0"
-                >
-                  <ArrowLeft className="size-3.5" />
-                  <span className="hidden md:inline">Projects</span>
-                </Button>
-                {currentProjectSummary && (
-                  <>
-                    <span
-                      className="hidden max-w-36 truncate text-xs font-medium text-foreground lg:inline xl:max-w-48"
-                      title={currentProjectSummary.name}
-                    >
-                      {currentProjectSummary.name}
-                    </span>
-                    <Badge
-                      variant="outline"
-                      className="hidden h-4.5 shrink-0 gap-1 px-1.5 text-[10px] xl:inline-flex"
-                    >
-                      <Image className="size-2.5" aria-hidden="true" />
-                      Image LoRA
-                    </Badge>
-                  </>
-                )}
-              </div>
+              <ProjectHeaderBreadcrumb
+                activeProjectId={route.projectId}
+                activeProject={currentProjectSummary}
+                projects={projects}
+                onBackToProjects={() => navigate({ view: "projects" })}
+                onSelectProject={(id) => navigate(projectRoute(id, route.step))}
+              />
             )}
           </div>
 
           {route.view === "project" && (
-            <ProjectStepper
-              activeStep={route.step}
-              project={currentProjectSummary}
-              onSelectStep={(step) => navigate(projectRoute(route.projectId, step))}
-            />
+            <div className="justify-self-center">
+              <ProjectStepper
+                activeStep={route.step}
+                project={currentProjectSummary}
+                onSelectStep={(step) => navigate(projectRoute(route.projectId, step))}
+              />
+            </div>
           )}
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-1.5",
+              route.view === "project" && "justify-self-end",
+            )}
+          >
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -492,6 +505,7 @@ export default function App() {
                       onTrainDataset={handleTrainDataset}
                       onOpenSettings={(scope) => openSettings(scope ?? "huggingface")}
                       onActiveProjectChange={setActiveProject}
+                      onProjectsChange={setProjects}
                     />
                   </Suspense>
                 </div>
