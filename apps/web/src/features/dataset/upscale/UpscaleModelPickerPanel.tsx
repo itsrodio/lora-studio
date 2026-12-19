@@ -142,21 +142,22 @@ export function UpscaleModelPickerPanel({
           </Select>
         </Field>
 
-        <HardwareFilterNotice
-          compact
-          hardware={capabilities?.hardware}
-          hideUnsupported={hideUnsupported}
-          hiddenCount={filteredModels.hiddenCount}
-          unsupportedCount={filteredModels.unsupportedCount}
-          onOpenSettings={onOpenSettings}
-        />
-
         <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-foreground">Upscaler Models</span>
-            <span className="text-[11px] tabular-nums text-muted-foreground">
-              {selectedModels.length} / 4 selected
-            </span>
+            <div className="flex items-center gap-2">
+              <HardwareFilterNotice
+                variant="inline"
+                hardware={capabilities?.hardware}
+                hideUnsupported={hideUnsupported}
+                hiddenCount={filteredModels.hiddenCount}
+                unsupportedCount={filteredModels.unsupportedCount}
+                onOpenSettings={onOpenSettings}
+              />
+              <span className="text-[11px] tabular-nums text-muted-foreground">
+                {selectedModels.length} / 4 selected
+              </span>
+            </div>
           </div>
 
           {UPSCALE_GROUP_ORDER.map((group) => {

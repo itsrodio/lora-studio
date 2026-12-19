@@ -195,20 +195,21 @@ export function UpscaleModal({
             />
           )}
 
-          <HardwareFilterNotice
-            compact
-            hardware={capabilities?.hardware}
-            hideUnsupported={hideUnsupported}
-            hiddenCount={filteredModels.hiddenCount}
-            unsupportedCount={filteredModels.unsupportedCount}
-            onOpenSettings={onOpenSettings}
-          />
-
           <div className="grid gap-3 sm:grid-cols-2">
             <Field className="sm:col-span-2">
-              <FieldLabel htmlFor="upscale-model" className="text-xs text-muted-foreground">
-                Upscaler Engine
-              </FieldLabel>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <FieldLabel htmlFor="upscale-model" className="text-xs text-muted-foreground">
+                  Upscaler Engine
+                </FieldLabel>
+                <HardwareFilterNotice
+                  variant="inline"
+                  hardware={capabilities?.hardware}
+                  hideUnsupported={hideUnsupported}
+                  hiddenCount={filteredModels.hiddenCount}
+                  unsupportedCount={filteredModels.unsupportedCount}
+                  onOpenSettings={onOpenSettings}
+                />
+              </div>
               <Select
                 value={effectiveModel}
                 onValueChange={(v) => {
