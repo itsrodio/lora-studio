@@ -57,17 +57,26 @@ def _handle_worker_event[StatusT: WorkerJobStatus](
     payload: dict[str, Any],
     context: Any,
 ) -> None:
+    with session.lock:
+        if session.cancelled or session.status.status != "running":
+            return
+
     ev_type = payload.get("type")
     if ev_type == "status":
         with session.lock:
+            if session.cancelled or session.status.status != "running":
+                return
             session.status.message = str(payload.get("message", ""))
             snap = session.status.model_dump()
         manager._broadcast_threadsafe(loop, session, {"type": "status", "status": snap})
     elif ev_type == "item":
         updated = manager._handle_item_event(dataset_id, payload, context)
         with session.lock:
-            session.status.processed = int(payload.get("processed", 0))
-            session.status.total = int(payload.get("total", session.status.total))
+            if updated is not None:
+                session.status.processed = int(payload.get("processed", 0))
+                session.status.total = int(payload.get("total", session.status.total))
+            if session.cancelled or session.status.status != "running":
+                return
             session.status.message = (
                 f"{manager.item_progress_verb} {session.status.processed}/{session.status.total}"
             )
@@ -84,6 +93,8 @@ def _handle_worker_event[StatusT: WorkerJobStatus](
     elif ev_type == "error":
         err_msg = str(payload.get("message", "Unknown worker error"))
         with session.lock:
+            if session.cancelled or session.status.status != "running":
+                return
             session.status.error = err_msg
             session.status.status = "failed"
             session.status.message = err_msg
@@ -194,11 +205,17 @@ def run_worker_subprocess[StatusT: WorkerJobStatus](
     except Exception as exc:
         err = format_exception(exc)
         with session.lock:
-            session.status.status = "failed"
-            session.status.error = err
-            session.status.message = err
+            if session.cancelled:
+                session.status.status = "cancelled"
+                session.status.message = manager.cancelled_message
+                event_type = "status"
+            else:
+                session.status.status = "failed"
+                session.status.error = err
+                session.status.message = err
+                event_type = "error"
             snap = session.status.model_dump()
-        manager._broadcast_threadsafe(loop, session, {"type": "error", "status": snap})
+        manager._broadcast_threadsafe(loop, session, {"type": event_type, "status": snap})
     finally:
         if proc is not None:
             if proc.poll() is None:
@@ -211,6 +228,8 @@ def run_worker_subprocess[StatusT: WorkerJobStatus](
                     proc.stderr.close()
         if err_thread is not None and err_thread.is_alive():
             err_thread.join(timeout=1.0)
+        with contextlib.suppress(Exception):
+            manager._cleanup_context(context)
         with session.lock:
             session.process = None
         manifest_file.unlink(missing_ok=True)

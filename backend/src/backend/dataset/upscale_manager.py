@@ -58,23 +58,27 @@ class UpscaleManager(BaseDatasetWorkerManager[UpscaleJobStatus]):
                 dataset_id, req.model, f"No images below {threshold}px require upscaling."
             )
 
-        def _prepare_targets() -> tuple[dict[str, tuple[Path, Path]], list[dict[str, str]]]:
-            t_map: dict[str, tuple[Path, Path]] = {}
+        job_id = uuid.uuid4().hex[:10]
+
+        def _prepare_targets() -> tuple[dict[str, tuple[Path, Path, Path]], list[dict[str, str]]]:
+            t_map: dict[str, tuple[Path, Path, Path]] = {}
             m_items: list[dict[str, str]] = []
             for it in target_items:
                 target_path, backup_path = service.prepare_managed_edit_target(dataset_id, it)
-                t_map[it.id] = (target_path, backup_path)
+                staging_path = target_path.with_name(
+                    f".staging_{job_id}_{it.id}{target_path.suffix}"
+                )
+                t_map[it.id] = (staging_path, target_path, backup_path)
                 m_items.append(
                     {
                         "id": it.id,
                         "source_path": it.source_path,
-                        "target_path": str(target_path),
+                        "target_path": str(staging_path),
                     }
                 )
             return t_map, m_items
 
         target_map, manifest_items = await asyncio.to_thread(_prepare_targets)
-        job_id = uuid.uuid4().hex[:10]
         settings = await asyncio.to_thread(get_app_settings)
 
         manifest = {
@@ -103,11 +107,15 @@ class UpscaleManager(BaseDatasetWorkerManager[UpscaleJobStatus]):
         context: Any,
     ) -> DatasetItem | None:
         item_id = str(payload["item_id"])
-        target_map: dict[str, tuple[Path, Path]] = context
+        target_map: dict[str, tuple[Path, Path, Path]] = context
         paths = target_map.get(item_id)
         if paths is None:
             return None
-        target_path, backup_path = paths
+        staging_path, target_path, backup_path = paths
+        if not staging_path.is_file():
+            return None
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        staging_path.replace(target_path)
         return service.commit_modified_item_image(
             dataset_id,
             item_id,
@@ -115,6 +123,13 @@ class UpscaleManager(BaseDatasetWorkerManager[UpscaleJobStatus]):
             backup_path,
             clear_crop=False,
         )
+
+    def _cleanup_context(self, context: Any) -> None:
+        if not isinstance(context, dict):
+            return
+        for entry in context.values():
+            if isinstance(entry, tuple) and entry and isinstance(entry[0], Path):
+                entry[0].unlink(missing_ok=True)
 
 
 upscale_manager = UpscaleManager()
