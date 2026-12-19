@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Field,
@@ -100,6 +100,7 @@ interface TrainingHyperparamsCardProps {
   dtypeCapMap: Map<string, OptionCapability>;
   selectedOptimizerCap?: OptionCapability;
   selectedDtypeCap?: OptionCapability;
+  headerNotice?: ReactNode;
 }
 
 export function TrainingHyperparamsCard({
@@ -115,6 +116,7 @@ export function TrainingHyperparamsCard({
   dtypeCapMap,
   selectedOptimizerCap,
   selectedDtypeCap,
+  headerNotice,
 }: TrainingHyperparamsCardProps) {
   const memoryToggles: ReadonlyArray<{
     id: string;
@@ -156,7 +158,10 @@ export function TrainingHyperparamsCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Hyperparameters &amp; Memory</CardTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-sm">Hyperparameters &amp; Memory</CardTitle>
+          {headerNotice}
+        </div>
         <CardDescription className="text-xs">
           Configure LoRA network capacity, learning schedule, and VRAM optimizations.
         </CardDescription>

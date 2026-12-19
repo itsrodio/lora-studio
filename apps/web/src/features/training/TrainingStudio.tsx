@@ -250,6 +250,23 @@ export function TrainingStudio({
                     dtypeCapMap={caps.dtypeCapMap}
                     selectedOptimizerCap={caps.selectedOptimizerCap}
                     selectedDtypeCap={caps.selectedDtypeCap}
+                    headerNotice={
+                      studio.config.engine !== "remote" ? (
+                        <HardwareFilterNotice
+                          variant="inline"
+                          hardware={caps.capabilities?.hardware}
+                          hideUnsupported={caps.hideUnsupported}
+                          hiddenCount={
+                            caps.filteredOptimizers.hiddenCount + caps.filteredDtypes.hiddenCount
+                          }
+                          unsupportedCount={
+                            caps.filteredOptimizers.unsupportedCount +
+                            caps.filteredDtypes.unsupportedCount
+                          }
+                          onOpenSettings={onOpenSettings}
+                        />
+                      ) : undefined
+                    }
                   />
 
                   <TrainingSamplesCard
