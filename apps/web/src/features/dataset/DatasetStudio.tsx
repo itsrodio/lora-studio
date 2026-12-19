@@ -438,8 +438,22 @@ export function DatasetStudio({
         <DatasetPickerView
           datasets={data.datasets}
           importing={importState.importing}
-          onSelectDataset={(id) => navigateToDataset(id)}
+          onOpenProject={(id, step) => {
+            if (step === "train") {
+              onTrainDataset(id);
+            } else if (step === "export") {
+              onNavigateRoute(projectRoute(id, "export"));
+            } else {
+              navigateToDataset(id, step === "prepare" ? "buckets" : "gallery");
+            }
+          }}
           onEditDataset={modalState.setEditDatasetTarget}
+          onDeleteDataset={modalState.setDeleteDatasetTarget}
+          onOpenExportArchive={(id) => {
+            navigateToDataset(id);
+            requestDatasetModal({ datasetId: id, modal: "export" });
+          }}
+          onRefreshDatasets={() => void data.loadDatasets()}
           onCreateDataset={() => modalState.setCreateOpen(true)}
           onImportCollectionArchive={() => importState.collectionArchiveInputRef.current?.click()}
           onImportCollectionFolder={() => importState.collectionFolderInputRef.current?.click()}

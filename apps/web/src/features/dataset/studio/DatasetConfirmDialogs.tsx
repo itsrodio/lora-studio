@@ -127,7 +127,7 @@ export function DatasetConfirmDialogs({
       >
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete dataset?</AlertDialogTitle>
+            <AlertDialogTitle>Delete project?</AlertDialogTitle>
             <AlertDialogDescription>
               This will permanently remove &ldquo;{deleteDatasetTarget?.name}&rdquo; and its curated
               items from LoRA Studio.
@@ -140,7 +140,7 @@ export function DatasetConfirmDialogs({
               size="sm"
               onClick={() => void onConfirmDeleteDataset()}
             >
-              Delete Dataset
+              Delete Project
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
