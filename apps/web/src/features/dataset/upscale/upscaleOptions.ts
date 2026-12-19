@@ -1,7 +1,8 @@
 import { Camera, Palette, Sparkles, Wand2, Zap } from "lucide-react";
 import type { ModelChip } from "@/features/dataset/modelOptionHelpers";
+import { filterWorkerScopeItems } from "@/features/dataset/workerScopeHelpers";
 import type { WorkerTaskPresetItem } from "@/features/dataset/WorkerTaskPresets";
-import type { UpscaleStartRequest } from "@/lib/api";
+import type { DatasetItem, UpscaleStartRequest } from "@/lib/api";
 
 export type UpscaleModelGroup = "photo" | "anime" | "transformer" | "offline";
 
@@ -150,7 +151,6 @@ export type UpscaleTaskPresetId =
 
 export interface UpscaleTaskPreset extends WorkerTaskPresetItem<UpscaleTaskPresetId> {
   preferredModels: readonly NonNullable<UpscaleStartRequest["model"]>[];
-  scale: number;
 }
 
 export const UPSCALE_TASK_PRESETS: readonly UpscaleTaskPreset[] = [
@@ -159,39 +159,122 @@ export const UPSCALE_TASK_PRESETS: readonly UpscaleTaskPreset[] = [
     label: "Natural Photo",
     icon: Camera,
     preferredModels: ["nomos8k_sc_x4", "lsdir_x4", "realesrgan_x2"],
-    scale: 2,
-    hint: "Preserves natural skin texture & subtle grain (2×)",
+    hint: "Preserves natural skin texture & subtle grain",
   },
   {
     id: "vintage_degraded",
     label: "Old / Compressed",
     icon: Wand2,
     preferredModels: ["nomos8k_dat_x4", "nomos8k_hat_x4", "realesrgan_x4", "nomos8k_sc_x4"],
-    scale: 4,
-    hint: "Heavy artifact & JPEG recovery for degraded sources (4×)",
+    hint: "Heavy artifact & JPEG recovery for degraded sources",
   },
   {
     id: "crisp_detail",
     label: "Sharp Textures",
     icon: Sparkles,
     preferredModels: ["ultrasharp_x4", "realesrgan_x4", "nomos8k_sc_x4"],
-    scale: 2,
-    hint: "Crisp edge & surface detail for products and architecture (2×)",
+    hint: "Crisp edge & surface detail for products and architecture",
   },
   {
     id: "anime_art",
     label: "Anime / 2D Art",
     icon: Palette,
     preferredModels: ["animesharp_x4", "realesrgan_anime_x4"],
-    scale: 2,
-    hint: "Clean line-art recovery without plastic smoothing (2×)",
+    hint: "Clean line-art recovery without plastic smoothing",
   },
   {
     id: "preserve_grain",
     label: "Keep Grain / Offline",
     icon: Zap,
     preferredModels: ["lanczos"],
-    scale: 2,
     hint: "Offline Lanczos resize — keeps authentic film grain & camera artifacts intact",
   },
 ];
+
+const BUCKET_DIM_RE = /\((\d+)[×x](\d+)\)/;
+
+function resolveItemHealthThreshold(
+  item: DatasetItem,
+  threshold: number,
+  defaultThreshold: number,
+): number {
+  if (threshold > defaultThreshold) return threshold;
+  const match = BUCKET_DIM_RE.exec(item.bucket_label);
+  if (!match) return threshold;
+  const bw = Number(match[1]);
+  const bh = Number(match[2]);
+  if (!Number.isFinite(bw) || !Number.isFinite(bh)) return threshold;
+  return Math.min(threshold, bw, bh);
+}
+
+export function computeRecommendedUpscaleScale(
+  targetItems: DatasetItem[],
+  threshold: number,
+  defaultThreshold: number,
+): 2 | 3 | 4 {
+  if (targetItems.length === 0) return 2;
+  let maxRequired = 2;
+  for (const it of targetItems) {
+    const shortSide = Math.max(1, Math.min(it.effective_width, it.effective_height));
+    const needed = resolveItemHealthThreshold(it, threshold, defaultThreshold);
+    const reqScale = Math.ceil(needed / shortSide);
+    if (reqScale > maxRequired) {
+      maxRequired = reqScale;
+    }
+  }
+  return maxRequired <= 2 ? 2 : maxRequired === 3 ? 3 : 4;
+}
+
+export function computeUpscaleTargets({
+  items,
+  onlySelected,
+  selectedIds,
+  onlyLowRes,
+  minShortSide,
+  defaultThreshold,
+  fallbackLowResCount,
+}: {
+  items: DatasetItem[];
+  onlySelected: boolean;
+  selectedIds: string[];
+  onlyLowRes: boolean;
+  minShortSide: number;
+  defaultThreshold: number;
+  fallbackLowResCount: number;
+}) {
+  const scopeItems = filterWorkerScopeItems(items, onlySelected, selectedIds);
+  const effectiveMinShortSide =
+    Number.isFinite(minShortSide) && minShortSide > 0 ? minShortSide : defaultThreshold;
+  const lowResItems =
+    items.length === 0
+      ? []
+      : effectiveMinShortSide === defaultThreshold
+        ? scopeItems.filter((it) => it.is_low_res)
+        : scopeItems.filter(
+            (it) => Math.min(it.effective_width, it.effective_height) < effectiveMinShortSide,
+          );
+  const matchingLowResCount = items.length === 0 ? fallbackLowResCount : lowResItems.length;
+  const targetItems = onlyLowRes ? lowResItems : scopeItems;
+  const recommendedScale = computeRecommendedUpscaleScale(
+    targetItems,
+    effectiveMinShortSide,
+    defaultThreshold,
+  );
+  const targetCount = onlyLowRes ? matchingLowResCount : scopeItems.length;
+  const noMatchingTargets = items.length > 0 && targetCount === 0;
+  const emptyMessage =
+    scopeItems.length === 0
+      ? "No active (non-excluded) images in the current selection."
+      : `All ${scopeItems.length} ${onlySelected ? "selected" : "active"} image(s) are already at least ${effectiveMinShortSide}px. Uncheck "Only images below ${effectiveMinShortSide}px" or raise the threshold to upscale them.`;
+  const canUpscaleAll = scopeItems.length > 0 && onlyLowRes;
+  return {
+    scopeItems,
+    effectiveMinShortSide,
+    matchingLowResCount,
+    targetCount,
+    recommendedScale,
+    noMatchingTargets,
+    emptyMessage,
+    canUpscaleAll,
+  };
+}

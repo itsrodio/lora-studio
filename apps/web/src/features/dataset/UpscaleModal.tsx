@@ -1,5 +1,5 @@
 import { Columns2, Maximize2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -27,6 +27,7 @@ import { pickFirstVisibleModel, withCapabilityChip } from "@/features/dataset/mo
 import { ModelSelectItemContent, ModelSelectValue } from "@/features/dataset/ModelOptionRow";
 import { WorkerTaskPresets } from "@/features/dataset/WorkerTaskPresets";
 import {
+  computeUpscaleTargets,
   UPSCALE_GROUP_LABELS,
   UPSCALE_GROUP_ORDER,
   UPSCALE_MODELS,
@@ -34,6 +35,11 @@ import {
   type UpscaleTaskPresetId,
 } from "@/features/dataset/upscale/upscaleOptions";
 import {
+  readDatasetWorkerPrefs,
+  writeDatasetWorkerPrefs,
+} from "@/features/dataset/workerPrefsStorage";
+import {
+  WorkerEmptyTargetsNotice,
   WorkerJobProgressCard,
   WorkerModalFooter,
   WorkerRuntimeInstallAlert,
@@ -51,6 +57,7 @@ import { api, type DatasetItem, type QualitySpeedTier, type UpscaleStartRequest 
 interface UpscaleModalProps {
   open: boolean;
   datasetId: string;
+  items?: DatasetItem[];
   defaultThreshold: number;
   lowResCount: number;
   selectedIds: string[];
@@ -65,6 +72,7 @@ interface UpscaleModalProps {
 export function UpscaleModal({
   open,
   datasetId,
+  items = [],
   defaultThreshold,
   lowResCount,
   selectedIds,
@@ -75,15 +83,43 @@ export function UpscaleModal({
   onItemUpdated,
   onCompleted,
 }: UpscaleModalProps) {
-  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
-  const [manualModel, setManualModel] = useState<NonNullable<UpscaleStartRequest["model"]> | null>(
-    null,
+  const savedPrefs = useMemo(() => readDatasetWorkerPrefs(datasetId).upscale, [datasetId]);
+  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>(
+    savedPrefs?.qualityTier ?? "quality",
   );
-  const [manualScale, setManualScale] = useState<number | null>(null);
+  const [manualModel, setManualModel] = useState<NonNullable<UpscaleStartRequest["model"]> | null>(
+    savedPrefs?.manualModel ?? null,
+  );
+  const [manualScale, setManualScale] = useState<number | null>(savedPrefs?.manualScale ?? null);
   const [onlyLowRes, setOnlyLowRes] = useState(!defaultOnlySelected);
-  const [minShortSide, setMinShortSide] = useState<number>(defaultThreshold);
+  const [minShortSide, setMinShortSide] = useState<number>(
+    savedPrefs?.customMinShortSide ?? defaultThreshold,
+  );
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
-  const [activePresetId, setActivePresetId] = useState<UpscaleTaskPresetId | null>(null);
+  const [activePresetId, setActivePresetId] = useState<UpscaleTaskPresetId | null>(
+    savedPrefs?.activePresetId ?? null,
+  );
+  const [isStarting, setIsStarting] = useState(false);
+
+  useEffect(() => {
+    writeDatasetWorkerPrefs(datasetId, {
+      upscale: {
+        qualityTier,
+        activePresetId,
+        manualModel,
+        manualScale,
+        customMinShortSide: minShortSide === defaultThreshold ? null : minShortSide,
+      },
+    });
+  }, [
+    activePresetId,
+    datasetId,
+    defaultThreshold,
+    manualModel,
+    manualScale,
+    minShortSide,
+    qualityTier,
+  ]);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
 
@@ -107,7 +143,20 @@ export function UpscaleModal({
       ? desiredModel
       : (pickRecommendedOption(filteredModels.visible, modelCapMap) ?? desiredModel)
   ) as NonNullable<UpscaleStartRequest["model"]>;
-  const effectiveScale = manualScale ?? activeProfile?.scale ?? 2;
+  const targets = useMemo(
+    () =>
+      computeUpscaleTargets({
+        items,
+        onlySelected,
+        selectedIds,
+        onlyLowRes,
+        minShortSide,
+        defaultThreshold,
+        fallbackLowResCount: lowResCount,
+      }),
+    [defaultThreshold, items, lowResCount, minShortSide, onlyLowRes, onlySelected, selectedIds],
+  );
+  const effectiveScale = manualScale ?? targets.recommendedScale;
   const selectedModelCap = modelCapMap.get(effectiveModel);
   const selectedModelOption = UPSCALE_MODELS.find((o) => o.value === effectiveModel);
 
@@ -128,7 +177,7 @@ export function UpscaleModal({
     setActivePresetId(id);
     const nextModel = pickFirstVisibleModel(preset.preferredModels, filteredModels.visible);
     if (nextModel) setManualModel(nextModel);
-    setManualScale(preset.scale);
+    setManualScale(null);
   };
 
   const {
@@ -158,19 +207,24 @@ export function UpscaleModal({
     if (open) {
       setOnlySelected(defaultOnlySelected && selectedIds.length > 0);
       setOnlyLowRes(!defaultOnlySelected);
-      setMinShortSide(defaultThreshold);
       setError(null);
     }
   }
 
+  const clearEmptyStatus = () => {
+    setJobStatus((prev) => (prev?.status === "completed" && prev.total === 0 ? null : prev));
+  };
+
   const handleStart = async () => {
+    if (isStarting) return;
     setError(null);
+    setIsStarting(true);
     try {
       const status = await api.startUpscale(datasetId, {
         model: effectiveModel,
         scale: effectiveScale,
         only_low_res: onlyLowRes,
-        min_short_side: minShortSide,
+        min_short_side: targets.effectiveMinShortSide,
         item_ids: onlySelected && selectedIds.length > 0 ? selectedIds : undefined,
       });
       setJobStatus(status);
@@ -181,11 +235,14 @@ export function UpscaleModal({
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start upscaler");
+    } finally {
+      setIsStarting(false);
     }
   };
 
   const isRunning = jobStatus?.status === "running";
-  const isCompleted = jobStatus?.status === "completed";
+  const isEmptyJobStatus = jobStatus?.status === "completed" && jobStatus.total === 0;
+  const isCompleted = jobStatus?.status === "completed" && jobStatus.total > 0;
   const isInstalling = installStatus?.status === "installing";
   const needsRuntime = effectiveModel !== "lanczos" && upscaleAiReady === false;
 
@@ -316,19 +373,27 @@ export function UpscaleModal({
                 value={String(effectiveScale)}
                 onValueChange={(v) => {
                   if (v) {
-                    setManualScale(Number(v));
-                    setActivePresetId(null);
+                    const next = Number(v);
+                    setManualScale(next === targets.recommendedScale ? null : next);
                   }
                 }}
                 disabled={isRunning}
               >
                 <SelectTrigger id="upscale-scale" className="w-full">
-                  <SelectValue>{effectiveScale}× Resolution</SelectValue>
+                  <SelectValue>
+                    {effectiveScale}× Resolution{manualScale === null ? " (Auto)" : ""}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="2">2× Resolution (Recommended)</SelectItem>
-                  <SelectItem value="3">3× Resolution</SelectItem>
-                  <SelectItem value="4">4× Resolution</SelectItem>
+                  <SelectItem value="2">
+                    2× Resolution{targets.recommendedScale === 2 ? " (Recommended)" : ""}
+                  </SelectItem>
+                  <SelectItem value="3">
+                    3× Resolution{targets.recommendedScale === 3 ? " (Recommended)" : ""}
+                  </SelectItem>
+                  <SelectItem value="4">
+                    4× Resolution{targets.recommendedScale === 4 ? " (Recommended)" : ""}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </Field>
@@ -344,7 +409,10 @@ export function UpscaleModal({
                 max={2048}
                 step={64}
                 value={minShortSide}
-                onChange={(e) => setMinShortSide(Number(e.target.value) || defaultThreshold)}
+                onChange={(e) => {
+                  setMinShortSide(Number(e.target.value) || defaultThreshold);
+                  clearEmptyStatus();
+                }}
                 disabled={isRunning || !onlyLowRes}
               />
             </Field>
@@ -355,11 +423,15 @@ export function UpscaleModal({
               <Checkbox
                 id="upscale-lowres"
                 checked={onlyLowRes}
-                onCheckedChange={(c) => setOnlyLowRes(c === true)}
+                onCheckedChange={(c) => {
+                  setOnlyLowRes(c === true);
+                  clearEmptyStatus();
+                }}
                 disabled={isRunning}
               />
               <FieldLabel htmlFor="upscale-lowres" className="cursor-pointer text-xs font-normal">
-                Only images below {minShortSide}px ({lowResCount} detected)
+                Only images below {targets.effectiveMinShortSide}px ({targets.matchingLowResCount}{" "}
+                detected)
               </FieldLabel>
             </Field>
             {selectedIds.length > 0 && (
@@ -367,7 +439,10 @@ export function UpscaleModal({
                 <Checkbox
                   id="upscale-selected"
                   checked={onlySelected}
-                  onCheckedChange={(c) => setOnlySelected(c === true)}
+                  onCheckedChange={(c) => {
+                    setOnlySelected(c === true);
+                    clearEmptyStatus();
+                  }}
                   disabled={isRunning}
                 />
                 <FieldLabel
@@ -418,9 +493,30 @@ export function UpscaleModal({
             />
           )}
 
-          {jobStatus && jobStatus.status !== "idle" && (
-            <WorkerJobProgressCard jobStatus={jobStatus} />
+          {!isRunning && targets.noMatchingTargets && (
+            <WorkerEmptyTargetsNotice
+              message={targets.emptyMessage}
+              actionLabel={
+                targets.canUpscaleAll
+                  ? `Upscale all ${targets.scopeItems.length} image(s)`
+                  : undefined
+              }
+              onAction={
+                targets.canUpscaleAll
+                  ? () => {
+                      setOnlyLowRes(false);
+                      clearEmptyStatus();
+                    }
+                  : undefined
+              }
+            />
           )}
+
+          {jobStatus &&
+            jobStatus.status !== "idle" &&
+            !(isEmptyJobStatus && targets.noMatchingTargets) && (
+              <WorkerJobProgressCard jobStatus={jobStatus} />
+            )}
 
           {error && (
             <Alert variant="destructive">
@@ -432,9 +528,15 @@ export function UpscaleModal({
         <WorkerModalFooter
           isRunning={isRunning}
           isCompleted={isCompleted}
-          startDisabled={isInstalling || needsRuntime}
+          isStarting={isStarting}
+          startDisabled={isInstalling || needsRuntime || targets.noMatchingTargets}
           startIcon={<Maximize2 className="size-3.5" />}
-          startLabel="Start Upscaling"
+          startLabel={
+            targets.targetCount > 0 ? `Start Upscaling (${targets.targetCount})` : "Start Upscaling"
+          }
+          runAgainLabel={
+            targets.targetCount > 0 ? `Run Again (${targets.targetCount})` : "Run Again"
+          }
           stopLabel="Stop Upscaling"
           onClose={onClose}
           onStart={() => void handleStart()}

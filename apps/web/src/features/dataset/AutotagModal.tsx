@@ -1,5 +1,5 @@
 import { Sparkles } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -13,10 +13,16 @@ import {
 import { FieldGroup } from "@/components/ui/field";
 import { pickFirstVisibleModel } from "@/features/dataset/modelOptionHelpers";
 import {
+  readDatasetWorkerPrefs,
+  writeDatasetWorkerPrefs,
+} from "@/features/dataset/workerPrefsStorage";
+import {
+  WorkerEmptyTargetsNotice,
   WorkerJobProgressCard,
   WorkerModalFooter,
   WorkerRuntimeInstallAlert,
 } from "@/features/dataset/WorkerModalShared";
+import { filterWorkerScopeItems } from "@/features/dataset/workerScopeHelpers";
 import { WorkerTaskPresets } from "@/features/dataset/WorkerTaskPresets";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useDatasetWorkerJob } from "@/hooks/useDatasetWorkerJob";
@@ -33,6 +39,7 @@ import {
 interface AutotagModalProps {
   open: boolean;
   datasetId: string;
+  items?: DatasetItem[];
   defaultTriggerWord: string;
   selectedIds: string[];
   defaultOnlySelected?: boolean;
@@ -45,6 +52,7 @@ interface AutotagModalProps {
 export function AutotagModal({
   open,
   datasetId,
+  items = [],
   defaultTriggerWord,
   selectedIds,
   defaultOnlySelected = false,
@@ -53,23 +61,84 @@ export function AutotagModal({
   onItemUpdated,
   onCompleted,
 }: AutotagModalProps) {
-  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
-  const [manualModel, setManualModel] = useState<AutotagStartRequest["model"] | null>(null);
-  const [manualQuant, setManualQuant] = useState<AutotagStartRequest["quantization"] | null>(null);
-  const [promptStyle, setPromptStyle] = useState<AutotagStartRequest["prompt_style"]>("detailed");
+  const savedPrefs = useMemo(() => readDatasetWorkerPrefs(datasetId).autotag, [datasetId]);
+  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>(
+    savedPrefs?.qualityTier ?? "quality",
+  );
+  const [manualModel, setManualModel] = useState<AutotagStartRequest["model"] | null>(
+    savedPrefs?.manualModel ?? null,
+  );
+  const [manualQuant, setManualQuant] = useState<AutotagStartRequest["quantization"] | null>(
+    savedPrefs?.manualQuant ?? null,
+  );
+  const [promptStyle, setPromptStyle] = useState<AutotagStartRequest["prompt_style"]>(
+    savedPrefs?.promptStyle ?? "detailed",
+  );
   const [triggerWord, setTriggerWord] = useState(defaultTriggerWord);
-  const [overwriteExisting, setOverwriteExisting] = useState(false);
-  const [cleanVlmFiller, setCleanVlmFiller] = useState(true);
-  const [ignoreTraits, setIgnoreTraits] = useState("");
-  const [customPrompt, setCustomPrompt] = useState("");
+  const [overwriteExisting, setOverwriteExisting] = useState(
+    savedPrefs?.overwriteExisting ?? false,
+  );
+  const [cleanVlmFiller, setCleanVlmFiller] = useState(savedPrefs?.cleanVlmFiller ?? true);
+  const [ignoreTraits, setIgnoreTraits] = useState(savedPrefs?.ignoreTraits ?? "");
+  const [customPrompt, setCustomPrompt] = useState(savedPrefs?.customPrompt ?? "");
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
-  const [activePresetId, setActivePresetId] = useState<AutotagTaskPresetId | null>(null);
+  const [activePresetId, setActivePresetId] = useState<AutotagTaskPresetId | null>(
+    savedPrefs?.activePresetId ?? null,
+  );
   const [fineTuneOverride, setFineTuneOverride] = useState<boolean | null>(null);
-  const [wd14GeneralThreshold, setWd14GeneralThreshold] = useState(0.35);
-  const [wd14CharacterThreshold, setWd14CharacterThreshold] = useState(0.85);
-  const [wd14ReplaceUnderscores, setWd14ReplaceUnderscores] = useState(true);
-  const [wd14IncludeCharacterTags, setWd14IncludeCharacterTags] = useState(true);
-  const [wd14IncludeRatingTags, setWd14IncludeRatingTags] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const [wd14GeneralThreshold, setWd14GeneralThreshold] = useState(
+    savedPrefs?.wd14GeneralThreshold ?? 0.35,
+  );
+  const [wd14CharacterThreshold, setWd14CharacterThreshold] = useState(
+    savedPrefs?.wd14CharacterThreshold ?? 0.85,
+  );
+  const [wd14ReplaceUnderscores, setWd14ReplaceUnderscores] = useState(
+    savedPrefs?.wd14ReplaceUnderscores ?? true,
+  );
+  const [wd14IncludeCharacterTags, setWd14IncludeCharacterTags] = useState(
+    savedPrefs?.wd14IncludeCharacterTags ?? true,
+  );
+  const [wd14IncludeRatingTags, setWd14IncludeRatingTags] = useState(
+    savedPrefs?.wd14IncludeRatingTags ?? false,
+  );
+
+  useEffect(() => {
+    writeDatasetWorkerPrefs(datasetId, {
+      autotag: {
+        qualityTier,
+        activePresetId,
+        manualModel,
+        manualQuant,
+        promptStyle,
+        cleanVlmFiller,
+        ignoreTraits,
+        customPrompt,
+        overwriteExisting,
+        wd14GeneralThreshold,
+        wd14CharacterThreshold,
+        wd14ReplaceUnderscores,
+        wd14IncludeCharacterTags,
+        wd14IncludeRatingTags,
+      },
+    });
+  }, [
+    activePresetId,
+    cleanVlmFiller,
+    customPrompt,
+    datasetId,
+    ignoreTraits,
+    manualModel,
+    manualQuant,
+    overwriteExisting,
+    promptStyle,
+    qualityTier,
+    wd14CharacterThreshold,
+    wd14GeneralThreshold,
+    wd14IncludeCharacterTags,
+    wd14IncludeRatingTags,
+    wd14ReplaceUnderscores,
+  ]);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
   const fineTuneOpen = fineTuneOverride ?? !hideUnsupported;
@@ -193,8 +262,24 @@ export function AutotagModal({
     }
   }
 
+  const clearEmptyStatus = () => {
+    setJobStatus((prev) => (prev?.status === "completed" && prev.total === 0 ? null : prev));
+  };
+
+  const scopeItems = useMemo(
+    () => filterWorkerScopeItems(items, onlySelected, selectedIds),
+    [items, onlySelected, selectedIds],
+  );
+
+  const targetCount = overwriteExisting
+    ? scopeItems.length
+    : scopeItems.filter((it) => !it.caption.trim()).length;
+  const noMatchingTargets = items.length > 0 && targetCount === 0;
+
   const handleStart = async () => {
+    if (isStarting) return;
     setError(null);
+    setIsStarting(true);
     try {
       const status = await api.startAutotag(datasetId, {
         model: resolved.effectiveModel,
@@ -220,11 +305,14 @@ export function AutotagModal({
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start auto-tagging");
+    } finally {
+      setIsStarting(false);
     }
   };
 
   const isRunning = jobStatus?.status === "running";
-  const isCompleted = jobStatus?.status === "completed";
+  const isEmptyJobStatus = jobStatus?.status === "completed" && jobStatus.total === 0;
+  const isCompleted = jobStatus?.status === "completed" && jobStatus.total > 0;
   const isInstalling = installStatus?.status === "installing";
   const needsRuntime = resolved.effectiveModel !== "heuristic" && vlmReady === false;
 
@@ -317,8 +405,14 @@ export function AutotagModal({
               setActivePresetId(null);
             }}
             onCleanVlmFillerChange={setCleanVlmFiller}
-            onOverwriteExistingChange={setOverwriteExisting}
-            onOnlySelectedChange={setOnlySelected}
+            onOverwriteExistingChange={(next) => {
+              setOverwriteExisting(next);
+              clearEmptyStatus();
+            }}
+            onOnlySelectedChange={(next) => {
+              setOnlySelected(next);
+              clearEmptyStatus();
+            }}
             onWd14GeneralThresholdChange={setWd14GeneralThreshold}
             onWd14CharacterThresholdChange={setWd14CharacterThreshold}
             onWd14ReplaceUnderscoresChange={setWd14ReplaceUnderscores}
@@ -343,7 +437,28 @@ export function AutotagModal({
             />
           )}
 
-          {jobStatus && jobStatus.status !== "idle" && (
+          {!isRunning && noMatchingTargets && (
+            <WorkerEmptyTargetsNotice
+              message={
+                scopeItems.length === 0
+                  ? "No active (non-excluded) images in the current selection."
+                  : `All ${scopeItems.length} ${onlySelected ? "selected" : "active"} image(s) already have captions.`
+              }
+              actionLabel={
+                scopeItems.length > 0 && !overwriteExisting ? "Overwrite existing" : undefined
+              }
+              onAction={
+                scopeItems.length > 0 && !overwriteExisting
+                  ? () => {
+                      setOverwriteExisting(true);
+                      clearEmptyStatus();
+                    }
+                  : undefined
+              }
+            />
+          )}
+
+          {jobStatus && jobStatus.status !== "idle" && !(isEmptyJobStatus && noMatchingTargets) && (
             <WorkerJobProgressCard
               jobStatus={jobStatus}
               runningIndicatorClass="[&_[data-slot=progress-indicator]]:bg-sky-500"
@@ -361,9 +476,13 @@ export function AutotagModal({
         <WorkerModalFooter
           isRunning={isRunning}
           isCompleted={isCompleted}
-          startDisabled={isInstalling || needsRuntime}
+          isStarting={isStarting}
+          startDisabled={isInstalling || needsRuntime || noMatchingTargets}
           startIcon={<Sparkles className="size-3.5" />}
-          startLabel="Start Auto-Tagging"
+          startLabel={
+            targetCount > 0 ? `Start Auto-Tagging (${targetCount})` : "Start Auto-Tagging"
+          }
+          runAgainLabel={targetCount > 0 ? `Run Again (${targetCount})` : "Run Again"}
           stopLabel="Stop & Release VRAM"
           onClose={onClose}
           onStart={() => void handleStart()}

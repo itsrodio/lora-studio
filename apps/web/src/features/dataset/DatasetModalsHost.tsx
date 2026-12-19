@@ -119,6 +119,7 @@ export function DatasetModalsHost({
           key={`autocrop-${dataset.id}`}
           open={autoCropOpen}
           datasetId={dataset.id}
+          items={items}
           selectedIds={autoCropOverrideIds ?? selectedIds}
           defaultOnlySelected={Boolean(autoCropOverrideIds && autoCropOverrideIds.length > 0)}
           onClose={onCloseAutoCrop}
@@ -147,6 +148,7 @@ export function DatasetModalsHost({
           key={`upscale-${dataset.id}`}
           open={upscaleOpen}
           datasetId={dataset.id}
+          items={items}
           defaultThreshold={analytics?.resolution.low_res_threshold ?? 768}
           lowResCount={analytics?.resolution.low_res_count ?? 0}
           selectedIds={upscaleOverrideIds ?? selectedIds}
@@ -168,6 +170,7 @@ export function DatasetModalsHost({
           key={`autotag-${dataset.id}`}
           open={autotagOpen}
           datasetId={dataset.id}
+          items={items}
           defaultTriggerWord={dataset.trigger_word}
           selectedIds={autotagOverrideIds ?? selectedIds}
           defaultOnlySelected={Boolean(autotagOverrideIds && autotagOverrideIds.length > 0)}

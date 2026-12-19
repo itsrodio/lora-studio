@@ -3,6 +3,7 @@ import {
   Ban,
   CheckCircle2,
   Download,
+  Info,
   KeyRound,
   RotateCcw,
   Square,
@@ -81,6 +82,30 @@ export function WorkerRuntimeInstallAlert({
   );
 }
 
+export function WorkerEmptyTargetsNotice({
+  message,
+  actionLabel,
+  onAction,
+}: {
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+      <div className="flex min-w-0 flex-1 items-start gap-2">
+        <Info className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
+        <span className="leading-snug">{message}</span>
+      </div>
+      {actionLabel && onAction && (
+        <Button type="button" size="xs" variant="outline" className="shrink-0" onClick={onAction}>
+          {actionLabel}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 interface WorkerJobProgressCardProps {
   jobStatus: WorkerJobStatus;
   runningIndicatorClass?: string;
@@ -93,6 +118,7 @@ export function WorkerJobProgressCard({
   onOpenSettings,
 }: WorkerJobProgressCardProps) {
   const isCompleted = jobStatus.status === "completed";
+  const isEmptyResult = isCompleted && jobStatus.total === 0;
   const isCancelled = jobStatus.status === "cancelled";
   const isFailed = jobStatus.status === "failed";
   const pct = jobStatus.total > 0 ? Math.round((jobStatus.processed / jobStatus.total) * 100) : 0;
@@ -107,57 +133,70 @@ export function WorkerJobProgressCard({
     <Card
       size="sm"
       className={
-        isCompleted
-          ? "border-emerald-500/40 bg-emerald-500/10"
-          : isCancelled
-            ? "border-amber-500/35 bg-amber-500/5"
-            : isFailed
-              ? "border-destructive/40 bg-destructive/5"
-              : "bg-background/60"
+        isEmptyResult
+          ? "border-amber-500/35 bg-amber-500/5"
+          : isCompleted
+            ? "border-emerald-500/40 bg-emerald-500/10"
+            : isCancelled
+              ? "border-amber-500/35 bg-amber-500/5"
+              : isFailed
+                ? "border-destructive/40 bg-destructive/5"
+                : "bg-background/60"
       }
     >
       <CardContent className="space-y-2">
         <div className="flex items-center justify-between text-xs">
           <Badge
             variant={isFailed ? "destructive" : "secondary"}
-            className={`gap-1 capitalize ${
-              isCompleted
-                ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
-                : isCancelled
-                  ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                  : ""
+            className={`gap-1 ${isEmptyResult ? "" : "capitalize"} ${
+              isEmptyResult
+                ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                : isCompleted
+                  ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
+                  : isCancelled
+                    ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    : ""
             }`}
           >
-            {isCompleted && <CheckCircle2 className="size-3" />}
+            {isEmptyResult && <Info className="size-3" />}
+            {isCompleted && !isEmptyResult && <CheckCircle2 className="size-3" />}
             {isCancelled && <Ban className="size-3" />}
-            {stagePct !== null ? "Loading model" : jobStatus.status}
+            {isEmptyResult
+              ? "No matching images"
+              : stagePct !== null
+                ? "Loading model"
+                : jobStatus.status}
           </Badge>
           <span className="tabular-nums text-muted-foreground">
-            {jobStatus.processed} / {jobStatus.total} ({barPct}%)
+            {isEmptyResult ? "0 / 0" : `${jobStatus.processed} / ${jobStatus.total} (${barPct}%)`}
           </span>
         </div>
-        <Progress
-          value={barPct}
-          className={`[&_[data-slot=progress-track]]:h-2 ${
-            isFailed
-              ? "[&_[data-slot=progress-indicator]]:bg-destructive"
-              : isCompleted
-                ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
-                : isCancelled
-                  ? "[&_[data-slot=progress-indicator]]:bg-amber-500/75"
-                  : runningIndicatorClass
-          }`}
-        />
+        {!isEmptyResult && (
+          <Progress
+            value={barPct}
+            className={`[&_[data-slot=progress-track]]:h-2 ${
+              isFailed
+                ? "[&_[data-slot=progress-indicator]]:bg-destructive"
+                : isCompleted
+                  ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
+                  : isCancelled
+                    ? "[&_[data-slot=progress-indicator]]:bg-amber-500/75"
+                    : runningIndicatorClass
+            }`}
+          />
+        )}
         {jobStatus.message && (
           <p
             className={`text-xs break-words ${
               isFailed
                 ? "text-destructive"
-                : isCompleted
-                  ? "font-medium text-emerald-700 dark:text-emerald-300"
-                  : isCancelled
-                    ? "text-amber-700 dark:text-amber-300"
-                    : "text-muted-foreground"
+                : isEmptyResult
+                  ? "text-amber-700 dark:text-amber-300"
+                  : isCompleted
+                    ? "font-medium text-emerald-700 dark:text-emerald-300"
+                    : isCancelled
+                      ? "text-amber-700 dark:text-amber-300"
+                      : "text-muted-foreground"
             }`}
           >
             {jobStatus.message}
@@ -186,9 +225,11 @@ export function WorkerJobProgressCard({
 interface WorkerModalFooterProps {
   isRunning: boolean;
   isCompleted: boolean;
+  isStarting?: boolean;
   startDisabled: boolean;
   startIcon: ReactNode;
   startLabel: string;
+  runAgainLabel?: string;
   stopLabel: string;
   onClose: () => void;
   onStart: () => void;
@@ -198,14 +239,18 @@ interface WorkerModalFooterProps {
 export function WorkerModalFooter({
   isRunning,
   isCompleted,
+  isStarting = false,
   startDisabled,
   startIcon,
   startLabel,
+  runAgainLabel = "Run Again",
   stopLabel,
   onClose,
   onStart,
   onStop,
 }: WorkerModalFooterProps) {
+  const actionDisabled = startDisabled || isStarting;
+
   return (
     <DialogFooter>
       {isRunning ? (
@@ -225,10 +270,19 @@ export function WorkerModalFooter({
             variant="outline"
             size="sm"
             onClick={onStart}
-            disabled={startDisabled}
+            disabled={actionDisabled}
           >
-            <RotateCcw className="size-3.5" />
-            Run Again
+            {isStarting ? (
+              <>
+                <Spinner className="size-3.5" />
+                Starting...
+              </>
+            ) : (
+              <>
+                <RotateCcw className="size-3.5" />
+                {runAgainLabel}
+              </>
+            )}
           </Button>
           <Button type="button" size="sm" onClick={onClose}>
             <CheckCircle2 className="size-3.5" />
@@ -240,9 +294,18 @@ export function WorkerModalFooter({
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             Close
           </Button>
-          <Button type="button" size="sm" onClick={onStart} disabled={startDisabled}>
-            {startIcon}
-            {startLabel}
+          <Button type="button" size="sm" onClick={onStart} disabled={actionDisabled}>
+            {isStarting ? (
+              <>
+                <Spinner className="size-3.5" />
+                Starting...
+              </>
+            ) : (
+              <>
+                {startIcon}
+                {startLabel}
+              </>
+            )}
           </Button>
         </>
       )}

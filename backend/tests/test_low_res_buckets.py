@@ -85,3 +85,33 @@ def test_upscale_low_res_skips_native_wide_bucket_image(client: TestClient, tmp_
     assert after["native_21x9.png"]["has_original_backup"] is False
     assert (after["tiny.png"]["width"], after["tiny.png"]["height"]) == (640, 480)
     assert (after["small_21x9.png"]["width"], after["small_21x9.png"]["height"]) == (2400, 1000)
+
+
+def test_upscale_custom_threshold_above_default_is_honored(
+    client: TestClient, tmp_path: Path
+) -> None:
+    ds_id, by_name = _setup_dataset(client, tmp_path)
+
+    start = client.post(
+        f"/api/datasets/{ds_id}/upscale/start",
+        json={
+            "model": "lanczos",
+            "scale": 2,
+            "only_low_res": True,
+            "min_short_side": 1200,
+            "item_ids": [by_name["square.png"]["id"]],
+        },
+    )
+    assert start.status_code == 200
+    st = start.json()
+    for _ in range(60):
+        st = client.get(f"/api/datasets/{ds_id}/upscale/status").json()
+        if st["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.1)
+    assert st["status"] == "completed"
+    assert st["total"] == 1
+    assert st["processed"] == 1
+
+    after = {it["filename"]: it for it in client.get(f"/api/datasets/{ds_id}/items").json()}
+    assert (after["square.png"]["width"], after["square.png"]["height"]) == (2048, 2048)
