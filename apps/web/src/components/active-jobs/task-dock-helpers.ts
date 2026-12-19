@@ -94,7 +94,7 @@ export function progressBarClass(kind: ActiveTaskInfo["kind"], indeterminate: bo
   }
 }
 
-export function taskToStudioRoute(task: ActiveTaskInfo): StudioRoute {
+export function taskToStudioRoute(task: ActiveTaskInfo): StudioRoute | null {
   const preview = parseUpscalePreviewTask(task);
   if (preview) {
     return {
@@ -124,7 +124,7 @@ export function taskToStudioRoute(task: ActiveTaskInfo): StudioRoute {
       jobId: null,
     };
   }
-  return { tab: "system" };
+  return null;
 }
 
 export function formatTaskCounter(task: ActiveTaskInfo): string | null {

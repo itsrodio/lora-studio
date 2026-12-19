@@ -4,7 +4,6 @@ import { isStudioTab, type StudioTab } from "@/lib/ui-state";
 export type DatasetViewMode = "gallery" | "buckets";
 
 export type StudioRoute =
-  | { tab: "system" }
   | {
       tab: "datasets";
       datasetId: string | null;
@@ -15,6 +14,21 @@ export type StudioRoute =
       tab: "training";
       jobId: string | null;
     };
+
+const initialLegacySystemRoute = (() => {
+  if (typeof window === "undefined") return false;
+  try {
+    const cleaned = window.location.pathname.replace(/\/+$/, "").toLowerCase();
+    const hash = window.location.hash.replace(/^#\/?/, "").trim().toLowerCase();
+    return cleaned === "/system" || hash === "system";
+  } catch {
+    return false;
+  }
+})();
+
+export function hadInitialLegacySystemRoute(): boolean {
+  return initialLegacySystemRoute;
+}
 
 function safeDecode(segment: string): string {
   try {
@@ -32,9 +46,6 @@ export function parseRoute(pathname: string): StudioRoute | null {
   if (segments.length === 0) return null;
 
   const root = segments[0].toLowerCase();
-  if (root === "system") {
-    return { tab: "system" };
-  }
 
   if (root === "datasets") {
     const datasetId = segments[1] ? safeDecode(segments[1]) : null;
@@ -65,9 +76,6 @@ export function parseRoute(pathname: string): StudioRoute | null {
 }
 
 export function formatRoute(route: StudioRoute): string {
-  if (route.tab === "system") {
-    return "/system";
-  }
   if (route.tab === "training") {
     return route.jobId ? `/training/${encodeURIComponent(route.jobId)}` : "/training";
   }
@@ -115,7 +123,6 @@ function rememberSessionRoute(route: StudioRoute): void {
 }
 
 export function defaultRouteForTab(tab: StudioTab): StudioRoute {
-  if (tab === "system") return { tab: "system" };
   if (tab === "training") return sessionTrainingRoute;
   return sessionDatasetsRoute;
 }
@@ -137,7 +144,7 @@ export function resolveInitialRoute(): StudioRoute {
     // ignore location errors
   }
 
-  return { tab: "system" };
+  return { tab: "datasets", datasetId: null, itemId: null, view: "gallery" };
 }
 
 type RouteListener = () => void;
@@ -177,7 +184,7 @@ export function navigateTo(route: StudioRoute, options?: { replace?: boolean }):
   }
 }
 
-// Normalize initial URL on module load (e.g. `/` or `#datasets` -> `/system` or `/datasets`)
+// Normalize initial URL on module load (e.g. `/` or `/system` -> `/datasets`)
 if (typeof window !== "undefined") {
   syncBrowserUrl(currentRoute, true);
   window.addEventListener("popstate", () => {

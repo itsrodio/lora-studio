@@ -17,17 +17,20 @@ interface ActiveJobsDockProps {
   connected: boolean;
   onNavigateRoute: (route: StudioRoute) => void;
   onOpenDatasetTaskAction?: (action: Omit<DatasetTaskAction, "nonce">) => void;
+  onOpenSystemDrawer?: () => void;
 }
 
 export function ActiveJobsDock({
   connected,
   onNavigateRoute,
   onOpenDatasetTaskAction,
+  onOpenSystemDrawer,
 }: ActiveJobsDockProps) {
   const { tasks, stoppingKeys, navigateToTask, handleStopTask } = useActiveJobs(
     connected,
     onNavigateRoute,
     onOpenDatasetTaskAction,
+    onOpenSystemDrawer,
   );
   const [collapsed, setCollapsed] = useState(false);
   const [inspectedTaskKey, setInspectedTaskKey] = useState<string | null>(null);
