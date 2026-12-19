@@ -22,10 +22,12 @@ import {
 import { pickFirstVisibleModel } from "@/features/dataset/modelOptionHelpers";
 import { WorkerTaskPresets } from "@/features/dataset/WorkerTaskPresets";
 import {
+  WorkerEmptyTargetsNotice,
   WorkerJobProgressCard,
   WorkerModalFooter,
   WorkerRuntimeInstallAlert,
 } from "@/features/dataset/WorkerModalShared";
+import { filterWorkerScopeItems } from "@/features/dataset/workerScopeHelpers";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useDatasetWorkerJob } from "@/hooks/useDatasetWorkerJob";
 import {
@@ -39,6 +41,7 @@ import { type AutoCropStartRequest, api, type DatasetItem, type QualitySpeedTier
 interface AutoCropModalProps {
   open: boolean;
   datasetId: string;
+  items?: DatasetItem[];
   selectedIds: string[];
   defaultOnlySelected?: boolean;
   onClose: () => void;
@@ -50,6 +53,7 @@ interface AutoCropModalProps {
 export function AutoCropModal({
   open,
   datasetId,
+  items = [],
   selectedIds,
   defaultOnlySelected = false,
   onClose,
@@ -69,6 +73,7 @@ export function AutoCropModal({
   const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [onlySelected, setOnlySelected] = useState(defaultOnlySelected && selectedIds.length > 0);
   const [activePresetId, setActivePresetId] = useState<AutoCropTaskPresetId | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
 
   const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
 
@@ -149,8 +154,24 @@ export function AutoCropModal({
     }
   }
 
+  const clearEmptyStatus = () => {
+    setJobStatus((prev) => (prev?.status === "completed" && prev.total === 0 ? null : prev));
+  };
+
+  const scopeItems = useMemo(
+    () => filterWorkerScopeItems(items, onlySelected, selectedIds),
+    [items, onlySelected, selectedIds],
+  );
+
+  const targetCount = overwriteExisting
+    ? scopeItems.length
+    : scopeItems.filter((it) => !it.crop).length;
+  const noMatchingTargets = items.length > 0 && targetCount === 0;
+
   const handleStart = async () => {
+    if (isStarting) return;
     setError(null);
+    setIsStarting(true);
     try {
       const status = await api.startAutoCrop(datasetId, {
         model: effectiveModel,
@@ -170,11 +191,14 @@ export function AutoCropModal({
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start auto-crop");
+    } finally {
+      setIsStarting(false);
     }
   };
 
   const isRunning = jobStatus?.status === "running";
-  const isCompleted = jobStatus?.status === "completed";
+  const isEmptyJobStatus = jobStatus?.status === "completed" && jobStatus.total === 0;
+  const isCompleted = jobStatus?.status === "completed" && jobStatus.total > 0;
   const isInstalling = installStatus?.status === "installing";
   const onnxReady = systemInfo ? Boolean(systemInfo.environment.onnxruntime_installed) : null;
   const needsRuntime =
@@ -250,7 +274,10 @@ export function AutoCropModal({
               <Checkbox
                 id="autocrop-overwrite"
                 checked={overwriteExisting}
-                onCheckedChange={(c) => setOverwriteExisting(c === true)}
+                onCheckedChange={(c) => {
+                  setOverwriteExisting(c === true);
+                  clearEmptyStatus();
+                }}
                 disabled={isRunning}
               />
               <FieldLabel
@@ -265,7 +292,10 @@ export function AutoCropModal({
                 <Checkbox
                   id="autocrop-selected"
                   checked={onlySelected}
-                  onCheckedChange={(c) => setOnlySelected(c === true)}
+                  onCheckedChange={(c) => {
+                    setOnlySelected(c === true);
+                    clearEmptyStatus();
+                  }}
                   disabled={isRunning}
                 />
                 <FieldLabel
@@ -312,7 +342,28 @@ export function AutoCropModal({
             />
           )}
 
-          {jobStatus && jobStatus.status !== "idle" && (
+          {!isRunning && noMatchingTargets && (
+            <WorkerEmptyTargetsNotice
+              message={
+                scopeItems.length === 0
+                  ? "No active (non-excluded) images in the current selection."
+                  : `All ${scopeItems.length} ${onlySelected ? "selected" : "active"} image(s) already have crop frames.`
+              }
+              actionLabel={
+                scopeItems.length > 0 && !overwriteExisting ? "Overwrite existing" : undefined
+              }
+              onAction={
+                scopeItems.length > 0 && !overwriteExisting
+                  ? () => {
+                      setOverwriteExisting(true);
+                      clearEmptyStatus();
+                    }
+                  : undefined
+              }
+            />
+          )}
+
+          {jobStatus && jobStatus.status !== "idle" && !(isEmptyJobStatus && noMatchingTargets) && (
             <WorkerJobProgressCard jobStatus={jobStatus} />
           )}
 
@@ -326,9 +377,13 @@ export function AutoCropModal({
         <WorkerModalFooter
           isRunning={isRunning}
           isCompleted={isCompleted}
-          startDisabled={isInstalling || needsRuntime}
+          isStarting={isStarting}
+          startDisabled={isInstalling || needsRuntime || noMatchingTargets}
           startIcon={<Crop className="size-3.5" />}
-          startLabel="Run Smart Auto-Crop"
+          startLabel={
+            targetCount > 0 ? `Run Smart Auto-Crop (${targetCount})` : "Run Smart Auto-Crop"
+          }
+          runAgainLabel={targetCount > 0 ? `Run Again (${targetCount})` : "Run Again"}
           stopLabel="Stop Auto-Crop"
           onClose={onClose}
           onStart={() => void handleStart()}

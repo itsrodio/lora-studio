@@ -1,7 +1,8 @@
 import { Camera, Palette, Sparkles, Wand2, Zap } from "lucide-react";
 import type { ModelChip } from "@/features/dataset/modelOptionHelpers";
+import { filterWorkerScopeItems } from "@/features/dataset/workerScopeHelpers";
 import type { WorkerTaskPresetItem } from "@/features/dataset/WorkerTaskPresets";
-import type { UpscaleStartRequest } from "@/lib/api";
+import type { DatasetItem, UpscaleStartRequest } from "@/lib/api";
 
 export type UpscaleModelGroup = "photo" | "anime" | "transformer" | "offline";
 
@@ -195,3 +196,49 @@ export const UPSCALE_TASK_PRESETS: readonly UpscaleTaskPreset[] = [
     hint: "Offline Lanczos resize — keeps authentic film grain & camera artifacts intact",
   },
 ];
+
+export function computeUpscaleTargets({
+  items,
+  onlySelected,
+  selectedIds,
+  onlyLowRes,
+  minShortSide,
+  defaultThreshold,
+  fallbackLowResCount,
+}: {
+  items: DatasetItem[];
+  onlySelected: boolean;
+  selectedIds: string[];
+  onlyLowRes: boolean;
+  minShortSide: number;
+  defaultThreshold: number;
+  fallbackLowResCount: number;
+}) {
+  const scopeItems = filterWorkerScopeItems(items, onlySelected, selectedIds);
+  const effectiveMinShortSide =
+    Number.isFinite(minShortSide) && minShortSide > 0 ? minShortSide : defaultThreshold;
+  const matchingLowResCount =
+    items.length === 0
+      ? fallbackLowResCount
+      : effectiveMinShortSide === defaultThreshold
+        ? scopeItems.filter((it) => it.is_low_res).length
+        : scopeItems.filter(
+            (it) => Math.min(it.effective_width, it.effective_height) < effectiveMinShortSide,
+          ).length;
+  const targetCount = onlyLowRes ? matchingLowResCount : scopeItems.length;
+  const noMatchingTargets = items.length > 0 && targetCount === 0;
+  const emptyMessage =
+    scopeItems.length === 0
+      ? "No active (non-excluded) images in the current selection."
+      : `All ${scopeItems.length} ${onlySelected ? "selected" : "active"} image(s) are already at least ${effectiveMinShortSide}px. Uncheck "Only images below ${effectiveMinShortSide}px" or raise the threshold to upscale them.`;
+  const canUpscaleAll = scopeItems.length > 0 && onlyLowRes;
+  return {
+    scopeItems,
+    effectiveMinShortSide,
+    matchingLowResCount,
+    targetCount,
+    noMatchingTargets,
+    emptyMessage,
+    canUpscaleAll,
+  };
+}
