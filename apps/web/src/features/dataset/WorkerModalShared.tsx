@@ -1,4 +1,12 @@
-import { AlertTriangle, CheckCircle2, Download, KeyRound, RotateCcw, Square } from "lucide-react";
+import {
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+  Download,
+  KeyRound,
+  RotateCcw,
+  Square,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -85,6 +93,8 @@ export function WorkerJobProgressCard({
   onOpenSettings,
 }: WorkerJobProgressCardProps) {
   const isCompleted = jobStatus.status === "completed";
+  const isCancelled = jobStatus.status === "cancelled";
+  const isFailed = jobStatus.status === "failed";
   const pct = jobStatus.total > 0 ? Math.round((jobStatus.processed / jobStatus.total) * 100) : 0;
   const stagePctMatch =
     jobStatus.status === "running" && jobStatus.processed === 0 && jobStatus.message
@@ -96,19 +106,30 @@ export function WorkerJobProgressCard({
   return (
     <Card
       size="sm"
-      className={isCompleted ? "border-emerald-500/40 bg-emerald-500/10" : "bg-background/60"}
+      className={
+        isCompleted
+          ? "border-emerald-500/40 bg-emerald-500/10"
+          : isCancelled
+            ? "border-amber-500/35 bg-amber-500/5"
+            : isFailed
+              ? "border-destructive/40 bg-destructive/5"
+              : "bg-background/60"
+      }
     >
       <CardContent className="space-y-2">
         <div className="flex items-center justify-between text-xs">
           <Badge
-            variant={jobStatus.status === "failed" ? "destructive" : "secondary"}
+            variant={isFailed ? "destructive" : "secondary"}
             className={`gap-1 capitalize ${
               isCompleted
                 ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
-                : ""
+                : isCancelled
+                  ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : ""
             }`}
           >
             {isCompleted && <CheckCircle2 className="size-3" />}
+            {isCancelled && <Ban className="size-3" />}
             {stagePct !== null ? "Loading model" : jobStatus.status}
           </Badge>
           <span className="tabular-nums text-muted-foreground">
@@ -118,21 +139,25 @@ export function WorkerJobProgressCard({
         <Progress
           value={barPct}
           className={`[&_[data-slot=progress-track]]:h-2 ${
-            jobStatus.status === "failed"
+            isFailed
               ? "[&_[data-slot=progress-indicator]]:bg-destructive"
               : isCompleted
                 ? "[&_[data-slot=progress-indicator]]:bg-emerald-500"
-                : runningIndicatorClass
+                : isCancelled
+                  ? "[&_[data-slot=progress-indicator]]:bg-amber-500/75"
+                  : runningIndicatorClass
           }`}
         />
         {jobStatus.message && (
           <p
             className={`text-xs break-words ${
-              jobStatus.status === "failed"
+              isFailed
                 ? "text-destructive"
                 : isCompleted
                   ? "font-medium text-emerald-700 dark:text-emerald-300"
-                  : "text-muted-foreground"
+                  : isCancelled
+                    ? "text-amber-700 dark:text-amber-300"
+                    : "text-muted-foreground"
             }`}
           >
             {jobStatus.message}
