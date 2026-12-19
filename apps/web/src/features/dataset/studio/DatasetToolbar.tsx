@@ -1,18 +1,15 @@
 import {
   ArrowLeft,
-  BarChart3,
   ChevronDown,
   Download,
   FileArchive,
   FolderKanban,
   FolderOpen,
-  Grid2X2,
   PanelLeft,
   PanelRight,
   Upload,
 } from "lucide-react";
 import { useMemo } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -23,10 +20,8 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { DatasetAnalyticsResponse, DatasetItem, DatasetSummary } from "@/lib/api";
-import type { DatasetViewMode } from "@/lib/router";
 import { buildDatasetPipeline } from "./datasetPipeline";
 import { DatasetPipelineStrip } from "./DatasetPipelineStrip";
 
@@ -35,7 +30,6 @@ interface DatasetToolbarProps {
   analytics: DatasetAnalyticsResponse | null;
   allItems: DatasetItem[];
   importing: boolean;
-  viewMode: DatasetViewMode;
   isSidebarActive: boolean;
   isDesktopSidebarOpen: boolean;
   isInspectorActive: boolean;
@@ -52,7 +46,6 @@ interface DatasetToolbarProps {
   onFilterGallery: (filter: string) => void;
   onRescanQuality: () => void;
   onTrainDataset: (datasetId: string) => void;
-  onViewModeChange: (view: DatasetViewMode) => void;
   onToggleInspector: () => void;
 }
 
@@ -61,7 +54,6 @@ export function DatasetToolbar({
   analytics,
   allItems,
   importing,
-  viewMode,
   isSidebarActive,
   isDesktopSidebarOpen,
   isInspectorActive,
@@ -78,10 +70,8 @@ export function DatasetToolbar({
   onFilterGallery,
   onRescanQuality,
   onTrainDataset,
-  onViewModeChange,
   onToggleInspector,
 }: DatasetToolbarProps) {
-  const warningCount = analytics?.warnings.filter((w) => w.severity !== "info").length ?? 0;
   const pipeline = useMemo(
     () => buildDatasetPipeline({ activeDataset, analytics, allItems }),
     [activeDataset, analytics, allItems],
@@ -211,38 +201,13 @@ export function DatasetToolbar({
         ) : (
           <div className="flex min-w-0 items-center gap-2">
             <FolderKanban className="size-4 shrink-0 text-primary" />
-            <h1 className="truncate text-sm font-semibold tracking-tight">Dataset Studio</h1>
+            <span className="truncate text-sm font-semibold tracking-tight">Projects</span>
           </div>
         )}
       </div>
 
       {activeDataset && (
         <div className="flex shrink-0 items-center gap-1.5 @[640px]:gap-2">
-          <ToggleGroup
-            variant="outline"
-            size="sm"
-            spacing={0}
-            value={[viewMode]}
-            onValueChange={(vals) => {
-              const next = vals[0] as DatasetViewMode | undefined;
-              if (next) onViewModeChange(next);
-            }}
-          >
-            <ToggleGroupItem value="gallery" className="text-xs">
-              <Grid2X2 className="size-3.5" />
-              <span className="hidden @[580px]:inline">Gallery</span>
-            </ToggleGroupItem>
-            <ToggleGroupItem value="buckets" className="text-xs">
-              <BarChart3 className="size-3.5" />
-              <span className="hidden @[580px]:inline">Health</span>
-              {warningCount > 0 && (
-                <Badge className="ml-1 h-4 border-0 bg-amber-500/90 px-1 text-[10px] tabular-nums text-zinc-950">
-                  {warningCount}
-                </Badge>
-              )}
-            </ToggleGroupItem>
-          </ToggleGroup>
-
           <Tooltip>
             <TooltipTrigger
               render={

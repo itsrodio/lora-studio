@@ -23,38 +23,41 @@ import { useDatasetSelection } from "@/features/dataset/studio/useDatasetSelecti
 import type { PhotoOpenMode } from "@/features/dataset/VirtualGallery";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useMediaQuery } from "@/hooks/use-mobile";
-import type { DatasetViewMode, StudioRoute } from "@/lib/router";
+import type { DatasetSummary } from "@/lib/api";
+import { type DatasetViewMode, projectRoute, type StudioRoute } from "@/lib/router";
 import { readStoredEnum, UI_STORAGE_KEYS } from "@/lib/ui-state";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 
 interface DatasetStudioProps {
   routeDatasetId: string | null;
   routeItemId: string | null;
-  routeViewMode: DatasetViewMode;
+  routeStep: "data" | "prepare";
   isActiveTab: boolean;
   pendingTaskAction?: DatasetTaskAction | null;
   onConsumeTaskAction?: () => void;
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
   onTrainDataset: (datasetId: string) => void;
   onOpenSettings?: (scope?: SettingsScope) => void;
+  onActiveProjectChange?: (project: DatasetSummary | null) => void;
 }
 
 export function DatasetStudio({
   routeDatasetId,
   routeItemId,
-  routeViewMode,
+  routeStep,
   isActiveTab,
   pendingTaskAction,
   onConsumeTaskAction,
   onNavigateRoute,
   onTrainDataset,
   onOpenSettings,
+  onActiveProjectChange,
 }: DatasetStudioProps) {
   const isMdUp = useMediaQuery("(min-width: 768px)", true);
   const isXlUp = useMediaQuery("(min-width: 1280px)", true);
 
   const activeDatasetId = routeDatasetId;
-  const viewMode: DatasetViewMode = routeViewMode;
+  const viewMode: DatasetViewMode = routeStep === "prepare" ? "buckets" : "gallery";
 
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>(() =>
     readStoredEnum(UI_STORAGE_KEYS.datasetInspectorTab, ["item", "batch", "tags"] as const, "item"),
@@ -120,6 +123,10 @@ export function DatasetStudio({
     ? (data.itemsById.get(selection.activeItemId) ?? null)
     : null;
 
+  useEffect(() => {
+    onActiveProjectChange?.(data.activeDataset);
+  }, [data.activeDataset, onActiveProjectChange]);
+
   useDatasetLiveStreams({
     activeDatasetId,
     isActiveTab,
@@ -137,7 +144,7 @@ export function DatasetStudio({
         data.resetFilters(true);
       }
       setMobileSidebarOpen(false);
-      onNavigateRoute({ tab: "datasets", datasetId, itemId: null, view: nextView });
+      onNavigateRoute(projectRoute(datasetId, nextView === "buckets" ? "prepare" : "data"));
     },
     [activeDatasetId, data, onNavigateRoute, selection],
   );
@@ -147,13 +154,13 @@ export function DatasetStudio({
     selection.clearSelection();
     data.resetFilters(true);
     setInspectorSheetOpen(false);
-    onNavigateRoute({ tab: "datasets", datasetId: null, itemId: null, view: "gallery" });
+    onNavigateRoute({ view: "projects" });
   }, [data, onNavigateRoute, selection]);
 
   const navigateDatasetView = useCallback(
     (view: DatasetViewMode) => {
       if (activeDatasetId) {
-        onNavigateRoute({ tab: "datasets", datasetId: activeDatasetId, itemId: null, view });
+        onNavigateRoute(projectRoute(activeDatasetId, view === "buckets" ? "prepare" : "data"));
       }
     },
     [activeDatasetId, onNavigateRoute],
@@ -171,10 +178,9 @@ export function DatasetStudio({
       selection.setActiveItemId(itemId);
       selection.setSelectedIds(new Set([itemId]));
       setInspectorSheetOpen(false);
-      onNavigateRoute(
-        { tab: "datasets", datasetId: activeDatasetId, itemId, view: "gallery" },
-        { replace: opts?.replace },
-      );
+      onNavigateRoute(projectRoute(activeDatasetId, "data", { itemId }), {
+        replace: opts?.replace,
+      });
     },
     [activeDatasetId, modalState, onNavigateRoute, selection, viewMode],
   );
@@ -298,16 +304,13 @@ export function DatasetStudio({
         returnView={modalState.photoReturnView}
         onBack={() => {
           modalState.setPhotoInitialToolMode("view");
-          onNavigateRoute({
-            tab: "datasets",
-            datasetId: dsId,
-            itemId: null,
-            view: modalState.photoReturnView,
-          });
+          onNavigateRoute(
+            projectRoute(dsId, modalState.photoReturnView === "buckets" ? "prepare" : "data"),
+          );
         }}
         onBackToGallery={() => {
           modalState.setPhotoInitialToolMode("view");
-          onNavigateRoute({ tab: "datasets", datasetId: dsId, itemId: null, view: "gallery" });
+          onNavigateRoute(projectRoute(dsId, "data"));
         }}
         onCloseDataset={closeDataset}
         onSelectPhoto={(id) =>
@@ -402,7 +405,6 @@ export function DatasetStudio({
         analytics={data.analytics}
         allItems={data.allItems}
         importing={importState.importing}
-        viewMode={viewMode}
         isSidebarActive={isMdUp ? leftPanel.isOpen : mobileSidebarOpen}
         isDesktopSidebarOpen={leftPanel.isOpen}
         isInspectorActive={isXlUp ? rightPanel.isOpen : inspectorSheetOpen}
@@ -411,7 +413,7 @@ export function DatasetStudio({
           else setMobileSidebarOpen((v) => !v);
         }}
         onBack={() => (viewMode === "buckets" ? navigateDatasetView("gallery") : closeDataset())}
-        backLabel={viewMode === "buckets" ? "Back to Gallery" : "Back to all datasets"}
+        backLabel={viewMode === "buckets" ? "Back to Data" : "Back to Projects"}
         onPickFiles={() => importState.fileInputRef.current?.click()}
         onPickFolder={() => importState.folderInputRef.current?.click()}
         onOpenExport={() => modalState.setExportOpen(true)}
@@ -422,7 +424,6 @@ export function DatasetStudio({
         onFilterGallery={handleFilterGallery}
         onRescanQuality={() => void mutations.handleRescanQuality()}
         onTrainDataset={onTrainDataset}
-        onViewModeChange={navigateDatasetView}
         onToggleInspector={() => {
           if (isXlUp) rightPanel.toggle();
           else setInspectorSheetOpen((v) => !v);

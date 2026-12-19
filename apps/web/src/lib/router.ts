@@ -1,19 +1,32 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { isStudioTab, type StudioTab } from "@/lib/ui-state";
+import type { ProjectStep } from "@/features/project/ProjectStepper";
 
 export type DatasetViewMode = "gallery" | "buckets";
+export type { ProjectStep };
 
 export type StudioRoute =
+  | { view: "projects" }
   | {
-      tab: "datasets";
-      datasetId: string | null;
+      view: "project";
+      projectId: string;
+      step: ProjectStep;
       itemId: string | null;
-      view: DatasetViewMode;
-    }
-  | {
-      tab: "training";
       jobId: string | null;
     };
+
+export function projectRoute(
+  projectId: string,
+  step: ProjectStep = "data",
+  extra?: { itemId?: string | null; jobId?: string | null },
+): Extract<StudioRoute, { view: "project" }> {
+  return {
+    view: "project",
+    projectId,
+    step,
+    itemId: extra?.itemId ?? null,
+    jobId: extra?.jobId ?? null,
+  };
+}
 
 const initialLegacySystemRoute = (() => {
   if (typeof window === "undefined") return false;
@@ -47,104 +60,87 @@ export function parseRoute(pathname: string): StudioRoute | null {
 
   const root = segments[0].toLowerCase();
 
+  if (root === "projects") {
+    const projectId = segments[1] ? safeDecode(segments[1]) : null;
+    if (!projectId) return { view: "projects" };
+
+    const stepSeg = segments[2]?.toLowerCase();
+    if (!stepSeg || stepSeg === "data") {
+      const sub = segments[3]?.toLowerCase();
+      if ((sub === "photos" || sub === "items") && segments[4]) {
+        return projectRoute(projectId, "data", { itemId: safeDecode(segments[4]) });
+      }
+      return projectRoute(projectId, "data");
+    }
+    if (stepSeg === "prepare" || stepSeg === "buckets") {
+      return projectRoute(projectId, "prepare");
+    }
+    if (stepSeg === "train") {
+      const jobId = segments[3] ? safeDecode(segments[3]) : null;
+      return projectRoute(projectId, "train", { jobId });
+    }
+    if (stepSeg === "export") {
+      return projectRoute(projectId, "export");
+    }
+    return projectRoute(projectId, "data");
+  }
+
+  // Legacy aliases
   if (root === "datasets") {
     const datasetId = segments[1] ? safeDecode(segments[1]) : null;
-    if (!datasetId) {
-      return { tab: "datasets", datasetId: null, itemId: null, view: "gallery" };
-    }
+    if (!datasetId) return { view: "projects" };
     const sub = segments[2]?.toLowerCase();
-    if (!sub) {
-      return { tab: "datasets", datasetId, itemId: null, view: "gallery" };
-    }
-    if (sub === "buckets") {
-      return { tab: "datasets", datasetId, itemId: null, view: "buckets" };
-    }
+    if (!sub) return projectRoute(datasetId, "data");
+    if (sub === "buckets") return projectRoute(datasetId, "prepare");
     if (sub === "photos" || sub === "items") {
       const itemId = segments[3] ? safeDecode(segments[3]) : null;
-      return { tab: "datasets", datasetId, itemId, view: "gallery" };
+      return projectRoute(datasetId, "data", { itemId });
     }
-    // Support shorthand /datasets/:datasetId/:itemId
-    return { tab: "datasets", datasetId, itemId: safeDecode(segments[2]), view: "gallery" };
+    return projectRoute(datasetId, "data", { itemId: safeDecode(segments[2]) });
   }
 
   if (root === "training") {
-    const jobId = segments[1] ? safeDecode(segments[1]) : null;
-    return { tab: "training", jobId };
+    return { view: "projects" };
   }
 
   return null;
 }
 
 export function formatRoute(route: StudioRoute): string {
-  if (route.tab === "training") {
-    return route.jobId ? `/training/${encodeURIComponent(route.jobId)}` : "/training";
+  if (route.view === "projects") {
+    return "/projects";
   }
-  if (!route.datasetId) {
-    return "/datasets";
+  const id = encodeURIComponent(route.projectId);
+  if (route.step === "data") {
+    return route.itemId
+      ? `/projects/${id}/data/photos/${encodeURIComponent(route.itemId)}`
+      : `/projects/${id}/data`;
   }
-  const ds = encodeURIComponent(route.datasetId);
-  if (route.itemId) {
-    return `/datasets/${ds}/photos/${encodeURIComponent(route.itemId)}`;
+  if (route.step === "prepare") {
+    return `/projects/${id}/prepare`;
   }
-  if (route.view === "buckets") {
-    return `/datasets/${ds}/buckets`;
+  if (route.step === "train") {
+    return route.jobId
+      ? `/projects/${id}/train/${encodeURIComponent(route.jobId)}`
+      : `/projects/${id}/train`;
   }
-  return `/datasets/${ds}`;
+  return `/projects/${id}/export`;
 }
 
 export function routesEqual(a: StudioRoute, b: StudioRoute): boolean {
   return formatRoute(a) === formatRoute(b);
 }
 
-function parseLegacyHash(hash: string): StudioRoute | null {
-  const normalized = hash.replace(/^#\/?/, "").trim().toLowerCase();
-  if (!isStudioTab(normalized)) return null;
-  return defaultRouteForTab(normalized);
-}
-
-let sessionDatasetsRoute: Extract<StudioRoute, { tab: "datasets" }> = {
-  tab: "datasets",
-  datasetId: null,
-  itemId: null,
-  view: "gallery",
-};
-
-let sessionTrainingRoute: Extract<StudioRoute, { tab: "training" }> = {
-  tab: "training",
-  jobId: null,
-};
-
-function rememberSessionRoute(route: StudioRoute): void {
-  if (route.tab === "datasets") {
-    sessionDatasetsRoute = route;
-  } else if (route.tab === "training") {
-    sessionTrainingRoute = route;
-  }
-}
-
-export function defaultRouteForTab(tab: StudioTab): StudioRoute {
-  if (tab === "training") return sessionTrainingRoute;
-  return sessionDatasetsRoute;
-}
-
 export function resolveInitialRoute(): StudioRoute {
   try {
     const fromPath = parseRoute(window.location.pathname);
     if (fromPath) {
-      rememberSessionRoute(fromPath);
       return fromPath;
-    }
-
-    const fromHash = parseLegacyHash(window.location.hash);
-    if (fromHash) {
-      rememberSessionRoute(fromHash);
-      return fromHash;
     }
   } catch {
     // ignore location errors
   }
-
-  return { tab: "datasets", datasetId: null, itemId: null, view: "gallery" };
+  return { view: "projects" };
 }
 
 type RouteListener = () => void;
@@ -152,7 +148,6 @@ const listeners = new Set<RouteListener>();
 let currentRoute: StudioRoute = resolveInitialRoute();
 
 function syncBrowserUrl(route: StudioRoute, replace: boolean): void {
-  rememberSessionRoute(route);
   const targetPath = formatRoute(route);
   try {
     const currentPath = `${window.location.pathname}${window.location.hash}`;
@@ -184,7 +179,7 @@ export function navigateTo(route: StudioRoute, options?: { replace?: boolean }):
   }
 }
 
-// Normalize initial URL on module load (e.g. `/` or `/system` -> `/datasets`)
+// Normalize initial URL on module load (e.g. `/`, `/datasets`, `/system` -> `/projects`)
 if (typeof window !== "undefined") {
   syncBrowserUrl(currentRoute, true);
   window.addEventListener("popstate", () => {
@@ -192,8 +187,6 @@ if (typeof window !== "undefined") {
     currentRoute = parsed ?? resolveInitialRoute();
     if (!parsed) {
       syncBrowserUrl(currentRoute, true);
-    } else {
-      rememberSessionRoute(currentRoute);
     }
     notifyListeners();
   });

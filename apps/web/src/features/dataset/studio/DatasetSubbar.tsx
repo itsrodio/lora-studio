@@ -108,7 +108,7 @@ export function DatasetSubbar({
                 render={<button type="button" onClick={onCloseDataset} />}
                 className="cursor-pointer"
               >
-                Datasets
+                Projects
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
@@ -119,7 +119,7 @@ export function DatasetSubbar({
                     <button
                       type="button"
                       className="inline-flex max-w-44 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:max-w-64"
-                      aria-label="Switch dataset"
+                      aria-label="Switch project"
                       title={datasetName}
                     />
                   }
@@ -129,7 +129,7 @@ export function DatasetSubbar({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" sideOffset={6} className="w-64">
                   <DropdownMenuGroup>
-                    <DropdownMenuLabel className="text-[11px]">Switch Dataset</DropdownMenuLabel>
+                    <DropdownMenuLabel className="text-[11px]">Switch Project</DropdownMenuLabel>
                     {datasets.map((ds) => {
                       const active = ds.id === activeDatasetId;
                       return (
@@ -156,7 +156,7 @@ export function DatasetSubbar({
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={onCreateDataset} className="text-xs">
                     <Plus className="size-3.5 text-primary" />
-                    <span>New Dataset...</span>
+                    <span>New Project...</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -165,7 +165,7 @@ export function DatasetSubbar({
               <>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem className="shrink-0">
-                  <BreadcrumbPage className="font-medium">Health</BreadcrumbPage>
+                  <BreadcrumbPage className="font-medium">Prepare</BreadcrumbPage>
                 </BreadcrumbItem>
               </>
             )}

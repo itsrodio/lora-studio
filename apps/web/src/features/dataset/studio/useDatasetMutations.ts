@@ -13,7 +13,7 @@ import {
   type TagFrequency,
   type TagFrequencyMode,
 } from "@/lib/api";
-import type { StudioRoute } from "@/lib/router";
+import { projectRoute, type StudioRoute } from "@/lib/router";
 
 interface UseDatasetMutationsParams {
   activeDatasetId: string | null;
@@ -140,10 +140,7 @@ export function useDatasetMutations({
       await loadDatasets();
       if (activeDatasetId === id) {
         clearDatasetContents();
-        onNavigateRoute(
-          { tab: "datasets", datasetId: null, itemId: null, view: "gallery" },
-          { replace: true },
-        );
+        onNavigateRoute({ view: "projects" }, { replace: true });
       }
       toast.success(`Deleted dataset "${name}"`);
     } catch (err) {
@@ -372,13 +369,8 @@ export function useDatasetMutations({
       toast.success("Removed image from dataset");
       onNavigateRoute(
         nextPhoto
-          ? {
-              tab: "datasets",
-              datasetId: activeDatasetId,
-              itemId: nextPhoto.id,
-              view: "gallery",
-            }
-          : { tab: "datasets", datasetId: activeDatasetId, itemId: null, view: "gallery" },
+          ? projectRoute(activeDatasetId, "data", { itemId: nextPhoto.id })
+          : projectRoute(activeDatasetId, "data"),
         { replace: true },
       );
     } catch (err) {
