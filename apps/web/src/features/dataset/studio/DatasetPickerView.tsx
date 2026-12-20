@@ -291,6 +291,18 @@ export function DatasetPickerView({
                 </InputGroup>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {hasActiveFilters && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      onClick={resetFilters}
+                      className="h-8 text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      Reset
+                    </Button>
+                  )}
+
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       render={
@@ -367,18 +379,6 @@ export function DatasetPickerView({
                       </DropdownMenuGroup>
                     </DropdownMenuContent>
                   </DropdownMenu>
-
-                  {hasActiveFilters && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      onClick={resetFilters}
-                      className="h-8 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      Reset
-                    </Button>
-                  )}
                 </div>
               </div>
 
