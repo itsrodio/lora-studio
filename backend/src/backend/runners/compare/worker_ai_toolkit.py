@@ -149,13 +149,8 @@ def main() -> int:
                 sd.network = network
                 network._update_torch_multiplier()
                 network.apply_to(text_encoder, unet, False, True)
-                model_is_prequantized = (
-                    any(getattr(m, "is_ostris_quantized", False) for m in unet.modules())
-                    if unet is not None
-                    else False
-                )
-                if model_config.quantize or model_config.layer_offloading or model_is_prequantized:
-                    network.can_merge_in = False
+                # Keep LoRA unmerged across sequential checkpoints to prevent merge/unmerge drift.
+                network.can_merge_in = False
                 network.eval()
 
             sampler = str(req.get("sampler") or sample_dict.get("sampler") or "euler_a")
