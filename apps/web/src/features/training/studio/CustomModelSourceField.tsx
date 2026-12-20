@@ -18,6 +18,9 @@ const KNOWN_CUSTOM_ARCHES = [
   { value: "flux", label: "FLUX.1" },
   { value: "sd35", label: "Stable Diffusion 3.5" },
   { value: "sd15", label: "Stable Diffusion 1.5" },
+  { value: "wan21", label: "Wan 2.1 Video" },
+  { value: "ltx_video", label: "LTX-Video" },
+  { value: "hunyuan_video", label: "HunyuanVideo" },
 ] as const;
 
 const KNOWN_ARCH_SET = new Set<string>(KNOWN_CUSTOM_ARCHES.map((a) => a.value));

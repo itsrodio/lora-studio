@@ -27,6 +27,9 @@ if TYPE_CHECKING:
     from backend.runners.ai_toolkit.manager import _ActiveJob
 
 _SAMPLE_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+_SAMPLE_VIDEO_EXTS = {".mp4", ".webm"}
+_SAMPLE_MEDIA_EXTS = _SAMPLE_IMAGE_EXTS | _SAMPLE_VIDEO_EXTS | {".gif"}
+_EXPORTED_MEDIA_EXTS = _SAMPLE_IMAGE_EXTS | {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"}
 _UPDATABLE_JOB_COLUMNS = frozenset(
     {
         "status",
@@ -56,7 +59,7 @@ def _scan_samples(job_id: str, work_dir: Path | None) -> list[SampleImage]:
     for path in sorted(scan_root.rglob("*")):
         if not path.is_file():
             continue
-        if path.suffix.lower() not in _SAMPLE_IMAGE_EXTS:
+        if path.suffix.lower() not in _SAMPLE_MEDIA_EXTS:
             continue
         try:
             rel_parts = path.relative_to(work_dir).parts
@@ -67,11 +70,13 @@ def _scan_samples(job_id: str, work_dir: Path | None) -> list[SampleImage]:
             continue
         step_match = _STEP_FROM_FILENAME_RE.search(path.stem)
         step = int(step_match.group("step")) if step_match else None
+        media_type = "video" if path.suffix.lower() in _SAMPLE_VIDEO_EXTS else "image"
         images.append(
             SampleImage(
                 filename=path.name,
                 step=step,
                 url=f"/api/training/jobs/{job_id}/samples/{path.name}",
+                media_type=media_type,
                 created_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
             )
         )
@@ -195,7 +200,7 @@ def row_to_job(
 
 def get_sample_path(job: TrainingJob | None, filename: str) -> Path | None:
     safe_name = Path(filename).name
-    if safe_name != filename or Path(safe_name).suffix.lower() not in _SAMPLE_IMAGE_EXTS:
+    if safe_name != filename or Path(safe_name).suffix.lower() not in _SAMPLE_MEDIA_EXTS:
         return None
     if job is None or not job.work_dir:
         return None

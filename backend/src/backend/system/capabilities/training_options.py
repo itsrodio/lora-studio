@@ -118,9 +118,12 @@ def _build_training_base_models(
             )
             continue
 
-        is_recommended = (
-            model_id == "sdxl" if (vram_gb < 10.5 or ram_gb < 20.0) else model_id == "flux-dev"
-        )
+        if meta.modality == "video":
+            is_recommended = model_id == "wan21-1.3b" if vram_gb < 22.0 else model_id == "wan21-14b"
+        else:
+            is_recommended = (
+                model_id == "sdxl" if (vram_gb < 10.5 or ram_gb < 20.0) else model_id == "flux-dev"
+            )
         training_base_models.append(
             OptionCapability(
                 id=model_id,

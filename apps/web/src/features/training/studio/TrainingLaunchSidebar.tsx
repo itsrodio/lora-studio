@@ -141,7 +141,8 @@ export function TrainingLaunchSidebar({
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums text-muted-foreground">
             <span>
-              {captionedCount}/{totalImages} captioned
+              {captionedCount}/{totalImages}{" "}
+              {selectedDataset?.modality === "video" ? "clips captioned" : "captioned"}
             </span>
             {preflight && preflight.free_disk_gb > 0 && (
               <span>{preflight.free_disk_gb.toFixed(1)} GB free</span>

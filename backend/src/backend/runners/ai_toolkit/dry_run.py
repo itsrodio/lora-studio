@@ -3,13 +3,15 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PIL import Image, ImageDraw
 
+from backend.dataset.video_media import ffmpeg_subprocess_kwargs, resolve_ffmpeg_binaries
 from backend.path_safety import safe_subpath
-from backend.runners.ai_toolkit.config_builder import _slugify
+from backend.runners.ai_toolkit.config_builder import _slugify, is_video_training_config
 from backend.runners.ai_toolkit.storage import _now_iso
 from backend.runners.schemas import SampleImage, TrainingConfig
 
@@ -29,6 +31,41 @@ def create_dry_run_sample(path: Path, name: str, step: int, loss: float) -> None
     img.save(path, format="PNG")
 
 
+def create_dry_run_video_sample(path: Path) -> bool:
+    """Create a tiny 1-second MP4 sample clip via FFmpeg for Video LoRA dry-runs."""
+    ffmpeg_exe, _, _ = resolve_ffmpeg_binaries()
+    if not ffmpeg_exe:
+        return False
+    for codec in ("libx264", "mpeg4"):
+        proc = subprocess.run(
+            [
+                ffmpeg_exe,
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=duration=1:size=480x272:rate=12",
+                "-c:v",
+                codec,
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(path),
+            ],
+            shell=False,
+            timeout=30,
+            **ffmpeg_subprocess_kwargs(),
+        )
+        if proc.returncode == 0 and path.is_file() and path.stat().st_size > 0:
+            return True
+    path.unlink(missing_ok=True)
+    return False
+
+
 async def run_dry_run(
     manager: TrainingManager,
     job_id: str,
@@ -40,6 +77,7 @@ async def run_dry_run(
     """Run a lightweight end-to-end pipeline verification without GPU weights."""
     samples_dir = safe_subpath(output_dir, _slugify(config.name), "samples")
     samples_dir.mkdir(parents=True, exist_ok=True)
+    is_video = is_video_training_config(config)
     total = config.steps
     num_ticks = 20
     step_inc = max(1, total // num_ticks)
@@ -80,12 +118,26 @@ async def run_dry_run(
             },
         )
         if tick in (5, 10, 15, 20):
+            if is_video:
+                video_file = samples_dir / f"sample_step_{step:05d}.mp4"
+                created_video = await asyncio.to_thread(create_dry_run_video_sample, video_file)
+                if created_video:
+                    sample = SampleImage(
+                        filename=video_file.name,
+                        step=step,
+                        url=f"/api/training/jobs/{job_id}/samples/{video_file.name}",
+                        media_type="video",
+                        created_at=_now_iso(),
+                    )
+                    manager._broadcast(job_id, {"type": "sample", "sample": sample.model_dump()})
+                    continue
             sample_file = samples_dir / f"sample_step_{step:05d}.png"
             await asyncio.to_thread(create_dry_run_sample, sample_file, config.name, step, loss)
             sample = SampleImage(
                 filename=sample_file.name,
                 step=step,
                 url=f"/api/training/jobs/{job_id}/samples/{sample_file.name}",
+                media_type="image",
                 created_at=_now_iso(),
             )
             manager._broadcast(job_id, {"type": "sample", "sample": sample.model_dump()})

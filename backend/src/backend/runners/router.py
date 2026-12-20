@@ -5,6 +5,7 @@ import asyncio
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 
+from backend.dataset.video_media import guess_video_mime_type
 from backend.runners.ai_toolkit import training_manager
 from backend.runners.backends import get_training_backend, resolve_training_engine
 from backend.runners.diagnostics import run_training_preflight
@@ -188,7 +189,9 @@ async def stream_training_job(job_id: str) -> StreamingResponse:
 def get_training_sample(job_id: str, filename: str) -> FileResponse:
     sample_path = training_manager.get_sample_path(job_id, filename)
     if sample_path is None:
-        raise HTTPException(status_code=404, detail="Sample image not found")
+        raise HTTPException(status_code=404, detail="Sample media not found")
+    if sample_path.suffix.lower() in {".mp4", ".webm"}:
+        return FileResponse(sample_path, media_type=guess_video_mime_type(sample_path))
     return FileResponse(sample_path)
 
 

@@ -1,5 +1,7 @@
+import { Film, Image as ImageIcon } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -22,7 +24,11 @@ import type {
   TrainingConfig,
 } from "@/lib/api";
 import { CustomModelSourceField } from "./CustomModelSourceField";
-import { buildBaseModelChips, formatBaseModelDisplayName } from "./trainingConfigHelpers";
+import {
+  applyBaseModelSelection,
+  buildBaseModelChips,
+  formatBaseModelDisplayName,
+} from "./trainingConfigHelpers";
 
 type BaseModelGroupKey = NonNullable<BaseModelOption["group"]>;
 
@@ -31,6 +37,9 @@ const BASE_MODEL_GROUP_ORDER: readonly BaseModelGroupKey[] = [
   "sdxl",
   "sd35",
   "sd15",
+  "wan",
+  "ltx",
+  "hunyuan",
   "custom",
 ];
 
@@ -39,10 +48,15 @@ const BASE_MODEL_GROUP_LABELS: Record<BaseModelGroupKey, string> = {
   sdxl: "SDXL & Community Finetunes (8–12 GB VRAM)",
   sd35: "Stable Diffusion 3.5",
   sd15: "Stable Diffusion 1.5 (6–8 GB VRAM)",
+  wan: "Wan 2.1 Video (16 fps)",
+  ltx: "LTX-Video (24 fps)",
+  hunyuan: "HunyuanVideo (24 fps)",
   custom: "Custom / Local Checkpoint",
 };
 
 interface TrainingIdentityCardProps {
+  modality: "image" | "video";
+  onModalityChange?: (modality: "image" | "video") => void;
   config: TrainingConfig;
   setConfig: Dispatch<SetStateAction<TrainingConfig>>;
   datasets: DatasetSummary[];
@@ -58,6 +72,8 @@ interface TrainingIdentityCardProps {
 }
 
 export function TrainingIdentityCard({
+  modality,
+  onModalityChange,
   config,
   setConfig,
   datasets,
@@ -71,13 +87,55 @@ export function TrainingIdentityCard({
   selectedModelCap,
   onOpenSettings,
 }: TrainingIdentityCardProps) {
+  const isVideo = modality === "video";
+  const hasImageDatasets = datasets.some((d) => d.modality !== "video");
+  const hasVideoDatasets = datasets.some((d) => d.modality === "video");
+  const modalityDatasets = datasets.filter((d) => (d.modality ?? "image") === modality);
+  const selectableDatasets = modalityDatasets.length > 0 ? modalityDatasets : datasets;
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="text-sm">Run Identity &amp; Source</CardTitle>
-        <CardDescription className="text-xs">
-          Select the curated photo dataset and target base architecture.
-        </CardDescription>
+      <CardHeader className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle className="text-sm">Run Identity &amp; Source</CardTitle>
+            <CardDescription className="text-xs">
+              {isVideo
+                ? "Select the video clip project and target Video LoRA foundation model."
+                : "Select the curated photo dataset and target base architecture."}
+            </CardDescription>
+          </div>
+          <div
+            role="group"
+            aria-label="Training modality"
+            className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5"
+          >
+            <Button
+              type="button"
+              size="xs"
+              variant={!isVideo ? "secondary" : "ghost"}
+              aria-pressed={!isVideo}
+              disabled={!hasImageDatasets && isVideo}
+              className="h-7 gap-1.5 px-2.5 text-xs"
+              onClick={() => onModalityChange?.("image")}
+            >
+              <ImageIcon className="size-3.5" aria-hidden="true" />
+              Image (SDXL / Flux)
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={isVideo ? "secondary" : "ghost"}
+              aria-pressed={isVideo}
+              disabled={!hasVideoDatasets && !isVideo}
+              className="h-7 gap-1.5 px-2.5 text-xs"
+              onClick={() => onModalityChange?.("video")}
+            >
+              <Film className="size-3.5" aria-hidden="true" />
+              Video (Wan / LTX / Hunyuan)
+            </Button>
+          </div>
+        </div>
       </CardHeader>
       <CardContent>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -113,14 +171,15 @@ export function TrainingIdentityCard({
               <SelectTrigger id="train-dataset" className="w-full">
                 <SelectValue placeholder="Select dataset...">
                   {selectedDataset
-                    ? `${selectedDataset.name} (${selectedDataset.item_count} img · ${selectedDataset.tagged_count} captioned)`
+                    ? `${selectedDataset.name} (${selectedDataset.item_count} ${selectedDataset.modality === "video" ? "clips" : "img"} · ${selectedDataset.tagged_count} captioned)`
                     : "Select dataset..."}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {datasets.map((ds) => (
+                {selectableDatasets.map((ds) => (
                   <SelectItem key={ds.id} value={ds.id}>
-                    {ds.name} ({ds.item_count} img · {ds.tagged_count} captioned)
+                    {ds.name} ({ds.item_count} {ds.modality === "video" ? "clips" : "img"} ·{" "}
+                    {ds.tagged_count} captioned)
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -137,16 +196,7 @@ export function TrainingIdentityCard({
                 if (!value) return;
                 const modelId = value as TrainingConfig["base_model"];
                 const nextModel = models.find((m) => m.id === modelId);
-                setConfig((c) => ({
-                  ...c,
-                  base_model: modelId,
-                  steps: nextModel?.default_steps ?? c.steps,
-                  learning_rate: nextModel?.default_lr ?? c.learning_rate,
-                  resolution: nextModel?.default_resolution ?? c.resolution,
-                  custom_model_path: modelId === "custom" ? c.custom_model_path : undefined,
-                  custom_model_arch:
-                    modelId === "custom" ? (c.custom_model_arch ?? "sdxl") : undefined,
-                }));
+                setConfig((c) => applyBaseModelSelection(c, nextModel, modelId));
               }}
             >
               <SelectTrigger id="train-base-model" className="w-full">

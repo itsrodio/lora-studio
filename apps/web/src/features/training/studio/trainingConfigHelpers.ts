@@ -11,9 +11,17 @@ import type {
 
 export const STEP_PRESETS = [500, 800, 1000, 1200, 1500, 2000] as const;
 
+export const VIDEO_FRAME_PRESETS = [17, 33, 49, 81] as const;
+export const VIDEO_FPS_PRESETS = [16, 24] as const;
+
 export const DEFAULT_SAMPLE_PROMPTS = [
   "studio portrait photo, natural lighting, sharp focus",
   "candid outdoor photograph, golden hour, 85mm lens",
+] as const;
+
+export const DEFAULT_VIDEO_SAMPLE_PROMPTS = [
+  "smooth cinematic tracking shot, natural motion, film lighting",
+  "slow camera pan across a sunlit scene, detailed motion",
 ] as const;
 
 export const OPTIMIZER_OPTIONS: ReadonlyArray<{
@@ -58,6 +66,8 @@ export function buildBaseModelChips(
     chips.push({ label: "Photo", tone: "emerald" });
   } else if (model.domain === "anime") {
     chips.push({ label: "Anime", tone: "primary" });
+  } else if (model.domain === "video") {
+    chips.push({ label: "Video", tone: "primary" });
   }
 
   if (model.id !== "custom") {
@@ -101,7 +111,43 @@ export function createInitialTrainingConfig(initialDatasetId?: string | null): T
     save_every: 250,
     sample_prompts: [...DEFAULT_SAMPLE_PROMPTS],
     seed: 42,
+    video_num_frames: 49,
+    video_fps: 16,
+    shrink_video_to_frames: true,
+    video_cache_latents: true,
+    sample_num_frames: 41,
+    sample_fps: 16,
     dry_run: false,
+  };
+}
+
+export function applyBaseModelSelection(
+  prev: TrainingConfig,
+  nextModel?: BaseModelOption,
+  modelId?: TrainingConfig["base_model"],
+): TrainingConfig {
+  const effectiveId = modelId ?? nextModel?.id ?? prev.base_model;
+  const tpl = nextModel?.toolkit;
+  const isVideo = nextModel?.modality === "video";
+  return {
+    ...prev,
+    base_model: effectiveId,
+    steps: nextModel?.default_steps ?? prev.steps,
+    learning_rate: nextModel?.default_lr ?? prev.learning_rate,
+    resolution: nextModel?.default_resolution ?? prev.resolution,
+    ...(isVideo && tpl
+      ? {
+          video_num_frames: tpl.default_num_frames ?? prev.video_num_frames ?? 49,
+          video_fps: tpl.default_fps ?? prev.video_fps ?? 16,
+          sample_num_frames: tpl.default_sample_num_frames ?? prev.sample_num_frames ?? 41,
+          sample_fps: tpl.default_sample_fps ?? prev.sample_fps ?? 16,
+        }
+      : {}),
+    custom_model_path: effectiveId === "custom" ? prev.custom_model_path : undefined,
+    custom_model_arch:
+      effectiveId === "custom"
+        ? (prev.custom_model_arch ?? (isVideo ? "wan21" : "sdxl"))
+        : undefined,
   };
 }
 
@@ -144,7 +190,23 @@ export function statusDotClass(status: TrainingJob["status"]): string {
 export function applyProfileToConfig(
   prev: TrainingConfig,
   profile: TrainingProfilePreset,
+  modality: "image" | "video" = "image",
 ): TrainingConfig {
+  if (modality === "video") {
+    return {
+      ...prev,
+      lora_rank: profile.lora_rank,
+      lora_alpha: profile.lora_alpha,
+      batch_size: profile.batch_size,
+      gradient_accumulation: profile.gradient_accumulation,
+      optimizer: profile.optimizer as TrainingConfig["optimizer"],
+      dtype: profile.dtype as TrainingConfig["dtype"],
+      quantize: profile.quantize,
+      low_vram: profile.low_vram,
+      gradient_checkpointing: profile.gradient_checkpointing,
+      cache_text_embeddings: profile.cache_text_embeddings,
+    };
+  }
   return {
     ...prev,
     base_model: profile.base_model as TrainingConfig["base_model"],
