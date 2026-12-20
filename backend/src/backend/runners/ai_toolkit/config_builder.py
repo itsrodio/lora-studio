@@ -14,6 +14,7 @@ from backend.path_safety import resolve_local_user_path
 from backend.runners.diagnostics import find_cached_base_model, is_hf_repo_id
 from backend.runners.engine_installer import resolve_ai_toolkit_dir
 from backend.runners.registry import BASE_MODELS, resolve_toolkit_template
+from backend.runners.schedule import resolve_checkpoint_schedule
 from backend.runners.schemas import TrainingConfig, YamlPreviewResponse
 from backend.system.profiler import collect_system_info
 
@@ -150,7 +151,10 @@ def build_ai_toolkit_yaml(
         "ema_config": {"use_ema": not config.low_vram, "ema_decay": 0.99},
         "dtype": config.dtype,
     }
-    if config.low_vram:
+    schedule = resolve_checkpoint_schedule(config)
+    if config.preview_mode in ("post_training", "off"):
+        train_section["disable_sampling"] = True
+    elif config.low_vram:
         train_section["skip_first_sample"] = True
     # ai-toolkit replaces unloaded text encoders with FakeTextEncoder, which breaks
     # StableDiffusionXLPipeline sampling (missing text_encoder_2.config.projection_dim).
@@ -187,7 +191,7 @@ def build_ai_toolkit_yaml(
 
     sample_entry: dict[str, Any] = {
         "sampler": tpl.sampler,
-        "sample_every": config.sample_every,
+        "sample_every": schedule.sample_every,
         "width": sample_width,
         "height": sample_height,
         "prompts": prompts,
@@ -218,8 +222,8 @@ def build_ai_toolkit_yaml(
                     },
                     "save": {
                         "dtype": "float16",
-                        "save_every": config.save_every,
-                        "max_step_saves_to_keep": 4,
+                        "save_every": schedule.save_every,
+                        "max_step_saves_to_keep": schedule.max_step_saves_to_keep,
                     },
                     "datasets": [dataset_entry],
                     "train": train_section,

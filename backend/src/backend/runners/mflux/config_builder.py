@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from backend.runners.schedule import resolve_checkpoint_schedule
 from backend.runners.schemas import TrainingConfig, YamlPreviewResponse
 
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
@@ -67,13 +68,14 @@ def build_mflux_config(
             "will be mapped to AdamW."
         )
 
+    schedule = resolve_checkpoint_schedule(config)
     dataset_path = Path(dataset_export_dir)
     examples = _collect_mflux_examples(dataset_path, config.trigger_word)
     num_images = max(1, len(examples))
     steps_per_epoch = max(1, math.ceil(num_images / max(1, config.batch_size)))
     num_epochs = max(1, math.ceil(config.steps / steps_per_epoch))
-    checkpoint_freq = max(1, math.ceil(config.save_every / steps_per_epoch))
-    sample_freq = max(1, math.ceil(config.sample_every / steps_per_epoch))
+    checkpoint_freq = max(1, math.ceil(schedule.save_every / steps_per_epoch))
+    sample_freq = max(1, math.ceil(schedule.sample_every / steps_per_epoch))
 
     target_res = max(config.resolution) if config.resolution else 512
     target_res = max(256, min(1024, target_res))
@@ -83,6 +85,11 @@ def build_mflux_config(
         if config.sample_prompts
         else (f"{config.trigger_word.strip()}, studio portrait" if config.trigger_word else "photo")
     )
+
+    instrumentation: dict[str, Any] = {"plot_frequency": 1}
+    if config.preview_mode == "during":
+        instrumentation["generate_image_frequency"] = sample_freq
+        instrumentation["validation_prompt"] = validation_prompt
 
     payload: dict[str, Any] = {
         "model": mflux_model,
@@ -104,11 +111,7 @@ def build_mflux_config(
             "output_path": output_dir,
             "checkpoint_frequency": checkpoint_freq,
         },
-        "instrumentation": {
-            "plot_frequency": 1,
-            "generate_image_frequency": sample_freq,
-            "validation_prompt": validation_prompt,
-        },
+        "instrumentation": instrumentation,
         "lora_layers": {
             "single_transformer_blocks": {
                 "block_range": {"start": 0, "end": 38},

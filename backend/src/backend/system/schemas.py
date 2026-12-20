@@ -375,6 +375,7 @@ class TrainingProfilePreset(BaseModel):
     low_vram: bool
     gradient_checkpointing: bool
     cache_text_embeddings: bool
+    preview_mode: Literal["during", "post_training", "off"] = "during"
 
 
 class HardwareProfile(BaseModel):

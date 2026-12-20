@@ -5,6 +5,15 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from backend.runners.compare.schemas import (
+    CheckpointExportZipRequest,
+    ComparisonItem,
+    ComparisonItemStatus,
+    ComparisonStatusKind,
+    TrainingCheckpoint,
+    TrainingComparisonStartRequest,
+    TrainingComparisonState,
+)
 from backend.system.schemas import GpuVendor
 
 BaseModelId = str
@@ -14,6 +23,7 @@ BaseModelDomain = Literal["general", "photorealism", "anime", "video", "custom"]
 RecommendedCaptioner = Literal["vlm", "wd14"]
 OptimizerType = Literal["adamw8bit", "prodigy", "adamw"]
 PrecisionType = Literal["bf16", "fp16"]
+TrainingPreviewMode = Literal["during", "post_training", "off"]
 TrainingEngineKind = Literal["ai-toolkit", "mflux", "remote"]
 TrainingJobStatus = Literal["pending", "exporting", "running", "completed", "stopped", "failed"]
 TrainingPhase = Literal[
@@ -91,6 +101,8 @@ class TrainingConfig(BaseModel):
     low_vram: bool = True
     gradient_checkpointing: bool = True
     cache_text_embeddings: bool = True
+    preview_mode: TrainingPreviewMode = "during"
+    checkpoint_count: int | None = Field(default=None, ge=1, le=20)
     sample_every: int = Field(default=250, ge=10, le=10000)
     save_every: int = Field(default=250, ge=10, le=10000)
     sample_prompts: list[str] = Field(
@@ -147,6 +159,7 @@ class VramPresetOverrides(BaseModel):
     low_vram: bool
     gradient_checkpointing: bool
     cache_text_embeddings: bool
+    preview_mode: TrainingPreviewMode = "during"
 
 
 class VramPreset(BaseModel):
@@ -340,6 +353,52 @@ class TrainingJob(BaseModel):
     diagnosis: TrainingDiagnosis | None = None
     metrics: list[TrainingMetricPoint] = Field(default_factory=list)
     samples: list[SampleImage] = Field(default_factory=list)
+    checkpoints: list[TrainingCheckpoint] = Field(default_factory=list)
     created_at: str
     started_at: str | None = None
     finished_at: str | None = None
+
+
+__all__ = [
+    "BaseModelCacheStatus",
+    "BaseModelDomain",
+    "BaseModelGroup",
+    "BaseModelId",
+    "BaseModelModality",
+    "BaseModelOption",
+    "CheckpointExportZipRequest",
+    "ComparisonItem",
+    "ComparisonItemStatus",
+    "ComparisonStatusKind",
+    "DiagnosisAction",
+    "DiagnosisActionKind",
+    "DiagnosisCode",
+    "OptimizerType",
+    "PrecisionType",
+    "PreflightActionKind",
+    "PreflightStatus",
+    "RecommendedCaptioner",
+    "SampleImage",
+    "ToolkitModelTemplate",
+    "TrainingCheckpoint",
+    "TrainingComparisonStartRequest",
+    "TrainingComparisonState",
+    "TrainingConfig",
+    "TrainingDiagnosis",
+    "TrainingEngineHealth",
+    "TrainingEngineInstallRequest",
+    "TrainingEngineInstallStatus",
+    "TrainingEngineKind",
+    "TrainingEngineStatusResponse",
+    "TrainingJob",
+    "TrainingJobStatus",
+    "TrainingMetricPoint",
+    "TrainingPhase",
+    "TrainingPreflightCheck",
+    "TrainingPreflightResponse",
+    "TrainingPresetsResponse",
+    "TrainingPreviewMode",
+    "VramPreset",
+    "VramPresetOverrides",
+    "YamlPreviewResponse",
+]
