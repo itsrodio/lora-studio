@@ -7,6 +7,7 @@ from pathlib import Path
 
 from backend.config import (
     get_mflux_dir,
+    get_mflux_generate_bin,
     get_mflux_python,
     get_mflux_train_bin,
     get_mflux_venv_dir,
@@ -80,4 +81,20 @@ def resolve_mflux_launch_cmd(custom_path: str | None = None) -> list[str] | None
     return None
 
 
-__all__ = ["inspect_mflux_engine", "resolve_mflux_launch_cmd"]
+def resolve_mflux_generate_cmd(custom_path: str | None = None) -> list[str] | None:
+    """Return the argv prefix to launch mflux-generate inside engines/mflux/.venv."""
+    engine_dir = _resolve_mflux_dir(custom_path)
+    gen_bin = get_mflux_generate_bin(engine_dir)
+    if gen_bin is not None:
+        return [str(gen_bin)]
+    py_path = get_mflux_python(engine_dir)
+    if py_path is not None:
+        return [str(py_path), "-m", "mflux.generate"]
+    return None
+
+
+__all__ = [
+    "inspect_mflux_engine",
+    "resolve_mflux_generate_cmd",
+    "resolve_mflux_launch_cmd",
+]

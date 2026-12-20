@@ -375,6 +375,7 @@ class TrainingProfilePreset(BaseModel):
     low_vram: bool
     gradient_checkpointing: bool
     cache_text_embeddings: bool
+    preview_mode: Literal["during", "post_training", "off"] = "during"
 
 
 class HardwareProfile(BaseModel):
@@ -411,6 +412,7 @@ class TrainingCapabilities(BaseModel):
     vram_presets: list[OptionCapability] = Field(default_factory=list)
     dtypes: list[OptionCapability] = Field(default_factory=list)
     optimizers: list[OptionCapability] = Field(default_factory=list)
+    preview_modes: list[OptionCapability] = Field(default_factory=list)
     profiles: list[TrainingProfilePreset] = Field(default_factory=list)
 
 

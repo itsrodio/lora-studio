@@ -11,6 +11,7 @@ interface TrainingAdvancedSectionProps {
   config: TrainingConfig;
   effectiveOptimizer: NonNullable<TrainingConfig["optimizer"]>;
   effectiveDtype: NonNullable<TrainingConfig["dtype"]>;
+  effectivePreviewMode: NonNullable<TrainingConfig["preview_mode"]>;
   children: ReactNode;
 }
 
@@ -20,6 +21,7 @@ export function TrainingAdvancedSection({
   config,
   effectiveOptimizer,
   effectiveDtype,
+  effectivePreviewMode,
   children,
 }: TrainingAdvancedSectionProps) {
   return (
@@ -56,6 +58,18 @@ export function TrainingAdvancedSection({
             </Badge>
             <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
               {effectiveOptimizer} · {effectiveDtype}
+            </Badge>
+            {config.checkpoint_count && (
+              <Badge variant="outline" className="h-5 px-1.5 text-[10px] tabular-nums">
+                {config.checkpoint_count} ckpts
+              </Badge>
+            )}
+            <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+              {effectivePreviewMode === "during"
+                ? "Live previews"
+                : effectivePreviewMode === "off"
+                  ? "No previews"
+                  : "Post-train"}
             </Badge>
             {config.dry_run && (
               <Badge

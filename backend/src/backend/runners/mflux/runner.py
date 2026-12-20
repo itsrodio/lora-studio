@@ -100,30 +100,58 @@ def _is_safe_zip_member(member_name: str) -> bool:
     return ".." not in parts
 
 
-def extract_mflux_safetensors(output_dir: Path) -> Path | None:
-    """Safely extract the latest .safetensors adapter from an mflux checkpoint .zip."""
-    zip_path = find_latest_mflux_checkpoint_zip(output_dir)
-    if zip_path is not None:
-        output_root = output_dir.resolve()
-        extracted_files: list[Path] = []
+def extract_all_mflux_checkpoints(output_dir: Path) -> list[Path]:
+    """Safely extract all .safetensors adapters from every mflux checkpoint .zip."""
+    if not output_dir.is_dir():
+        return []
+    zips: list[tuple[float, Path]] = []
+    for path in output_dir.rglob("*.zip"):
+        try:
+            if path.is_file():
+                zips.append((path.stat().st_mtime, path))
+        except OSError:
+            continue
+    zips.sort(key=lambda pair: (pair[0], pair[1].name))
+
+    output_root = output_dir.resolve()
+    extracted_files: list[Path] = []
+    for _, zip_path in zips:
+        zip_stem = re.sub(r"[^a-zA-Z0-9._-]+", "_", zip_path.stem).strip("._-") or "checkpoint"
         try:
             with zipfile.ZipFile(zip_path, "r") as zf:
-                for info in zf.infolist():
-                    if info.is_dir() or not _is_safe_zip_member(info.filename):
-                        continue
-                    safe_name = Path(info.filename.replace("\\", "/")).name
-                    if not safe_name.lower().endswith(".safetensors"):
-                        continue
-                    dest = safe_subpath(output_dir, safe_name)
+                members = [
+                    info
+                    for info in zf.infolist()
+                    if not info.is_dir()
+                    and _is_safe_zip_member(info.filename)
+                    and Path(info.filename.replace("\\", "/")).name.lower().endswith(".safetensors")
+                ]
+                for info in members:
+                    raw_name = Path(info.filename.replace("\\", "/")).name
+                    if len(members) == 1:
+                        target_name = f"{zip_stem}.safetensors"
+                    else:
+                        member_stem = (
+                            re.sub(r"[^a-zA-Z0-9._-]+", "_", Path(raw_name).stem).strip("._-")
+                            or "lora"
+                        )
+                        target_name = f"{zip_stem}_{member_stem}.safetensors"
+                    dest = safe_subpath(output_dir, target_name)
                     if not dest.resolve().is_relative_to(output_root):
                         continue
                     with zf.open(info, "r") as src, dest.open("wb") as dst:
                         dst.write(src.read())
                     extracted_files.append(dest)
         except OSError, zipfile.BadZipFile, ValueError:
-            pass
-        if extracted_files:
-            return extracted_files[-1]
+            continue
+    return extracted_files
+
+
+def extract_mflux_safetensors(output_dir: Path) -> Path | None:
+    """Safely extract all mflux checkpoint .zips and return the latest .safetensors adapter."""
+    extracted_files = extract_all_mflux_checkpoints(output_dir)
+    if extracted_files:
+        return extracted_files[-1]
     return _find_latest_safetensors(output_dir)
 
 
@@ -277,6 +305,7 @@ def run_mflux_subprocess(
 
 
 __all__ = [
+    "extract_all_mflux_checkpoints",
     "extract_mflux_safetensors",
     "find_latest_mflux_checkpoint_zip",
     "parse_mflux_log_line",

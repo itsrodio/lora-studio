@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -7,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from backend.config import get_jobs_dir
 from backend.db import get_conn
+from backend.path_safety import validate_safe_segment
 from backend.runners.ai_toolkit.config_builder import _slugify
 from backend.runners.ai_toolkit.log_parser import _STEP_FROM_FILENAME_RE
 from backend.runners.diagnostics import (
@@ -16,6 +18,7 @@ from backend.runners.diagnostics import (
 )
 from backend.runners.schemas import (
     SampleImage,
+    TrainingCheckpoint,
     TrainingConfig,
     TrainingDiagnosis,
     TrainingJob,
@@ -50,6 +53,18 @@ def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
+_EXCLUDED_SCAN_DIRS = frozenset({"dataset", "comparisons"})
+_CHECKPOINT_STEP_RE = re.compile(r"(?:checkpoint[_-]|step[_-]|_)(?P<step>\d{2,9})(?:\D|$)")
+
+
+def _extract_checkpoint_step(stem: str) -> int | None:
+    matches = list(_CHECKPOINT_STEP_RE.finditer(stem))
+    if not matches:
+        match = _STEP_FROM_FILENAME_RE.search(stem)
+        return int(match.group("step")) if match else None
+    return int(matches[-1].group("step"))
+
+
 def _scan_samples(job_id: str, work_dir: Path | None) -> list[SampleImage]:
     if work_dir is None or not work_dir.is_dir():
         return []
@@ -63,7 +78,7 @@ def _scan_samples(job_id: str, work_dir: Path | None) -> list[SampleImage]:
             continue
         try:
             rel_parts = path.relative_to(work_dir).parts
-            if rel_parts and rel_parts[0] == "dataset":
+            if any(part in _EXCLUDED_SCAN_DIRS for part in rel_parts):
                 continue
             stat = path.stat()
         except OSError, ValueError:
@@ -83,6 +98,71 @@ def _scan_samples(job_id: str, work_dir: Path | None) -> list[SampleImage]:
     return images
 
 
+def _scan_checkpoints(
+    job_id: str,
+    work_dir: Path | None,
+    total_steps: int = 0,
+    *,
+    is_completed: bool = False,
+) -> list[TrainingCheckpoint]:
+    if work_dir is None or not work_dir.is_dir():
+        return []
+    output_dir = work_dir / "output"
+    scan_root = output_dir if output_dir.is_dir() else work_dir
+    found: dict[str, tuple[float, int | None, bool, Path, int]] = {}
+    for path in scan_root.rglob("*.safetensors"):
+        if not path.is_file():
+            continue
+        try:
+            rel_parts = path.relative_to(work_dir).parts
+            if any(part in _EXCLUDED_SCAN_DIRS for part in rel_parts):
+                continue
+            stat = path.stat()
+        except OSError, ValueError:
+            continue
+        step = _extract_checkpoint_step(path.stem)
+        is_final = step is None
+        if is_final and total_steps > 0:
+            step = total_steps
+        prev = found.get(path.name)
+        if prev is None or stat.st_mtime > prev[0]:
+            found[path.name] = (stat.st_mtime, step, is_final, path, stat.st_size)
+
+    if not found:
+        return []
+
+    has_explicit_final = any(entry[2] for entry in found.values())
+    if not has_explicit_final and is_completed:
+        best_name = max(
+            found,
+            key=lambda name: (found[name][1] or 0, found[name][0]),
+        )
+        mtime, step, _, path, size = found[best_name]
+        found[best_name] = (mtime, step, True, path, size)
+
+    ordered = sorted(
+        found.values(),
+        key=lambda item: (
+            1 if item[2] else 0,
+            item[1] if item[1] is not None else -1,
+            item[0],
+            item[3].name,
+        ),
+    )
+    return [
+        TrainingCheckpoint(
+            id=path.name,
+            filename=path.name,
+            step=step,
+            is_final=is_final,
+            size_bytes=size_bytes,
+            created_at=datetime.fromtimestamp(mtime, tz=UTC).isoformat(),
+            download_url=f"/api/training/jobs/{job_id}/checkpoints/{path.name}",
+        )
+        for mtime, step, is_final, path, size_bytes in ordered
+    ]
+
+
 def _find_latest_safetensors(work_dir: Path | None) -> Path | None:
     if work_dir is None or not work_dir.is_dir():
         return None
@@ -91,9 +171,13 @@ def _find_latest_safetensors(work_dir: Path | None) -> Path | None:
     files: list[tuple[float, Path]] = []
     for p in scan_root.rglob("*.safetensors"):
         try:
-            if p.is_file():
-                files.append((p.stat().st_mtime, p))
-        except OSError:
+            if not p.is_file():
+                continue
+            rel_parts = p.relative_to(work_dir).parts
+            if any(part in _EXCLUDED_SCAN_DIRS for part in rel_parts):
+                continue
+            files.append((p.stat().st_mtime, p))
+        except OSError, ValueError:
             continue
     if not files:
         return None
@@ -111,6 +195,7 @@ def row_to_job(
     work_dir = Path(row["work_dir"]) if row["work_dir"] else None
     metrics: list[TrainingMetricPoint] = []
     samples: list[SampleImage] = []
+    checkpoints: list[TrainingCheckpoint] = []
 
     if include_details:
         with get_conn() as conn:
@@ -134,6 +219,12 @@ def row_to_job(
             for m in m_rows
         ]
         samples = _scan_samples(job_id, work_dir)
+        checkpoints = _scan_checkpoints(
+            job_id,
+            work_dir,
+            total_steps=int(row["total_steps"]),
+            is_completed=row["status"] == "completed",
+        )
 
     artifact = (
         Path(row["output_path"])
@@ -192,6 +283,7 @@ def row_to_job(
         diagnosis=diagnosis,
         metrics=metrics,
         samples=samples,
+        checkpoints=checkpoints,
         created_at=row["created_at"],
         started_at=row["started_at"],
         finished_at=row["finished_at"],
@@ -213,7 +305,33 @@ def get_sample_path(job: TrainingJob | None, filename: str) -> Path | None:
             resolved = path.resolve()
             if not resolved.is_relative_to(work_dir):
                 continue
-            if resolved.relative_to(work_dir).parts[0] == "dataset":
+            if any(part in _EXCLUDED_SCAN_DIRS for part in resolved.relative_to(work_dir).parts):
+                continue
+            return resolved
+        except OSError, ValueError:
+            continue
+    return None
+
+
+def get_checkpoint_path(job: TrainingJob | None, filename: str) -> Path | None:
+    try:
+        safe_name = validate_safe_segment(filename, label="checkpoint filename")
+    except ValueError:
+        return None
+    if not safe_name.lower().endswith(".safetensors"):
+        return None
+    if job is None or not job.work_dir:
+        return None
+    work_dir = Path(job.work_dir).resolve()
+    scan_root = (work_dir / "output") if (work_dir / "output").is_dir() else work_dir
+    for path in scan_root.rglob("*.safetensors"):
+        if path.name != safe_name or not path.is_file():
+            continue
+        try:
+            resolved = path.resolve()
+            if not resolved.is_relative_to(work_dir):
+                continue
+            if any(part in _EXCLUDED_SCAN_DIRS for part in resolved.relative_to(work_dir).parts):
                 continue
             return resolved
         except OSError, ValueError:

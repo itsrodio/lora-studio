@@ -15,6 +15,7 @@ from backend.system.capabilities.training_options import (
     _build_training_base_models,
     _build_training_dtypes,
     _build_training_optimizers,
+    _build_training_preview_modes,
     _build_training_vram_presets,
 )
 from backend.system.capabilities.training_profiles import _build_training_profiles
@@ -135,6 +136,12 @@ def build_hardware_capabilities(
                 has_gpu=has_training_gpu,
                 vram_gb=vram_gb,
                 supports_bnb=supports_bnb,
+                is_apple_mflux=is_apple_mflux,
+            ),
+            preview_modes=_build_training_preview_modes(
+                has_gpu=has_training_gpu,
+                vram_gb=vram_gb,
+                ram_gb=ram_gb,
                 is_apple_mflux=is_apple_mflux,
             ),
             profiles=_build_training_profiles(

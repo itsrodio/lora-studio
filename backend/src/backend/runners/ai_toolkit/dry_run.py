@@ -13,6 +13,7 @@ from backend.dataset.video_media import ffmpeg_subprocess_kwargs, resolve_ffmpeg
 from backend.path_safety import safe_subpath
 from backend.runners.ai_toolkit.config_builder import _slugify, is_video_training_config
 from backend.runners.ai_toolkit.storage import _now_iso
+from backend.runners.schedule import resolve_checkpoint_schedule
 from backend.runners.schemas import SampleImage, TrainingConfig
 
 if TYPE_CHECKING:
@@ -66,6 +67,21 @@ def create_dry_run_video_sample(path: Path) -> bool:
     return False
 
 
+def _write_dry_run_safetensors(
+    path: Path, config: TrainingConfig, *, step: int | None = None
+) -> None:
+    meta: dict[str, str] = {
+        "lora_studio_dry_run": "true",
+        "base_model": config.base_model,
+        "trigger_word": config.trigger_word,
+        "rank": str(config.lora_rank),
+    }
+    if step is not None:
+        meta["step"] = str(step)
+    header = json.dumps({"__metadata__": meta}).encode("utf-8")
+    path.write_bytes(len(header).to_bytes(8, "little") + header)
+
+
 async def run_dry_run(
     manager: TrainingManager,
     job_id: str,
@@ -75,14 +91,25 @@ async def run_dry_run(
     active: _ActiveJob,
 ) -> None:
     """Run a lightweight end-to-end pipeline verification without GPU weights."""
-    samples_dir = safe_subpath(output_dir, _slugify(config.name), "samples")
-    samples_dir.mkdir(parents=True, exist_ok=True)
+    slug = _slugify(config.name)
+    run_out_dir = safe_subpath(output_dir, slug)
+    run_out_dir.mkdir(parents=True, exist_ok=True)
+    samples_dir = safe_subpath(run_out_dir, "samples")
+    if config.preview_mode == "during":
+        samples_dir.mkdir(parents=True, exist_ok=True)
     is_video = is_video_training_config(config)
     total = config.steps
     num_ticks = 20
     step_inc = max(1, total // num_ticks)
+    schedule = resolve_checkpoint_schedule(config)
+    intermediate_targets = sorted({s for s in schedule.planned_steps if 0 < s < total})
+    next_target_idx = 0
 
-    manager._emit_log(job_id, "[Dry-Run] Validated exported dataset and ai-toolkit YAML config.")
+    manager._emit_log(
+        job_id,
+        f"[Dry-Run] Validated exported dataset and config "
+        f"(preview_mode={config.preview_mode}, checkpoints={len(intermediate_targets) + 1}).",
+    )
     for tick in range(1, num_ticks + 1):
         if active.cancelled:
             await asyncio.to_thread(
@@ -90,7 +117,7 @@ async def run_dry_run(
             )
             manager._broadcast(job_id, {"type": "status", "status": "stopped"})
             return
-        await asyncio.sleep(0.25)
+        await asyncio.sleep(0.15)
         step = min(total, tick * step_inc)
         if tick == num_ticks:
             step = total
@@ -117,7 +144,18 @@ async def run_dry_run(
                 "steps_per_sec": rate,
             },
         )
-        if tick in (5, 10, 15, 20):
+        hit_checkpoint = False
+        while next_target_idx < len(intermediate_targets) and (
+            step >= intermediate_targets[next_target_idx]
+        ):
+            ckpt_step = intermediate_targets[next_target_idx]
+            next_target_idx += 1
+            ckpt_path = run_out_dir / f"{slug}_{ckpt_step:09d}.safetensors"
+            await asyncio.to_thread(_write_dry_run_safetensors, ckpt_path, config, step=ckpt_step)
+            manager._emit_log(job_id, f"[Dry-Run] Saved intermediate checkpoint: {ckpt_path.name}")
+            hit_checkpoint = True
+
+        if config.preview_mode == "during" and (hit_checkpoint or tick == num_ticks):
             if is_video:
                 video_file = samples_dir / f"sample_step_{step:05d}.mp4"
                 created_video = await asyncio.to_thread(create_dry_run_video_sample, video_file)
@@ -142,19 +180,9 @@ async def run_dry_run(
             )
             manager._broadcast(job_id, {"type": "sample", "sample": sample.model_dump()})
 
-    # Write a minimal valid safetensors header file (8-byte header len + JSON metadata)
-    artifact_path = output_dir / _slugify(config.name) / f"{_slugify(config.name)}.safetensors"
-    header = json.dumps(
-        {
-            "__metadata__": {
-                "lora_studio_dry_run": "true",
-                "base_model": config.base_model,
-                "trigger_word": config.trigger_word,
-                "rank": str(config.lora_rank),
-            }
-        }
-    ).encode("utf-8")
-    await asyncio.to_thread(artifact_path.write_bytes, len(header).to_bytes(8, "little") + header)
+    # Write final valid safetensors header file
+    artifact_path = run_out_dir / f"{slug}.safetensors"
+    await asyncio.to_thread(_write_dry_run_safetensors, artifact_path, config, step=total)
 
     manager._emit_log(job_id, f"[Dry-Run] Saved checkpoint artifact: {artifact_path.name}")
     await asyncio.to_thread(

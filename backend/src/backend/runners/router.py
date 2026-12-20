@@ -1,17 +1,26 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
+import zipfile
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
+from starlette.background import BackgroundTask
 
 from backend.dataset.video_media import guess_video_mime_type
 from backend.runners.ai_toolkit import training_manager
+from backend.runners.ai_toolkit.config_builder import _slugify
 from backend.runners.backends import get_training_backend, resolve_training_engine
+from backend.runners.compare.manager import training_comparison_manager
 from backend.runners.diagnostics import run_training_preflight
 from backend.runners.engine_installer import training_engine_manager
 from backend.runners.presets import build_training_presets
 from backend.runners.schemas import (
+    CheckpointExportZipRequest,
+    TrainingComparisonStartRequest,
+    TrainingComparisonState,
     TrainingConfig,
     TrainingEngineInstallRequest,
     TrainingEngineInstallStatus,
@@ -205,6 +214,126 @@ def export_training_artifact(job_id: str) -> FileResponse:
         media_type="application/octet-stream",
         filename=artifact.name,
     )
+
+
+@router.get("/jobs/{job_id}/checkpoints/{filename}", include_in_schema=False)
+def export_training_checkpoint(job_id: str, filename: str) -> FileResponse:
+    ckpt_path = training_manager.get_checkpoint_path(job_id, filename)
+    if ckpt_path is None:
+        raise HTTPException(status_code=404, detail="Checkpoint not found")
+    return FileResponse(
+        ckpt_path,
+        media_type="application/octet-stream",
+        filename=ckpt_path.name,
+    )
+
+
+@router.post(
+    "/jobs/{job_id}/checkpoints/export-zip",
+    operation_id="exportTrainingCheckpointsZip",
+)
+def export_training_checkpoints_zip(job_id: str, body: CheckpointExportZipRequest) -> FileResponse:
+    job = training_manager.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Training job not found")
+
+    unique_names = list(dict.fromkeys(name.strip() for name in body.filenames if name.strip()))
+    if not unique_names:
+        raise HTTPException(status_code=400, detail="Select at least one checkpoint to export.")
+
+    resolved_files: list[Path] = []
+    for raw_name in unique_names:
+        path = training_manager.get_checkpoint_path(job_id, raw_name)
+        if path is None:
+            raise HTTPException(status_code=404, detail=f"Checkpoint not found: {raw_name}")
+        resolved_files.append(path)
+
+    tmp_fd, tmp_name = tempfile.mkstemp(prefix="lora_ckpts_", suffix=".zip")
+    tmp_path = Path(tmp_name)
+    try:
+        with (
+            open(tmp_fd, "wb") as fh,
+            zipfile.ZipFile(fh, "w", compression=zipfile.ZIP_STORED) as zf,
+        ):
+            for file_path in resolved_files:
+                zf.write(file_path, arcname=file_path.name)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+    archive_name = f"{_slugify(job.name)}_checkpoints.zip"
+    return FileResponse(
+        tmp_path,
+        media_type="application/zip",
+        filename=archive_name,
+        background=BackgroundTask(lambda: tmp_path.unlink(missing_ok=True)),
+    )
+
+
+@router.get(
+    "/jobs/{job_id}/compare",
+    response_model=TrainingComparisonState,
+    operation_id="getTrainingComparison",
+)
+def get_training_comparison(job_id: str) -> TrainingComparisonState:
+    state = training_comparison_manager.get_state(job_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Training job not found")
+    return state
+
+
+@router.post(
+    "/jobs/{job_id}/compare",
+    response_model=TrainingComparisonState,
+    operation_id="startTrainingComparison",
+)
+async def start_training_comparison(
+    job_id: str,
+    body: TrainingComparisonStartRequest,
+) -> TrainingComparisonState:
+    try:
+        return await training_comparison_manager.start_comparison(job_id, body)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/jobs/{job_id}/compare/stop",
+    response_model=TrainingComparisonState,
+    operation_id="stopTrainingComparison",
+)
+async def stop_training_comparison(job_id: str) -> TrainingComparisonState:
+    state = await training_comparison_manager.stop_comparison(job_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Training job not found")
+    return state
+
+
+@router.get("/jobs/{job_id}/compare/stream", include_in_schema=False)
+async def stream_training_comparison(job_id: str) -> StreamingResponse:
+    return StreamingResponse(
+        training_comparison_manager.subscribe(job_id),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("/jobs/{job_id}/compare/media/{run_id}/{filename}", include_in_schema=False)
+def get_training_comparison_media(job_id: str, run_id: str, filename: str) -> FileResponse:
+    media_path = training_comparison_manager.get_media_path(job_id, run_id, filename)
+    if media_path is None:
+        raise HTTPException(status_code=404, detail="Comparison media not found")
+    if media_path.suffix.lower() in {".mp4", ".webm"}:
+        return FileResponse(media_path, media_type=guess_video_mime_type(media_path))
+    return FileResponse(media_path)
 
 
 @router.get("/jobs/{job_id}/log", include_in_schema=False)

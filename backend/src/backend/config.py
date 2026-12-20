@@ -122,6 +122,16 @@ def get_mflux_train_bin(engine_dir: Path | None = None) -> Path | None:
     return candidate if candidate.is_file() else None
 
 
+def get_mflux_generate_bin(engine_dir: Path | None = None) -> Path | None:
+    venv_dir = get_mflux_venv_dir(engine_dir)
+    candidate = (
+        venv_dir / "Scripts" / "mflux-generate.exe"
+        if sys.platform == "win32"
+        else venv_dir / "bin" / "mflux-generate"
+    )
+    return candidate if candidate.is_file() else None
+
+
 def get_ml_venv_dir() -> Path:
     return get_data_dir() / "ml-venv"
 

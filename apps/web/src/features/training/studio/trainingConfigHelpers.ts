@@ -155,6 +155,72 @@ export function buildBaseModelChips(
   return withCapabilityChip(chips, cap);
 }
 
+export const CHECKPOINT_COUNT_PRESETS = [1, 2, 3, 4, 6, 8] as const;
+
+export const PREVIEW_MODE_OPTIONS: ReadonlyArray<{
+  value: NonNullable<TrainingConfig["preview_mode"]>;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: "post_training",
+    label: "Post-Training Comparison (Recommended 8–12 GB)",
+    description:
+      "Skips mid-training previews to save VRAM and time. Compare saved checkpoints afterwards with editable prompts.",
+  },
+  {
+    value: "during",
+    label: "During Training (16+ GB)",
+    description:
+      "Generates live previews at every checkpoint during training so you can spot issues early.",
+  },
+  {
+    value: "off",
+    label: "Disabled",
+    description: "No automatic previews during training. You can still compare checkpoints later.",
+  },
+];
+
+export function recommendCheckpointCount(imageCount: number | undefined, steps: number): number {
+  if (steps <= 400) return 2;
+  if (steps <= 600 || (imageCount !== undefined && imageCount > 0 && imageCount <= 15)) return 3;
+  if (steps <= 1200) return 4;
+  if (steps <= 1800) return 5;
+  return 6;
+}
+
+export function computeCheckpointSchedule(
+  steps: number,
+  checkpointCount: number | null | undefined,
+  fallbackSaveEvery = 250,
+): { saveEvery: number; plannedSteps: number[] } {
+  const total = Math.max(1, Math.trunc(steps));
+  if (checkpointCount !== null && checkpointCount !== undefined && checkpointCount >= 1) {
+    const count = Math.trunc(checkpointCount);
+    if (count === 1) {
+      return { saveEvery: total, plannedSteps: [total] };
+    }
+    const saveEvery = Math.max(10, Math.round(total / count));
+    const plannedSteps: number[] = [];
+    for (let s = saveEvery; s < total; s += saveEvery) {
+      plannedSteps.push(s);
+    }
+    if (plannedSteps.length === 0 || plannedSteps[plannedSteps.length - 1] !== total) {
+      plannedSteps.push(total);
+    }
+    return { saveEvery, plannedSteps };
+  }
+  const saveEvery = Math.max(10, Math.trunc(fallbackSaveEvery));
+  const plannedSteps: number[] = [];
+  for (let s = saveEvery; s < total; s += saveEvery) {
+    plannedSteps.push(s);
+  }
+  if (plannedSteps.length === 0 || plannedSteps[plannedSteps.length - 1] !== total) {
+    plannedSteps.push(total);
+  }
+  return { saveEvery, plannedSteps };
+}
+
 export function createInitialTrainingConfig(initialDatasetId?: string | null): TrainingConfig {
   return {
     dataset_id: initialDatasetId ?? "",
@@ -174,6 +240,8 @@ export function createInitialTrainingConfig(initialDatasetId?: string | null): T
     low_vram: true,
     gradient_checkpointing: true,
     cache_text_embeddings: true,
+    preview_mode: "post_training",
+    checkpoint_count: 4,
     sample_every: 250,
     save_every: 250,
     sample_prompts: [...DEFAULT_SAMPLE_PROMPTS],
@@ -279,6 +347,7 @@ export function applyProfileToConfig(
       low_vram: profile.low_vram,
       gradient_checkpointing: profile.gradient_checkpointing,
       cache_text_embeddings: profile.cache_text_embeddings,
+      preview_mode: profile.preview_mode ?? prev.preview_mode ?? "post_training",
     };
   }
   return {
@@ -296,6 +365,7 @@ export function applyProfileToConfig(
     low_vram: profile.low_vram,
     gradient_checkpointing: profile.gradient_checkpointing,
     cache_text_embeddings: profile.cache_text_embeddings,
+    preview_mode: profile.preview_mode ?? prev.preview_mode ?? "post_training",
   };
 }
 
@@ -303,8 +373,16 @@ export function buildFinalTrainingConfig(
   effectiveConfig: TrainingConfig,
   promptsText: string,
 ): TrainingConfig {
+  const schedule = computeCheckpointSchedule(
+    effectiveConfig.steps ?? 1000,
+    effectiveConfig.checkpoint_count,
+    effectiveConfig.save_every ?? 250,
+  );
   return {
     ...effectiveConfig,
+    ...(effectiveConfig.checkpoint_count
+      ? { save_every: schedule.saveEvery, sample_every: schedule.saveEvery }
+      : {}),
     sample_prompts: promptsText
       .split("\n")
       .map((s) => s.trim())

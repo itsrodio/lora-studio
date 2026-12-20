@@ -125,3 +125,10 @@ export type YamlPreviewResponse = components["schemas"]["YamlPreviewResponse"];
 export type TrainingJob = components["schemas"]["TrainingJob"];
 export type TrainingMetricPoint = components["schemas"]["TrainingMetricPoint"];
 export type SampleImage = components["schemas"]["SampleImage"];
+export type TrainingPreviewMode = NonNullable<TrainingConfig["preview_mode"]>;
+export type TrainingCheckpoint = components["schemas"]["TrainingCheckpoint"];
+export type CheckpointExportZipRequest = components["schemas"]["CheckpointExportZipRequest"];
+export type TrainingComparisonStartRequest =
+  components["schemas"]["TrainingComparisonStartRequest"];
+export type ComparisonItem = components["schemas"]["ComparisonItem"];
+export type TrainingComparisonState = components["schemas"]["TrainingComparisonState"];

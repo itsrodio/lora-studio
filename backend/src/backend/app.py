@@ -27,6 +27,7 @@ from backend.dataset.video_media import shutdown_video_media_executor
 from backend.dataset.video_split_manager import video_split_manager
 from backend.db import init_db
 from backend.runners.ai_toolkit import training_manager
+from backend.runners.compare.manager import training_comparison_manager
 from backend.runners.engine_installer import training_engine_manager
 from backend.runners.router import router as training_router
 from backend.system.auth import ApiTokenAuthMiddleware
@@ -63,6 +64,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                 await asyncio.wait_for(discovery_task, timeout=3.0)
         await asyncio.gather(
             training_manager.stop_all_active(),
+            training_comparison_manager.stop_all_active(),
             autotag_manager.stop_all_active(),
             autocrop_manager.stop_all_active(),
             upscale_manager.stop_all_active(),

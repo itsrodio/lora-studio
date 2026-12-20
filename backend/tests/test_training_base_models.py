@@ -189,6 +189,20 @@ def test_training_config_validates_base_model_and_custom_arch() -> None:
     assert cfg.custom_model_arch == "moss_image"
 
 
+def test_training_config_rejects_unsafe_learning_rate_bounds() -> None:
+    with pytest.raises(ValidationError):
+        TrainingConfig(dataset_id="d1", name="tiny-lr", learning_rate=1e-7)
+
+    with pytest.raises(ValidationError):
+        TrainingConfig(dataset_id="d1", name="zero-lr", learning_rate=0.0)
+
+    with pytest.raises(ValidationError):
+        TrainingConfig(dataset_id="d1", name="huge-lr", learning_rate=1.01)
+
+    cfg = TrainingConfig(dataset_id="d1", name="min-lr", learning_rate=1e-5)
+    assert cfg.learning_rate == pytest.approx(1e-5)
+
+
 def test_yaml_builder_for_sdxl_finetunes_sd15_sd35m_fp8_flux_and_custom(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

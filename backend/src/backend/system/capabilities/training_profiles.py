@@ -33,6 +33,7 @@ def _build_training_profiles(
                 low_vram=True,
                 gradient_checkpointing=True,
                 cache_text_embeddings=False,
+                preview_mode="post_training",
             ),
             TrainingProfilePreset(
                 tier="balanced",
@@ -226,6 +227,7 @@ def _build_training_profiles(
                 low_vram=True,
                 gradient_checkpointing=True,
                 cache_text_embeddings=True,
+                preview_mode="post_training",
             ),
             TrainingProfilePreset(
                 tier="balanced",
@@ -245,6 +247,7 @@ def _build_training_profiles(
                 low_vram=True,
                 gradient_checkpointing=True,
                 cache_text_embeddings=True,
+                preview_mode="post_training",
             ),
             TrainingProfilePreset(
                 tier="quality",
@@ -264,6 +267,7 @@ def _build_training_profiles(
                 low_vram=True,
                 gradient_checkpointing=True,
                 cache_text_embeddings=True,
+                preview_mode="post_training",
             ),
         ]
 
@@ -289,6 +293,7 @@ def _build_training_profiles(
             low_vram=True,
             gradient_checkpointing=True,
             cache_text_embeddings=False,
+            preview_mode="post_training",
         ),
         TrainingProfilePreset(
             tier="balanced",
@@ -312,6 +317,7 @@ def _build_training_profiles(
             low_vram=True,
             gradient_checkpointing=True,
             cache_text_embeddings=False,
+            preview_mode="post_training",
         ),
         TrainingProfilePreset(
             tier="quality",
@@ -335,5 +341,6 @@ def _build_training_profiles(
             low_vram=True,
             gradient_checkpointing=True,
             cache_text_embeddings=False,
+            preview_mode="post_training",
         ),
     ]

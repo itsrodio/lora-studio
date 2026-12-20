@@ -24,6 +24,7 @@ interface TrainingProfileCardProps {
   effectiveBaseModel: NonNullable<TrainingConfig["base_model"]>;
   effectiveDtype: NonNullable<TrainingConfig["dtype"]>;
   effectiveOptimizer: NonNullable<TrainingConfig["optimizer"]>;
+  effectivePreviewMode: NonNullable<TrainingConfig["preview_mode"]>;
   config: TrainingConfig;
   visiblePresets: VramPreset[];
   activePresetId: string | null;
@@ -43,6 +44,7 @@ export function TrainingProfileCard({
   effectiveBaseModel,
   effectiveDtype,
   effectiveOptimizer,
+  effectivePreviewMode,
   config,
   visiblePresets,
   activePresetId,
@@ -85,6 +87,13 @@ export function TrainingProfileCard({
             </Badge>
             <Badge variant="outline" className="h-5 px-2 text-[10px]">
               {effectiveDtype} · {effectiveOptimizer}
+            </Badge>
+            <Badge variant="outline" className="h-5 px-2 text-[10px]">
+              {effectivePreviewMode === "during"
+                ? "Live previews"
+                : effectivePreviewMode === "off"
+                  ? "No previews"
+                  : "Post-train"}
             </Badge>
           </div>
         </CardContent>

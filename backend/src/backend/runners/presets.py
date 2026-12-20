@@ -51,6 +51,7 @@ def build_training_presets() -> TrainingPresetsResponse:
                 low_vram=True,
                 gradient_checkpointing=True,
                 cache_text_embeddings=True,
+                preview_mode="post_training",
             ),
         ),
         VramPreset(
@@ -73,6 +74,7 @@ def build_training_presets() -> TrainingPresetsResponse:
                 low_vram=True,
                 gradient_checkpointing=True,
                 cache_text_embeddings=True,
+                preview_mode="post_training",
             ),
         ),
         VramPreset(
@@ -95,6 +97,7 @@ def build_training_presets() -> TrainingPresetsResponse:
                 low_vram=False,
                 gradient_checkpointing=True,
                 cache_text_embeddings=True,
+                preview_mode="during",
             ),
         ),
         VramPreset(
@@ -115,6 +118,7 @@ def build_training_presets() -> TrainingPresetsResponse:
                 low_vram=False,
                 gradient_checkpointing=True,
                 cache_text_embeddings=False,
+                preview_mode="during",
             ),
         ),
     ]

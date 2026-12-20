@@ -291,3 +291,94 @@ def _build_training_optimizers(
             recommended=not bnb_ok,
         ),
     ]
+
+
+def _build_training_preview_modes(
+    *,
+    has_gpu: bool,
+    vram_gb: float,
+    ram_gb: float,
+    is_apple_mflux: bool = False,
+) -> list[OptionCapability]:
+    if is_apple_mflux:
+        if ram_gb < 24.0:
+            during_cap = OptionCapability(
+                id="during",
+                support="unsupported",
+                reason_code="insufficient_ram",
+                reason=(
+                    "Mid-training previews require ≥24 GB Unified Memory on Apple Silicon. "
+                    "Use Post-Training Comparison instead."
+                ),
+            )
+            prefer_post = True
+        elif ram_gb < 32.0:
+            during_cap = OptionCapability(
+                id="during",
+                support="warning",
+                reason_code="insufficient_ram",
+                reason=(
+                    f"Tight Unified Memory ({ram_gb:.1f} GB) for live mid-training previews; "
+                    "Post-Training Comparison is faster and safer."
+                ),
+            )
+            prefer_post = True
+        else:
+            during_cap = OptionCapability(id="during", support="supported", recommended=True)
+            prefer_post = False
+        return [
+            OptionCapability(id="post_training", support="supported", recommended=prefer_post),
+            during_cap,
+            OptionCapability(id="off", support="supported"),
+        ]
+
+    if not has_gpu:
+        return [
+            OptionCapability(id="post_training", support="supported", recommended=True),
+            OptionCapability(
+                id="during",
+                support="unsupported",
+                reason_code="no_gpu",
+                reason=(
+                    "Live mid-training previews require a CUDA/ROCm GPU; "
+                    "Post-Training Comparison is recommended."
+                ),
+            ),
+            OptionCapability(id="off", support="supported"),
+        ]
+
+    if vram_gb < 10.5:
+        return [
+            OptionCapability(id="post_training", support="supported", recommended=True),
+            OptionCapability(
+                id="during",
+                support="unsupported",
+                reason_code="insufficient_vram",
+                reason=(
+                    f"Mid-training previews compete for VRAM with optimizer states on "
+                    f"{vram_gb:.1f} GB GPUs and risk OOM. Use Post-Training Comparison instead."
+                ),
+            ),
+            OptionCapability(id="off", support="supported"),
+        ]
+
+    if vram_gb < 14.5:
+        return [
+            OptionCapability(id="post_training", support="supported", recommended=True),
+            OptionCapability(
+                id="during",
+                support="unsupported",
+                reason_code="irrational",
+                reason=(
+                    f"Mid-training previews add offloading pauses and OOM risk on "
+                    f"{vram_gb:.1f} GB VRAM. Post-Training Comparison is faster and safer."
+                ),
+            ),
+            OptionCapability(id="off", support="supported"),
+        ]
+
+    return [
+        OptionCapability(id="post_training", support="supported"),
+        OptionCapability(id="during", support="supported", recommended=True),
+        OptionCapability(id="off", support="supported"),
+    ]
