@@ -1,4 +1,6 @@
+import { Image } from "lucide-react";
 import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -71,16 +73,22 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New Dataset Project</DialogTitle>
+          <div className="flex flex-wrap items-center gap-2 pr-6">
+            <DialogTitle>New LoRA Project</DialogTitle>
+            <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
+              <Image className="size-2.5" aria-hidden="true" />
+              Image LoRA
+            </Badge>
+          </div>
           <DialogDescription>
-            Create a SQLite-backed dataset for Photo LoRA curation.
+            Create a workspace to curate images, prepare captions, train weights, and export.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => void handleSubmit(e)}>
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="new-dataset-name" className="text-xs">
-                Dataset Name
+                Project Name
               </FieldLabel>
               <Input
                 id="new-dataset-name"
@@ -174,7 +182,7 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
               </Button>
               <Button type="submit" size="sm" disabled={!canSubmit}>
                 {submitting && <Spinner className="size-3.5" />}
-                Create Dataset
+                Create Project
               </Button>
             </DialogFooter>
           </FieldGroup>

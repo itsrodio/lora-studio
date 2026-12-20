@@ -27,7 +27,7 @@ import { useTrainingCapabilities } from "./studio/useTrainingCapabilities";
 import { useTrainingStudioState } from "./studio/useTrainingStudioState";
 
 interface TrainingStudioProps {
-  initialDatasetId?: string | null;
+  projectId: string;
   routeJobId: string | null;
   isActiveTab: boolean;
   remoteStatus?: RemoteServerStatusState;
@@ -37,7 +37,7 @@ interface TrainingStudioProps {
 }
 
 export function TrainingStudio({
-  initialDatasetId,
+  projectId,
   routeJobId,
   isActiveTab,
   remoteStatus,
@@ -59,7 +59,7 @@ export function TrainingStudio({
   const onCloseMobileSidebar = useCallback(() => setMobileSidebarOpen(false), []);
 
   const studio = useTrainingStudioState({
-    initialDatasetId,
+    projectId,
     routeJobId,
     isActiveTab,
     settingsVersion,

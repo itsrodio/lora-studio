@@ -47,6 +47,7 @@ export type HostAccessTokenRevealResponse = components["schemas"]["HostAccessTok
 export type HostAccessRotateResponse = components["schemas"]["HostAccessRotateResponse"];
 export type GpuInfo = components["schemas"]["GpuInfo"];
 export type DatasetSummary = components["schemas"]["DatasetSummary"];
+export type ProjectModality = NonNullable<DatasetSummary["modality"]>;
 export type DatasetCreate = components["schemas"]["DatasetCreate"];
 export type DatasetUpdate = components["schemas"]["DatasetUpdate"];
 export type DatasetItem = components["schemas"]["DatasetItem"];

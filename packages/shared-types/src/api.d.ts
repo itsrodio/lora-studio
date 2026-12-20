@@ -2083,6 +2083,12 @@ export interface components {
              * @default 1024
              */
             target_resolution: number;
+            /**
+             * Modality
+             * @default image
+             * @enum {string}
+             */
+            modality: "image" | "video";
         };
         /** DatasetExportFolderRequest */
         DatasetExportFolderRequest: {
@@ -2313,12 +2319,33 @@ export interface components {
             trigger_word: string;
             /** Target Resolution */
             target_resolution: number;
+            /**
+             * Modality
+             * @default image
+             * @enum {string}
+             */
+            modality: "image" | "video";
             /** Item Count */
             item_count: number;
             /** Tagged Count */
             tagged_count: number;
             /** Excluded Count */
             excluded_count: number;
+            /**
+             * Run Count
+             * @default 0
+             */
+            run_count: number;
+            /**
+             * Artifact Count
+             * @default 0
+             */
+            artifact_count: number;
+            /**
+             * Active Run Count
+             * @default 0
+             */
+            active_run_count: number;
             /** Created At */
             created_at: string;
             /** Updated At */

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Activity, Flame, FolderKanban, RefreshCw, Settings, WifiOff } from "lucide-react";
+import { Activity, FolderKanban, RefreshCw, Settings, WifiOff } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ActiveJobsDock } from "@/components/ActiveJobsDock";
 import type { DatasetTaskAction } from "@/components/active-jobs/task-dock-helpers";
@@ -20,17 +20,23 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ProjectHeaderBreadcrumb } from "@/features/project/ProjectHeaderBreadcrumb";
+import { ProjectStepper } from "@/features/project/ProjectStepper";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useRemoteServerStatus } from "@/hooks/useRemoteServerStatus";
-import { api, getApiAuthToken, getApiBaseUrl, type SystemInfoResponse } from "@/lib/api";
+import {
+  api,
+  type DatasetSummary,
+  getApiAuthToken,
+  getApiBaseUrl,
+  type SystemInfoResponse,
+} from "@/lib/api";
 import { isHeadlessWebRuntime, useBackendLifecycle } from "@/lib/backend-lifecycle";
 import { useTauriExternalLinks } from "@/lib/external-links";
 import { getGpuVendorTheme } from "@/lib/gpu-theme";
-import { defaultRouteForTab, hadInitialLegacySystemRoute, useStudioRoute } from "@/lib/router";
+import { hadInitialLegacySystemRoute, projectRoute, useStudioRoute } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
-import type { StudioTab } from "@/lib/ui-state";
 import { useAppUpdater } from "@/lib/updater";
 import { toggleLeftSidebar } from "@/lib/workspace-layout";
 
@@ -39,6 +45,9 @@ const DatasetStudio = lazy(() =>
 );
 const TrainingStudio = lazy(() =>
   import("@/features/training/TrainingStudio").then((m) => ({ default: m.TrainingStudio })),
+);
+const ProjectExportView = lazy(() =>
+  import("@/features/project/ProjectExportView").then((m) => ({ default: m.ProjectExportView })),
 );
 const SettingsModal = lazy(() =>
   import("@/features/settings/SettingsModal").then((m) => ({ default: m.SettingsModal })),
@@ -62,8 +71,15 @@ export default function App() {
   useTauriExternalLinks();
   const { status: backendStatus, retry, unlock } = useBackendLifecycle();
   const { route, navigate } = useStudioRoute();
-  const tab = route.tab;
-  const [trainingDatasetId, setTrainingDatasetId] = useState<string | null>(null);
+  const activeProjectId = route.view === "project" ? route.projectId : null;
+  const activeStep = route.view === "project" ? route.step : null;
+  const isDatasetViewport =
+    route.view === "projects" || activeStep === "data" || activeStep === "prepare";
+  const isTrainingViewport = activeStep === "train";
+  const isExportViewport = activeStep === "export";
+
+  const [activeProject, setActiveProject] = useState<DatasetSummary | null>(null);
+  const [projects, setProjects] = useState<DatasetSummary[]>([]);
   const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
   const { theme, setTheme, resolvedTheme, systemTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -73,19 +89,84 @@ export default function App() {
     hadInitialLegacySystemRoute(),
   );
   const [datasetTaskAction, setDatasetTaskAction] = useState<DatasetTaskAction | null>(null);
-  const [visitedTabs, setVisitedTabs] = useState<Set<StudioTab>>(() => new Set([tab]));
+  const [datasetVisited, setDatasetVisited] = useState(() => isDatasetViewport);
+  const [trainingVisited, setTrainingVisited] = useState(() => isTrainingViewport);
 
-  if (!visitedTabs.has(tab)) {
-    const next = new Set(visitedTabs);
-    next.add(tab);
-    setVisitedTabs(next);
+  if (isDatasetViewport && !datasetVisited) {
+    setDatasetVisited(true);
+  }
+  if (isTrainingViewport && !trainingVisited) {
+    setTrainingVisited(true);
   }
 
-  useEffect(() => {
-    if (tab === "training") {
-      document.title = "Training Studio — LoRA Studio";
+  const refreshActiveProject = useCallback(async (projectId: string) => {
+    try {
+      const ds = await api.getDataset(projectId);
+      setActiveProject(ds);
+    } catch {
+      // handled via studio route validation
     }
-  }, [tab]);
+  }, []);
+
+  useEffect(() => {
+    if (backendStatus.state !== "ready") {
+      return;
+    }
+    let cancelled = false;
+    void api
+      .listDatasets()
+      .then((list) => {
+        if (!cancelled) setProjects(list);
+      })
+      .catch(() => {
+        // ignore transient error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [backendStatus.state, activeProjectId]);
+
+  useEffect(() => {
+    if (backendStatus.state !== "ready" || !activeProjectId) {
+      return;
+    }
+    if (isDatasetViewport && activeProject?.id === activeProjectId) {
+      return;
+    }
+    let cancelled = false;
+    void api
+      .getDataset(activeProjectId)
+      .then((ds) => {
+        if (!cancelled) setActiveProject(ds);
+      })
+      .catch(() => {
+        // ignore transient error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    backendStatus.state,
+    activeProjectId,
+    isDatasetViewport,
+    isTrainingViewport,
+    isExportViewport,
+    activeProject?.id,
+  ]);
+
+  useEffect(() => {
+    if (route.view === "projects") {
+      document.title = "Projects — LoRA Studio";
+    } else if (activeStep === "train") {
+      document.title = activeProject
+        ? `${activeProject.name} · Train — LoRA Studio`
+        : "Training Studio — LoRA Studio";
+    } else if (activeStep === "export") {
+      document.title = activeProject
+        ? `${activeProject.name} · Export — LoRA Studio`
+        : "Test & Export — LoRA Studio";
+    }
+  }, [route.view, activeStep, activeProject]);
 
   const clearDatasetTaskAction = useCallback(() => {
     setDatasetTaskAction(null);
@@ -140,7 +221,7 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-        if (e.key.toLowerCase() === "b" && (tab === "datasets" || tab === "training")) {
+        if (e.key.toLowerCase() === "b" && (isDatasetViewport || isTrainingViewport)) {
           e.preventDefault();
           toggleLeftSidebar();
         } else if (e.key === ",") {
@@ -151,7 +232,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openSettings, tab]);
+  }, [openSettings, isDatasetViewport, isTrainingViewport]);
 
   // Connect to live WebSocket telemetry when backend is ready, with HTTP polling fallback
   useEffect(() => {
@@ -209,8 +290,7 @@ export default function App() {
 
   const handleTrainDataset = useCallback(
     (datasetId: string) => {
-      setTrainingDatasetId(datasetId);
-      navigate({ tab: "training", jobId: null });
+      navigate(projectRoute(datasetId, "train"));
     },
     [navigate],
   );
@@ -220,43 +300,77 @@ export default function App() {
   const tierLabel = systemInfo
     ? systemInfo.recommended_vram_tier.replace("_", " ").toUpperCase()
     : null;
+  const currentProjectSummary =
+    activeProject && activeProject.id === activeProjectId ? activeProject : null;
 
   return (
     <TooltipProvider>
       <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
         {/* Global Top Studio Header */}
-        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/80 px-3 backdrop-blur sm:px-4">
-          <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+        <header
+          className={cn(
+            "h-12 shrink-0 items-center gap-2 border-b border-border bg-card/80 px-3 backdrop-blur sm:gap-3 sm:px-4",
+            route.view === "project"
+              ? "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+              : "flex justify-between",
+          )}
+        >
+          <div
+            className={cn(
+              "flex min-w-0 items-center gap-2",
+              route.view === "project" ? "justify-self-start sm:gap-2.5" : "sm:gap-3",
+            )}
+          >
             <button
               type="button"
-              onClick={() =>
-                navigate({ tab: "datasets", datasetId: null, itemId: null, view: "gallery" })
-              }
+              onClick={() => navigate({ view: "projects" })}
               className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <BrandMark className="size-7 shrink-0" />
-              <span className="text-sm font-semibold tracking-tight">LoRA Studio</span>
+              <span
+                className={cn(
+                  "hidden text-sm font-semibold tracking-tight",
+                  route.view === "project" ? "lg:inline" : "sm:inline",
+                )}
+              >
+                LoRA Studio
+              </span>
             </button>
 
-            <Tabs
-              value={tab}
-              onValueChange={(value) => navigate(defaultRouteForTab(value as StudioTab))}
-              aria-label="Primary studio navigation"
-            >
-              <TabsList draggable>
-                <TabsTrigger value="datasets" className="px-2.5 text-xs">
-                  <FolderKanban className="size-3.5" />
-                  <span>Datasets</span>
-                </TabsTrigger>
-                <TabsTrigger value="training" className="px-2.5 text-xs">
-                  <Flame className="size-3.5" />
-                  <span>Training</span>
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+
+            {route.view === "projects" ? (
+              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <FolderKanban className="size-3.5 text-primary" aria-hidden="true" />
+                <span>Projects</span>
+              </span>
+            ) : (
+              <ProjectHeaderBreadcrumb
+                activeProjectId={route.projectId}
+                activeProject={currentProjectSummary}
+                projects={projects}
+                onBackToProjects={() => navigate({ view: "projects" })}
+                onSelectProject={(id) => navigate(projectRoute(id, route.step))}
+              />
+            )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          {route.view === "project" && (
+            <div className="justify-self-center">
+              <ProjectStepper
+                activeStep={route.step}
+                project={currentProjectSummary}
+                onSelectStep={(step) => navigate(projectRoute(route.projectId, step))}
+              />
+            </div>
+          )}
+
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-1.5",
+              route.view === "project" && "justify-self-end",
+            )}
+          >
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -375,34 +489,54 @@ export default function App() {
             </div>
           ) : (
             <div className="h-full overflow-hidden">
-              {visitedTabs.has("datasets") && (
-                <div className={tab === "datasets" ? "h-full overflow-hidden" : "hidden"}>
+              {datasetVisited && (
+                <div className={isDatasetViewport ? "h-full overflow-hidden" : "hidden"}>
                   <Suspense fallback={<WorkspaceFallback />}>
                     <DatasetStudio
-                      routeDatasetId={route.tab === "datasets" ? route.datasetId : null}
-                      routeItemId={route.tab === "datasets" ? route.itemId : null}
-                      routeViewMode={route.tab === "datasets" ? route.view : "gallery"}
-                      isActiveTab={tab === "datasets"}
+                      routeDatasetId={activeProjectId}
+                      routeItemId={
+                        activeStep === "data" && route.view === "project" ? route.itemId : null
+                      }
+                      routeStep={activeStep === "prepare" ? "prepare" : "data"}
+                      isActiveTab={isDatasetViewport}
                       pendingTaskAction={datasetTaskAction}
                       onConsumeTaskAction={clearDatasetTaskAction}
                       onNavigateRoute={navigate}
                       onTrainDataset={handleTrainDataset}
                       onOpenSettings={(scope) => openSettings(scope ?? "huggingface")}
+                      onActiveProjectChange={setActiveProject}
+                      onProjectsChange={setProjects}
                     />
                   </Suspense>
                 </div>
               )}
-              {visitedTabs.has("training") && (
-                <div className={tab === "training" ? "h-full overflow-hidden" : "hidden"}>
+              {trainingVisited && activeProjectId && (
+                <div className={isTrainingViewport ? "h-full overflow-hidden" : "hidden"}>
                   <Suspense fallback={<WorkspaceFallback />}>
                     <TrainingStudio
-                      initialDatasetId={trainingDatasetId}
-                      routeJobId={route.tab === "training" ? route.jobId : null}
-                      isActiveTab={tab === "training"}
+                      projectId={activeProjectId}
+                      routeJobId={
+                        activeStep === "train" && route.view === "project" ? route.jobId : null
+                      }
+                      isActiveTab={isTrainingViewport}
                       remoteStatus={remoteStatus}
                       onNavigateRoute={navigate}
                       onOpenSettings={openSettings}
                       settingsVersion={settingsVersion}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {isExportViewport && activeProjectId && (
+                <div className="h-full overflow-hidden">
+                  <Suspense fallback={<WorkspaceFallback />}>
+                    <ProjectExportView
+                      projectId={activeProjectId}
+                      project={currentProjectSummary}
+                      onOpenTrainStep={(jobId) =>
+                        navigate(projectRoute(activeProjectId, "train", { jobId }))
+                      }
+                      onProjectRefresh={() => void refreshActiveProject(activeProjectId)}
                     />
                   </Suspense>
                 </div>

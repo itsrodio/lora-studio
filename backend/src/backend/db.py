@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS datasets (
     description TEXT NOT NULL DEFAULT '',
     trigger_word TEXT NOT NULL DEFAULT '',
     target_resolution INTEGER NOT NULL DEFAULT 1024,
+    modality TEXT NOT NULL DEFAULT 'image',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -114,6 +115,9 @@ CREATE INDEX IF NOT EXISTS idx_indexed_models_source_path_id
 """
 
 
+_DATASET_MIGRATIONS: tuple[tuple[str, str], ...] = (("modality", "TEXT NOT NULL DEFAULT 'image'"),)
+
+
 _DATASET_ITEM_MIGRATIONS: tuple[tuple[str, str], ...] = (
     ("original_path", "TEXT"),
     ("sha256", "TEXT"),
@@ -123,6 +127,11 @@ _DATASET_ITEM_MIGRATIONS: tuple[tuple[str, str], ...] = (
 
 
 def _apply_migrations(conn: sqlite3.Connection) -> None:
+    ds_cols = {str(row[1]) for row in conn.execute("PRAGMA table_info(datasets)").fetchall()}
+    for col_name, col_type in _DATASET_MIGRATIONS:
+        if col_name not in ds_cols:
+            conn.execute(f"ALTER TABLE datasets ADD COLUMN {col_name} {col_type}")
+
     cols = {str(row[1]) for row in conn.execute("PRAGMA table_info(dataset_items)").fetchall()}
     for col_name, col_type in _DATASET_ITEM_MIGRATIONS:
         if col_name not in cols:

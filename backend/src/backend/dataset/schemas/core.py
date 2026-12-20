@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+ProjectModality = Literal["image", "video"]
 ItemStatus = Literal["ready", "tagged", "excluded"]
 ImageTransformOperation = Literal[
     "rotate_cw",
@@ -34,6 +35,7 @@ class DatasetCreate(BaseModel):
     description: str = Field(default="", max_length=500)
     trigger_word: str = Field(default="", max_length=120)
     target_resolution: int = Field(default=1024, ge=256, le=2048)
+    modality: ProjectModality = "image"
 
     @field_validator("name")
     @classmethod
@@ -77,9 +79,13 @@ class DatasetSummary(BaseModel):
     description: str
     trigger_word: str
     target_resolution: int
+    modality: ProjectModality = "image"
     item_count: int
     tagged_count: int
     excluded_count: int
+    run_count: int = 0
+    artifact_count: int = 0
+    active_run_count: int = 0
     created_at: str
     updated_at: str
 

@@ -18,3 +18,25 @@ export function formatEta(seconds: number | null | undefined): string {
   }
   return `${mins}m ${secs}s`;
 }
+
+export function formatRelativeDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const timestamp = Date.parse(iso);
+  if (Number.isNaN(timestamp)) return "";
+  const now = Date.now();
+  const diffSec = Math.floor((now - timestamp) / 1000);
+  if (diffSec < 60) return "just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+  const date = new Date(timestamp);
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: sameYear ? undefined : "numeric",
+  }).format(date);
+}

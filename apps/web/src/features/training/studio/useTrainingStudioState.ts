@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   type DatasetSummary,
@@ -11,7 +11,7 @@ import {
   type TrainingPresetsResponse,
   type VramPreset,
 } from "@/lib/api";
-import type { StudioRoute } from "@/lib/router";
+import { projectRoute, type StudioRoute } from "@/lib/router";
 import {
   readStoredEnum,
   readStoredString,
@@ -22,7 +22,7 @@ import { buildDefaultPromptsText, createInitialTrainingConfig } from "./training
 import { useTrainingJobActions } from "./useTrainingJobActions";
 
 interface UseTrainingStudioStateParams {
-  initialDatasetId?: string | null;
+  projectId: string;
   routeJobId: string | null;
   isActiveTab: boolean;
   settingsVersion?: number;
@@ -40,7 +40,7 @@ function filterTrainableIndexedModels(models: IndexedModelInfo[]): IndexedModelI
 }
 
 export function useTrainingStudioState({
-  initialDatasetId,
+  projectId,
   routeJobId,
   isActiveTab,
   settingsVersion = 0,
@@ -68,7 +68,7 @@ export function useTrainingStudioState({
   });
 
   const [config, setConfig] = useState<TrainingConfig>(() =>
-    createInitialTrainingConfig(initialDatasetId),
+    createInitialTrainingConfig(projectId),
   );
   const [customPromptsText, setCustomPromptsText] = useState<string | null>(null);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
@@ -100,20 +100,20 @@ export function useTrainingStudioState({
     }
   }
 
-  // Synchronize incoming initialDatasetId from DatasetStudio "Train LoRA" CTA
-  const [prevInitialDatasetId, setPrevInitialDatasetId] = useState<string | null | undefined>(
-    initialDatasetId,
-  );
-  if (initialDatasetId && initialDatasetId !== prevInitialDatasetId) {
-    setPrevInitialDatasetId(initialDatasetId);
-    const ds = datasets.find((d) => d.id === initialDatasetId);
+  // Synchronize incoming projectId changes
+  const [prevProjectId, setPrevProjectId] = useState<string>(projectId);
+  if (projectId !== prevProjectId) {
+    setPrevProjectId(projectId);
+    const ds = datasets.find((d) => d.id === projectId);
     setConfig((prev) => ({
       ...prev,
-      dataset_id: initialDatasetId,
-      trigger_word: ds?.trigger_word ?? prev.trigger_word,
+      dataset_id: projectId,
+      trigger_word: ds?.trigger_word ?? "",
     }));
-    setMode("configure");
-    setSelectedJobId(null);
+    if (!routeJobId) {
+      setMode("configure");
+      setSelectedJobId(null);
+    }
   }
 
   const handleEngineHealthChanged = useCallback(
@@ -162,7 +162,11 @@ export function useTrainingStudioState({
         setIndexedModels(filterTrainableIndexedModels(storageRes.models ?? []));
       }
 
-      if (selectedJobIdRef.current && !jobList.some((j) => j.id === selectedJobIdRef.current)) {
+      const projectJobList = jobList.filter((j) => j.dataset_id === projectId);
+      if (
+        selectedJobIdRef.current &&
+        !projectJobList.some((j) => j.id === selectedJobIdRef.current)
+      ) {
         setSelectedJobId(null);
         setMode("configure");
       }
@@ -178,18 +182,17 @@ export function useTrainingStudioState({
       }
 
       setConfig((prev) => {
-        const chosenId = initialDatasetId || prev.dataset_id || dsList[0]?.id || "";
-        const chosenDs = dsList.find((d) => d.id === chosenId);
+        const chosenDs = dsList.find((d) => d.id === projectId);
         return {
           ...prev,
-          dataset_id: chosenId,
+          dataset_id: projectId,
           trigger_word: prev.trigger_word || chosenDs?.trigger_word || "",
         };
       });
     } catch {
       // handled globally
     }
-  }, [initialDatasetId]);
+  }, [projectId]);
 
   useEffect(() => {
     writeStoredString(UI_STORAGE_KEYS.trainingMode, mode);
@@ -250,17 +253,22 @@ export function useTrainingStudioState({
     setMode("configure");
     setSelectedJobId(null);
     onCloseMobileSidebar();
-    onNavigateRoute({ tab: "training", jobId: null });
-  }, [onCloseMobileSidebar, onNavigateRoute]);
+    onNavigateRoute(projectRoute(projectId, "train"));
+  }, [onCloseMobileSidebar, onNavigateRoute, projectId]);
 
   const openMonitorJob = useCallback(
     (jobId: string) => {
       setSelectedJobId(jobId);
       setMode("monitor");
       onCloseMobileSidebar();
-      onNavigateRoute({ tab: "training", jobId });
+      onNavigateRoute(projectRoute(projectId, "train", { jobId }));
     },
-    [onCloseMobileSidebar, onNavigateRoute],
+    [onCloseMobileSidebar, onNavigateRoute, projectId],
+  );
+
+  const projectJobs = useMemo(
+    () => jobs.filter((j) => j.dataset_id === projectId),
+    [jobs, projectId],
   );
 
   const selectedModelMeta = presetsData?.models.find((m) => m.id === config.base_model);
@@ -272,6 +280,7 @@ export function useTrainingStudioState({
     );
 
   const actions = useTrainingJobActions({
+    projectId,
     config,
     setConfig,
     effectivePromptsText,
@@ -293,7 +302,7 @@ export function useTrainingStudioState({
     presetsData,
     indexedModels,
     remoteConfig,
-    jobs,
+    jobs: projectJobs,
     selectedJobId,
     mode,
     config,

@@ -1,5 +1,5 @@
 import { type ActiveTaskInfo, api } from "@/lib/api";
-import type { StudioRoute } from "@/lib/router";
+import { projectRoute, type StudioRoute } from "@/lib/router";
 
 export interface DatasetTaskAction {
   nonce: number;
@@ -97,32 +97,15 @@ export function progressBarClass(kind: ActiveTaskInfo["kind"], indeterminate: bo
 export function taskToStudioRoute(task: ActiveTaskInfo): StudioRoute | null {
   const preview = parseUpscalePreviewTask(task);
   if (preview) {
-    return {
-      tab: "datasets",
-      datasetId: preview.datasetId,
-      itemId: preview.itemId,
-      view: "gallery",
-    };
+    return projectRoute(preview.datasetId, "data", { itemId: preview.itemId });
   }
   if (task.kind === "autotag" || task.kind === "autocrop" || task.kind === "upscale") {
-    return {
-      tab: "datasets",
-      datasetId: task.dataset_id ?? task.id,
-      itemId: null,
-      view: "gallery",
-    };
+    return projectRoute(task.dataset_id ?? task.id, "data");
   }
   if (task.kind === "training") {
-    return {
-      tab: "training",
-      jobId: task.id,
-    };
-  }
-  if (task.kind === "engine_install") {
-    return {
-      tab: "training",
-      jobId: null,
-    };
+    return task.dataset_id
+      ? projectRoute(task.dataset_id, "train", { jobId: task.id })
+      : { view: "projects" };
   }
   return null;
 }

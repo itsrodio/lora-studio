@@ -138,10 +138,7 @@ export function useDatasetData({
     if (!isActiveTab || !datasetsLoaded || routeDatasetId === null) return;
     const exists = datasets.some((d) => d.id === routeDatasetId);
     if (!exists) {
-      onNavigateRoute(
-        { tab: "datasets", datasetId: null, itemId: null, view: "gallery" },
-        { replace: true },
-      );
+      onNavigateRoute({ view: "projects" }, { replace: true });
     }
   }, [isActiveTab, datasetsLoaded, datasets, routeDatasetId, onNavigateRoute]);
 

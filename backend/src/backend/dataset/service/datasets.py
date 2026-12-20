@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import shutil
+import sqlite3
 import uuid
 
 from backend.config import get_thumbs_dir, get_uploads_dir
@@ -15,72 +16,72 @@ from backend.dataset.service.common import (
 from backend.db import get_conn
 from backend.path_safety import safe_subpath
 
+_SUMMARY_SELECT_SQL = """
+    SELECT
+        d.*,
+        COALESCE(item_stats.item_count, 0) AS item_count,
+        COALESCE(item_stats.tagged_count, 0) AS tagged_count,
+        COALESCE(item_stats.excluded_count, 0) AS excluded_count,
+        COALESCE(job_stats.run_count, 0) AS run_count,
+        COALESCE(job_stats.artifact_count, 0) AS artifact_count,
+        COALESCE(job_stats.active_run_count, 0) AS active_run_count
+    FROM datasets d
+    LEFT JOIN (
+        SELECT
+            dataset_id,
+            COUNT(id) AS item_count,
+            SUM(CASE WHEN TRIM(caption) != '' AND status != 'excluded' THEN 1 ELSE 0 END)
+                AS tagged_count,
+            SUM(CASE WHEN status = 'excluded' THEN 1 ELSE 0 END) AS excluded_count
+        FROM dataset_items
+        GROUP BY dataset_id
+    ) item_stats ON item_stats.dataset_id = d.id
+    LEFT JOIN (
+        SELECT
+            dataset_id,
+            COUNT(id) AS run_count,
+            SUM(CASE WHEN output_path IS NOT NULL AND TRIM(output_path) != '' THEN 1 ELSE 0 END)
+                AS artifact_count,
+            SUM(CASE WHEN status IN ('pending', 'exporting', 'running') THEN 1 ELSE 0 END)
+                AS active_run_count
+        FROM training_jobs
+        GROUP BY dataset_id
+    ) job_stats ON job_stats.dataset_id = d.id
+"""
 
-def list_datasets() -> list[DatasetSummary]:
-    with get_conn() as conn:
-        rows = conn.execute(
-            """
-            SELECT
-                d.*,
-                COUNT(i.id) AS item_count,
-                SUM(CASE WHEN TRIM(i.caption) != '' AND i.status != 'excluded' THEN 1 ELSE 0 END)
-                    AS tagged_count,
-                SUM(CASE WHEN i.status = 'excluded' THEN 1 ELSE 0 END) AS excluded_count
-            FROM datasets d
-            LEFT JOIN dataset_items i ON i.dataset_id = d.id
-            GROUP BY d.id
-            ORDER BY d.updated_at DESC
-            """
-        ).fetchall()
 
-    return [
-        DatasetSummary(
-            id=row["id"],
-            name=row["name"],
-            description=row["description"],
-            trigger_word=row["trigger_word"],
-            target_resolution=row["target_resolution"],
-            item_count=int(row["item_count"] or 0),
-            tagged_count=int(row["tagged_count"] or 0),
-            excluded_count=int(row["excluded_count"] or 0),
-            created_at=row["created_at"],
-            updated_at=row["updated_at"],
-        )
-        for row in rows
-    ]
-
-
-def get_dataset(dataset_id: str) -> DatasetSummary | None:
-    with get_conn() as conn:
-        row = conn.execute(
-            """
-            SELECT
-                d.*,
-                COUNT(i.id) AS item_count,
-                SUM(CASE WHEN TRIM(i.caption) != '' AND i.status != 'excluded' THEN 1 ELSE 0 END)
-                    AS tagged_count,
-                SUM(CASE WHEN i.status = 'excluded' THEN 1 ELSE 0 END) AS excluded_count
-            FROM datasets d
-            LEFT JOIN dataset_items i ON i.dataset_id = d.id
-            WHERE d.id = ?
-            GROUP BY d.id
-            """,
-            (dataset_id,),
-        ).fetchone()
-    if row is None:
-        return None
+def _row_to_summary(row: sqlite3.Row) -> DatasetSummary:
     return DatasetSummary(
         id=row["id"],
         name=row["name"],
         description=row["description"],
         trigger_word=row["trigger_word"],
         target_resolution=row["target_resolution"],
+        modality=row["modality"] or "image",
         item_count=int(row["item_count"] or 0),
         tagged_count=int(row["tagged_count"] or 0),
         excluded_count=int(row["excluded_count"] or 0),
+        run_count=int(row["run_count"] or 0),
+        artifact_count=int(row["artifact_count"] or 0),
+        active_run_count=int(row["active_run_count"] or 0),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
+
+
+def list_datasets() -> list[DatasetSummary]:
+    with get_conn() as conn:
+        rows = conn.execute(f"{_SUMMARY_SELECT_SQL} ORDER BY d.updated_at DESC").fetchall()
+
+    return [_row_to_summary(row) for row in rows]
+
+
+def get_dataset(dataset_id: str) -> DatasetSummary | None:
+    with get_conn() as conn:
+        row = conn.execute(f"{_SUMMARY_SELECT_SQL} WHERE d.id = ?", (dataset_id,)).fetchone()
+    if row is None:
+        return None
+    return _row_to_summary(row)
 
 
 def create_dataset(payload: DatasetCreate) -> DatasetSummary:
@@ -90,8 +91,9 @@ def create_dataset(payload: DatasetCreate) -> DatasetSummary:
         conn.execute(
             """
             INSERT INTO datasets
-                (id, name, description, trigger_word, target_resolution, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                (id, name, description, trigger_word, target_resolution, modality,
+                 created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 dataset_id,
@@ -99,6 +101,7 @@ def create_dataset(payload: DatasetCreate) -> DatasetSummary:
                 payload.description.strip(),
                 payload.trigger_word.strip(),
                 payload.target_resolution,
+                payload.modality,
                 now,
                 now,
             ),

@@ -28,6 +28,7 @@ import type {
 
 export const datasetsApi = {
   listDatasets: () => request<DatasetSummary[]>("/api/datasets"),
+  getDataset: (datasetId: string) => request<DatasetSummary>(`/api/datasets/${datasetId}`),
   getBlacklistPreset: () => request<BlacklistPresetResponse>("/api/datasets/blacklist-preset"),
   createDataset: (body: DatasetCreate) =>
     request<DatasetSummary>("/api/datasets", { method: "POST", body: JSON.stringify(body) }),

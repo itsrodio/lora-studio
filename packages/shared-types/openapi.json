@@ -5315,6 +5315,15 @@
             "minimum": 256,
             "title": "Target Resolution",
             "default": 1024
+          },
+          "modality": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "title": "Modality",
+            "default": "image"
           }
         },
         "type": "object",
@@ -5840,6 +5849,15 @@
             "type": "integer",
             "title": "Target Resolution"
           },
+          "modality": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "title": "Modality",
+            "default": "image"
+          },
           "item_count": {
             "type": "integer",
             "title": "Item Count"
@@ -5851,6 +5869,21 @@
           "excluded_count": {
             "type": "integer",
             "title": "Excluded Count"
+          },
+          "run_count": {
+            "type": "integer",
+            "title": "Run Count",
+            "default": 0
+          },
+          "artifact_count": {
+            "type": "integer",
+            "title": "Artifact Count",
+            "default": 0
+          },
+          "active_run_count": {
+            "type": "integer",
+            "title": "Active Run Count",
+            "default": 0
           },
           "created_at": {
             "type": "string",
