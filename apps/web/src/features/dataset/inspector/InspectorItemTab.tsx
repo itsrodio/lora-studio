@@ -69,6 +69,11 @@ interface InspectorItemTabProps {
   onToggleExclude: (item: DatasetItem) => Promise<void>;
   onRevertOriginal: (itemId: string) => Promise<void>;
   onSaveCaption: (itemId: string, caption: string) => Promise<boolean | void>;
+  onSaveVideoTrim: (itemId: string, startSec: number, endSec: number) => Promise<void>;
+  onResetVideoTrim: (itemId: string) => Promise<void>;
+  onApplyVideoTrim: (itemId: string, startSec: number, endSec: number) => Promise<void>;
+  onRevertVideoOriginal: (itemId: string) => Promise<void>;
+  onExtractKeyframes: (item: DatasetItem) => void;
 }
 
 export function InspectorItemTab({
@@ -79,6 +84,11 @@ export function InspectorItemTab({
   onToggleExclude,
   onRevertOriginal,
   onSaveCaption,
+  onSaveVideoTrim,
+  onResetVideoTrim,
+  onApplyVideoTrim,
+  onRevertVideoOriginal,
+  onExtractKeyframes,
 }: InspectorItemTabProps) {
   if (!activeItem) {
     return (
@@ -101,6 +111,11 @@ export function InspectorItemTab({
           imageRevision={imageRevision}
           onExpandPlayer={(item) => onOpenPhoto(item.id, "view")}
           onToggleExclude={onToggleExclude}
+          onSaveVideoTrim={onSaveVideoTrim}
+          onResetVideoTrim={onResetVideoTrim}
+          onApplyVideoTrim={onApplyVideoTrim}
+          onRevertVideoOriginal={onRevertVideoOriginal}
+          onExtractKeyframes={onExtractKeyframes}
         />
         <ItemCaptionEditor
           key={`${activeItem.id}:${activeItem.caption}`}

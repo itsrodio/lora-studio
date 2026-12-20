@@ -22,8 +22,16 @@ import type {
   DuplicatesResponse,
   ImageTransformRequest,
   ImportResult,
+  KeyframeCommitToDatasetRequest,
+  KeyframeCommitToDatasetResponse,
+  KeyframeExportFolderRequest,
+  KeyframeExportFolderResponse,
+  KeyframeExportZipRequest,
+  KeyframeExtractPreviewRequest,
+  KeyframePreviewResponse,
   TagFrequency,
   TagFrequencyMode,
+  VideoTrimApplyRequest,
 } from "./types";
 
 export const datasetsApi = {
@@ -100,6 +108,58 @@ export const datasetsApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  applyVideoTrim: (datasetId: string, itemId: string, body: VideoTrimApplyRequest = {}) =>
+    request<DatasetItem>(`/api/datasets/${datasetId}/items/${itemId}/video/apply-trim`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  revertVideoOriginal: (datasetId: string, itemId: string) =>
+    request<DatasetItem>(`/api/datasets/${datasetId}/items/${itemId}/video/revert-original`, {
+      method: "POST",
+    }),
+  previewVideoKeyframes: (datasetId: string, itemId: string, body: KeyframeExtractPreviewRequest) =>
+    request<KeyframePreviewResponse>(
+      `/api/datasets/${datasetId}/items/${itemId}/keyframes/preview`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+  commitVideoKeyframesToDataset: (
+    datasetId: string,
+    itemId: string,
+    body: KeyframeCommitToDatasetRequest,
+  ) =>
+    request<KeyframeCommitToDatasetResponse>(
+      `/api/datasets/${datasetId}/items/${itemId}/keyframes/commit-dataset`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+  exportVideoKeyframesFolder: (
+    datasetId: string,
+    itemId: string,
+    body: KeyframeExportFolderRequest,
+  ) =>
+    request<KeyframeExportFolderResponse>(
+      `/api/datasets/${datasetId}/items/${itemId}/keyframes/export-folder`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+  exportVideoKeyframesZip: (
+    datasetId: string,
+    itemId: string,
+    body: KeyframeExportZipRequest,
+    fallbackFilename?: string,
+  ) =>
+    downloadBlobResponse(
+      `/api/datasets/${datasetId}/items/${itemId}/keyframes/export-zip`,
+      body,
+      fallbackFilename ?? `${itemId}_keyframes.zip`,
+    ),
   deleteItems: (datasetId: string, itemIds: string[]) =>
     request<BatchResult>(`/api/datasets/${datasetId}/items/delete`, {
       method: "POST",

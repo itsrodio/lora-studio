@@ -1,14 +1,21 @@
-import { AlertTriangle, Eye, EyeOff, Maximize2 } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, Images, Maximize2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type DatasetItem, resolveApiUrl } from "@/lib/api";
 import { formatDurationSec, formatFileSize, formatFps } from "@/lib/format";
+import { VideoTrimControls } from "./VideoTrimControls";
 
 interface VideoInspectorSectionProps {
   activeItem: DatasetItem;
   imageRevision: number;
   onExpandPlayer: (item: DatasetItem) => void;
   onToggleExclude: (item: DatasetItem) => Promise<void>;
+  onSaveVideoTrim: (itemId: string, startSec: number, endSec: number) => Promise<void>;
+  onResetVideoTrim: (itemId: string) => Promise<void>;
+  onApplyVideoTrim: (itemId: string, startSec: number, endSec: number) => Promise<void>;
+  onRevertVideoOriginal: (itemId: string) => Promise<void>;
+  onExtractKeyframes: (item: DatasetItem) => void;
 }
 
 export function VideoInspectorSection({
@@ -16,17 +23,43 @@ export function VideoInspectorSection({
   imageRevision,
   onExpandPlayer,
   onToggleExclude,
+  onSaveVideoTrim,
+  onResetVideoTrim,
+  onApplyVideoTrim,
+  onRevertVideoOriginal,
+  onExtractKeyframes,
 }: VideoInspectorSectionProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [loopTrim, setLoopTrim] = useState(false);
+  const draftRangeRef = useRef<{ start: number; end: number }>({
+    start: activeItem.trim_start_sec ?? 0,
+    end: activeItem.trim_end_sec ?? activeItem.duration_sec ?? 0,
+  });
+
+  useEffect(() => {
+    draftRangeRef.current = {
+      start: activeItem.trim_start_sec ?? 0,
+      end: activeItem.trim_end_sec ?? activeItem.duration_sec ?? 0,
+    };
+  }, [activeItem.id, activeItem.trim_start_sec, activeItem.trim_end_sec, activeItem.duration_sec]);
+
+  const handleDraftRangeChange = useCallback((start: number, end: number) => {
+    draftRangeRef.current = { start, end };
+  }, []);
+
   const revisionQuery = imageRevision > 0 ? `?v=${imageRevision}` : "";
   const posterSrc = `${resolveApiUrl(activeItem.thumb_url)}${revisionQuery}`;
   const mediaSrc = activeItem.media_url
     ? `${resolveApiUrl(activeItem.media_url)}${revisionQuery}`
     : undefined;
 
+  const displayFrames = activeItem.effective_frame_count ?? activeItem.frame_count;
+
   return (
     <div className="space-y-4">
       {mediaSrc && (
         <video
+          ref={videoRef}
           key={mediaSrc}
           controls
           preload="metadata"
@@ -35,6 +68,15 @@ export function VideoInspectorSection({
           height={activeItem.height}
           poster={posterSrc}
           src={mediaSrc}
+          onTimeUpdate={() => {
+            if (!loopTrim) return;
+            const el = videoRef.current;
+            if (!el || el.paused) return;
+            const { start, end } = draftRangeRef.current;
+            if (end > start && (el.currentTime < start || el.currentTime >= end)) {
+              el.currentTime = start;
+            }
+          }}
           className="max-h-48 w-full rounded-lg border border-border bg-black object-contain"
         />
       )}
@@ -44,13 +86,14 @@ export function VideoInspectorSection({
           {activeItem.filename}
         </div>
         <div className="tabular-nums text-muted-foreground">
-          {activeItem.width}×{activeItem.height} · {formatDurationSec(activeItem.duration_sec)} ·{" "}
+          {activeItem.width}×{activeItem.height} ·{" "}
+          {formatDurationSec(activeItem.effective_duration_sec ?? activeItem.duration_sec)} ·{" "}
           {formatFps(activeItem.fps)}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums text-muted-foreground">
-          {activeItem.frame_count !== null &&
-            activeItem.frame_count !== undefined &&
-            activeItem.frame_count > 0 && <span>{activeItem.frame_count} frames</span>}
+          {displayFrames !== null && displayFrames !== undefined && displayFrames > 0 && (
+            <span>{displayFrames} frames</span>
+          )}
           <span>Bucket {activeItem.bucket_label}</span>
           <span>{formatFileSize(activeItem.file_size)}</span>
         </div>
@@ -67,11 +110,34 @@ export function VideoInspectorSection({
         )}
       </div>
 
+      <VideoTrimControls
+        key={`${activeItem.id}:${activeItem.trim_start_sec ?? 0}:${activeItem.trim_end_sec ?? activeItem.duration_sec ?? 0}:${activeItem.duration_sec ?? 0}`}
+        activeItem={activeItem}
+        videoRef={videoRef}
+        loopTrim={loopTrim}
+        onLoopTrimChange={setLoopTrim}
+        onDraftRangeChange={handleDraftRangeChange}
+        onSaveTrim={onSaveVideoTrim}
+        onResetTrim={onResetVideoTrim}
+        onApplyTrim={onApplyVideoTrim}
+        onRevertOriginal={onRevertVideoOriginal}
+      />
+
       <div className="grid grid-cols-2 gap-2">
         <Button
           type="button"
           size="xs"
           variant="secondary"
+          className="col-span-2"
+          onClick={() => onExtractKeyframes(activeItem)}
+        >
+          <Images className="size-3" />
+          Extract Keyframes
+        </Button>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
           onClick={() => onExpandPlayer(activeItem)}
         >
           <Maximize2 className="size-3" />

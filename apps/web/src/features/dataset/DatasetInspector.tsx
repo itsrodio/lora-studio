@@ -35,6 +35,11 @@ interface DatasetInspectorProps {
   onToggleExclude: (item: DatasetItem) => Promise<void>;
   onRevertOriginal: (itemId: string) => Promise<void>;
   onSaveCaption: (itemId: string, caption: string) => Promise<boolean | void>;
+  onSaveVideoTrim: (itemId: string, startSec: number, endSec: number) => Promise<void>;
+  onResetVideoTrim: (itemId: string) => Promise<void>;
+  onApplyVideoTrim: (itemId: string, startSec: number, endSec: number) => Promise<void>;
+  onRevertVideoOriginal: (itemId: string) => Promise<void>;
+  onExtractKeyframes: (item: DatasetItem) => void;
   onBatchTrigger: (
     action: "prepend" | "append" | "remove",
     triggerWord: string,
@@ -73,6 +78,11 @@ export function DatasetInspector({
   onToggleExclude,
   onRevertOriginal,
   onSaveCaption,
+  onSaveVideoTrim,
+  onResetVideoTrim,
+  onApplyVideoTrim,
+  onRevertVideoOriginal,
+  onExtractKeyframes,
   onBatchTrigger,
   onBatchReplace,
   onBatchClean,
@@ -130,6 +140,11 @@ export function DatasetInspector({
               onToggleExclude={onToggleExclude}
               onRevertOriginal={onRevertOriginal}
               onSaveCaption={onSaveCaption}
+              onSaveVideoTrim={onSaveVideoTrim}
+              onResetVideoTrim={onResetVideoTrim}
+              onApplyVideoTrim={onApplyVideoTrim}
+              onRevertVideoOriginal={onRevertVideoOriginal}
+              onExtractKeyframes={onExtractKeyframes}
             />
           </TabsContent>
 

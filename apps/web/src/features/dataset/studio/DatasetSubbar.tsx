@@ -29,9 +29,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import {
   QUALITY_FILTER_OPTIONS,
   SORT_BY_OPTIONS,
+  VIDEO_QUALITY_FILTER_OPTIONS,
+  VIDEO_SORT_BY_OPTIONS,
 } from "@/features/dataset/studio/datasetStudioConstants";
 
 interface DatasetSubbarProps {
+  modality?: "image" | "video";
   triggerWord: string;
   itemCount: number;
   totalDatasetCount: number;
@@ -52,6 +55,7 @@ interface DatasetSubbarProps {
 }
 
 export function DatasetSubbar({
+  modality = "image",
   triggerWord,
   itemCount,
   totalDatasetCount,
@@ -71,6 +75,11 @@ export function DatasetSubbar({
   onSortByChange,
 }: DatasetSubbarProps) {
   const trimmedTrigger = triggerWord.trim();
+  const isVideo = modality === "video";
+  const filterOptions = isVideo ? VIDEO_QUALITY_FILTER_OPTIONS : QUALITY_FILTER_OPTIONS;
+  const sortOptions = isVideo ? VIDEO_SORT_BY_OPTIONS : SORT_BY_OPTIONS;
+  const defaultFilterLabel = isVideo ? "All clips" : "All photos";
+  const filterMenuLabel = isVideo ? "Filter clips" : "Filter photos";
 
   return (
     <div className="@container flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/20 px-3 text-xs text-muted-foreground sm:px-4">
@@ -196,25 +205,25 @@ export function DatasetSubbar({
                 type="button"
                 size="xs"
                 variant={qualityFilter !== "all" ? "secondary" : "outline"}
-                aria-label="Filter photos"
+                aria-label={filterMenuLabel}
                 className="h-7 gap-1 px-2 text-[11px]"
               />
             }
           >
             <Filter className="size-3 opacity-75" />
             <span className="hidden @[620px]:inline">
-              {QUALITY_FILTER_OPTIONS.find((o) => o.value === qualityFilter)?.label ?? "All photos"}
+              {filterOptions.find((o) => o.value === qualityFilter)?.label ?? defaultFilterLabel}
             </span>
             <ChevronDown className="size-3 opacity-60" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={6} className="w-48">
             <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-[11px]">Filter photos</DropdownMenuLabel>
+              <DropdownMenuLabel className="text-[11px]">{filterMenuLabel}</DropdownMenuLabel>
               <DropdownMenuRadioGroup
                 value={qualityFilter}
                 onValueChange={(v) => onQualityFilterChange(v)}
               >
-                {QUALITY_FILTER_OPTIONS.map((opt) => (
+                {filterOptions.map((opt) => (
                   <DropdownMenuRadioItem key={opt.value} value={opt.value} className="text-xs">
                     {opt.label}
                   </DropdownMenuRadioItem>
@@ -238,7 +247,7 @@ export function DatasetSubbar({
           >
             <ArrowUpDown className="size-3 opacity-75" />
             <span className="hidden @[680px]:inline">
-              {SORT_BY_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Default order"}
+              {sortOptions.find((o) => o.value === sortBy)?.label ?? "Default order"}
             </span>
             <ChevronDown className="size-3 opacity-60" />
           </DropdownMenuTrigger>
@@ -246,7 +255,7 @@ export function DatasetSubbar({
             <DropdownMenuGroup>
               <DropdownMenuLabel className="text-[11px]">Sort gallery</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={sortBy} onValueChange={(v) => onSortByChange(v)}>
-                {SORT_BY_OPTIONS.map((opt) => (
+                {sortOptions.map((opt) => (
                   <DropdownMenuRadioItem key={opt.value} value={opt.value} className="text-xs">
                     {opt.label}
                   </DropdownMenuRadioItem>

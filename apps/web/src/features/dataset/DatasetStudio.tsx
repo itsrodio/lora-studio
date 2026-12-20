@@ -5,6 +5,7 @@ import { DatasetInspector, type InspectorTab } from "@/features/dataset/DatasetI
 import { DatasetModalsHost } from "@/features/dataset/DatasetModalsHost";
 import { DatasetSidebar } from "@/features/dataset/DatasetSidebar";
 import { VideoPreviewDialog } from "@/features/dataset/gallery/VideoPreviewDialog";
+import { ExtractKeyframesDialog } from "@/features/dataset/video/ExtractKeyframesDialog";
 import {
   DatasetConfirmDialogs,
   DatasetDragOverlay,
@@ -68,6 +69,7 @@ export function DatasetStudio({
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [inspectorSheetOpen, setInspectorSheetOpen] = useState(false);
   const [previewVideoItem, setPreviewVideoItem] = useState<DatasetItem | null>(null);
+  const [keyframesItem, setKeyframesItem] = useState<DatasetItem | null>(null);
 
   const isGalleryView = !routeItemId;
   const onPruneSelectionRef = useRef<((validIds: Set<string>) => void) | null>(null);
@@ -400,6 +402,11 @@ export function DatasetStudio({
         mutations.handleTransformImage(id, { operation: "revert_original" })
       }
       onSaveCaption={mutations.handleSaveItemCaption}
+      onSaveVideoTrim={mutations.handleSaveVideoTrim}
+      onResetVideoTrim={mutations.handleResetVideoTrim}
+      onApplyVideoTrim={mutations.handleApplyVideoTrim}
+      onRevertVideoOriginal={mutations.handleRevertVideoOriginal}
+      onExtractKeyframes={(item) => setKeyframesItem(item)}
       onBatchTrigger={mutations.handleBatchTrigger}
       onBatchReplace={mutations.handleBatchReplace}
       onBatchClean={mutations.handleBatchClean}
@@ -474,6 +481,7 @@ export function DatasetStudio({
         <>
           {viewMode === "gallery" && (
             <DatasetSubbar
+              modality={data.activeDataset.modality}
               triggerWord={data.activeDataset.trigger_word}
               itemCount={data.items.length}
               totalDatasetCount={data.activeDataset.item_count}
@@ -526,6 +534,7 @@ export function DatasetStudio({
                 navigateToPhoto(item.id, mode);
               }
             }}
+            onExtractKeyframes={(item) => setKeyframesItem(item)}
             onToggleExclude={(item) => void mutations.handleToggleExclude(item)}
             onTransformImage={(id, req) => void mutations.handleTransformImage(id, req)}
             onAutotagItems={(ids) => modalState.openAutotag(ids.length > 0 ? ids : null)}
@@ -610,6 +619,14 @@ export function DatasetStudio({
             }
             imageRevision={previewVideoItem ? (data.imageRevisions[previewVideoItem.id] ?? 0) : 0}
             onClose={() => setPreviewVideoItem(null)}
+            onExtractKeyframes={(item) => setKeyframesItem(item)}
+          />
+          <ExtractKeyframesDialog
+            item={keyframesItem ? (data.allItemsById.get(keyframesItem.id) ?? keyframesItem) : null}
+            datasets={data.datasets}
+            onClose={() => setKeyframesItem(null)}
+            onRefreshDatasets={data.loadDatasets}
+            onOpenDataset={(id) => navigateToDataset(id)}
           />
         </DatasetConfirmDialogs>
       }

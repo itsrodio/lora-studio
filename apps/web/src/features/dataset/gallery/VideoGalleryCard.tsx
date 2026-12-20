@@ -1,4 +1,4 @@
-import { Copy, Eye, EyeOff, Film, Play, Trash2 } from "lucide-react";
+import { Copy, Eye, EyeOff, Film, Images, Play, Scissors, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
@@ -26,6 +26,7 @@ interface VideoGalleryCardProps {
   imageRevision: number;
   onSelect: (itemId: string, opts: { multi: boolean; range: boolean }) => void;
   onPlayVideo: (item: DatasetItem) => void;
+  onExtractKeyframes?: (item: DatasetItem) => void;
   onToggleExclude?: (item: DatasetItem) => void;
   onDeleteItems?: (itemIds: string[]) => void;
 }
@@ -39,18 +40,22 @@ export function VideoGalleryCard({
   imageRevision,
   onSelect,
   onPlayVideo,
+  onExtractKeyframes,
   onToggleExclude,
   onDeleteItems,
 }: VideoGalleryCardProps) {
   const [hovered, setHovered] = useState(false);
   const [spriteRequested, setSpriteRequested] = useState(false);
-  const [spriteLoaded, setSpriteLoaded] = useState(false);
+  const [loadedSpriteUrl, setLoadedSpriteUrl] = useState<string | null>(null);
   const [scrubRatio, setScrubRatio] = useState(0);
 
   const revisionQuery = imageRevision > 0 ? `?v=${imageRevision}` : "";
   const thumbSrc = `${resolveApiUrl(item.thumb_url)}${revisionQuery}`;
   const spriteSrc = item.sprite_url ? `${resolveApiUrl(item.sprite_url)}${revisionQuery}` : null;
+  const spriteLoaded = Boolean(spriteSrc && loadedSpriteUrl === spriteSrc);
   const durationSec = item.duration_sec ?? 0;
+  const displayDurationSec = item.effective_duration_sec ?? item.duration_sec;
+  const displayFrameCount = item.effective_frame_count ?? item.frame_count;
   const frameIdx = Math.min(SPRITE_FRAMES - 1, Math.floor(scrubRatio * SPRITE_FRAMES));
   const bgPosX = (frameIdx / Math.max(1, SPRITE_FRAMES - 1)) * 100;
   const showScrubOverlay = hovered && spriteLoaded && Boolean(spriteSrc);
@@ -119,11 +124,12 @@ export function VideoGalleryCard({
 
           {spriteRequested && spriteSrc && !spriteLoaded && (
             <img
+              key={spriteSrc}
               src={spriteSrc}
               alt=""
               aria-hidden="true"
               className="pointer-events-none absolute size-px opacity-0"
-              onLoad={() => setSpriteLoaded(true)}
+              onLoad={() => setLoadedSpriteUrl(spriteSrc)}
             />
           )}
 
@@ -164,11 +170,22 @@ export function VideoGalleryCard({
 
           {/* Top-right duration / scrub timestamp */}
           <div className="pointer-events-none absolute top-2 right-2">
-            <Badge className="h-4.5 gap-1 border-0 bg-black/75 px-1.5 text-[10px] font-medium tabular-nums text-white backdrop-blur-sm">
-              <Film className="size-2.5" aria-hidden="true" />
+            <Badge
+              title={
+                item.is_trimmed
+                  ? `Trimmed from ${formatDurationSec(item.duration_sec)} to ${formatDurationSec(displayDurationSec)}`
+                  : undefined
+              }
+              className="h-4.5 gap-1 border-0 bg-black/75 px-1.5 text-[10px] font-medium tabular-nums text-white backdrop-blur-sm"
+            >
+              {item.is_trimmed ? (
+                <Scissors className="size-2.5 text-violet-300" aria-hidden="true" />
+              ) : (
+                <Film className="size-2.5" aria-hidden="true" />
+              )}
               {showScrubOverlay && durationSec > 0
                 ? formatDurationSec(scrubRatio * durationSec)
-                : formatDurationSec(item.duration_sec)}
+                : formatDurationSec(displayDurationSec)}
             </Badge>
           </div>
 
@@ -187,11 +204,11 @@ export function VideoGalleryCard({
                   {formatFps(item.fps)}
                 </Badge>
               )}
-              {item.frame_count !== null &&
-                item.frame_count !== undefined &&
-                item.frame_count > 0 && (
+              {displayFrameCount !== null &&
+                displayFrameCount !== undefined &&
+                displayFrameCount > 0 && (
                   <Badge className="h-4.5 border-0 bg-violet-600/85 px-1.5 text-[10px] font-medium tabular-nums text-white backdrop-blur-sm">
-                    {item.frame_count}f
+                    {displayFrameCount}f
                   </Badge>
                 )}
               {item.status === "excluded" && (
@@ -235,6 +252,12 @@ export function VideoGalleryCard({
           <Play />
           Play Clip
         </ContextMenuItem>
+        {onExtractKeyframes && (
+          <ContextMenuItem onClick={() => onExtractKeyframes(item)}>
+            <Images />
+            Extract Keyframes...
+          </ContextMenuItem>
+        )}
         <ContextMenuItem
           disabled={!item.caption.trim()}
           onClick={() => {

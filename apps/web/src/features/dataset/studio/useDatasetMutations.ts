@@ -155,6 +155,7 @@ export function useDatasetMutations({
         const updated = await api.updateItem(activeDatasetId, itemId, {
           caption,
           clear_crop: false,
+          reset_trim: false,
         });
         replaceUpdatedItem(updated);
         void Promise.all([
@@ -180,6 +181,7 @@ export function useDatasetMutations({
       const updated = await api.updateItem(activeDatasetId, item.id, {
         status: nextStatus,
         clear_crop: false,
+        reset_trim: false,
       });
       replaceUpdatedItem(updated);
       void Promise.all([
@@ -199,7 +201,9 @@ export function useDatasetMutations({
       const updated = await api.updateItem(
         activeDatasetId,
         itemId,
-        crop ? { crop, clear_crop: false } : { clear_crop: true },
+        crop
+          ? { crop, clear_crop: false, reset_trim: false }
+          : { clear_crop: true, reset_trim: false },
       );
       replaceUpdatedItem(updated);
       void Promise.all([
@@ -209,6 +213,71 @@ export function useDatasetMutations({
       toast.success(crop ? "Crop frame saved" : "Crop cleared");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save crop frame");
+    }
+  };
+
+  const handleSaveVideoTrim = async (itemId: string, startSec: number, endSec: number) => {
+    if (!activeDatasetId) return;
+    try {
+      const updated = await api.updateItem(activeDatasetId, itemId, {
+        trim_start_sec: startSec,
+        trim_end_sec: endSec,
+        clear_crop: false,
+        reset_trim: false,
+      });
+      replaceUpdatedItem(updated);
+      void api.getDatasetAnalytics(activeDatasetId).then(setAnalytics);
+      toast.success("Trim range saved");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save trim range");
+    }
+  };
+
+  const handleResetVideoTrim = async (itemId: string) => {
+    if (!activeDatasetId) return;
+    try {
+      const updated = await api.updateItem(activeDatasetId, itemId, {
+        reset_trim: true,
+        clear_crop: false,
+      });
+      replaceUpdatedItem(updated);
+      void api.getDatasetAnalytics(activeDatasetId).then(setAnalytics);
+      toast.success("Trim range reset");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to reset trim range");
+    }
+  };
+
+  const handleApplyVideoTrim = async (itemId: string, startSec: number, endSec: number) => {
+    if (!activeDatasetId) return;
+    try {
+      const updated = await api.applyVideoTrim(activeDatasetId, itemId, {
+        trim_start_sec: startSec,
+        trim_end_sec: endSec,
+      });
+      replaceUpdatedItem(updated);
+      bumpImageRevision(itemId);
+      const dist = await api.getDatasetBuckets(activeDatasetId);
+      setBuckets(dist);
+      void api.getDatasetAnalytics(activeDatasetId).then(setAnalytics);
+      toast.success("Clip trimmed permanently (original backed up)");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to apply video trim");
+    }
+  };
+
+  const handleRevertVideoOriginal = async (itemId: string) => {
+    if (!activeDatasetId) return;
+    try {
+      const updated = await api.revertVideoOriginal(activeDatasetId, itemId);
+      replaceUpdatedItem(updated);
+      bumpImageRevision(itemId);
+      const dist = await api.getDatasetBuckets(activeDatasetId);
+      setBuckets(dist);
+      void api.getDatasetAnalytics(activeDatasetId).then(setAnalytics);
+      toast.success("Reverted to original clip");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to revert video clip");
     }
   };
 
@@ -387,6 +456,10 @@ export function useDatasetMutations({
     handleSaveItemCaption,
     handleToggleExclude,
     handleSaveCrop,
+    handleSaveVideoTrim,
+    handleResetVideoTrim,
+    handleApplyVideoTrim,
+    handleRevertVideoOriginal,
     handleTransformImage,
     handleBatchTrigger,
     handleBatchReplace,

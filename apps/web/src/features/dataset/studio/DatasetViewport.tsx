@@ -14,6 +14,9 @@ import type { DatasetViewMode } from "@/lib/router";
 const BucketVisualizer = lazy(() =>
   import("@/features/dataset/BucketVisualizer").then((m) => ({ default: m.BucketVisualizer })),
 );
+const VideoHealthView = lazy(() =>
+  import("@/features/dataset/video/VideoHealthView").then((m) => ({ default: m.VideoHealthView })),
+);
 
 interface DatasetViewportProps {
   viewMode: DatasetViewMode;
@@ -33,6 +36,7 @@ interface DatasetViewportProps {
   onClearFilters?: () => void;
   onSelect: (itemId: string, opts: { multi: boolean; range: boolean }) => void;
   onOpenPhoto: (item: DatasetItem, mode?: PhotoOpenMode) => void;
+  onExtractKeyframes?: (item: DatasetItem) => void;
   onToggleExclude: (item: DatasetItem) => void;
   onTransformImage: (id: string, req: ImageTransformRequest) => void;
   onAutotagItems: (ids: string[]) => void;
@@ -72,6 +76,7 @@ export function DatasetViewport({
   onClearFilters,
   onSelect,
   onOpenPhoto,
+  onExtractKeyframes,
   onToggleExclude,
   onTransformImage,
   onAutotagItems,
@@ -111,6 +116,7 @@ export function DatasetViewport({
           imageRevisions={imageRevisions}
           onSelect={onSelect}
           onOpenPhoto={onOpenPhoto}
+          onExtractKeyframes={onExtractKeyframes}
           onToggleExclude={onToggleExclude}
           onTransformImage={onTransformImage}
           onAutotagItems={onAutotagItems}
@@ -138,24 +144,37 @@ export function DatasetViewport({
                 </div>
               }
             >
-              <BucketVisualizer
-                activeDataset={activeDataset}
-                allItems={allItems}
-                distribution={buckets}
-                analytics={analytics}
-                itemsById={allItemsById}
-                onTrainDataset={onTrainDataset}
-                onOpenPhotoView={(item) => onOpenPhoto(item, "view")}
-                onOpenPhotoCrop={(item) => onOpenPhoto(item, "crop")}
-                onUpscalePhoto={(itemId) => onUpscaleItems([itemId])}
-                onOpenAutotag={() => onAutotagItems([])}
-                onOpenDuplicates={onOpenDuplicates}
-                onOpenUpscaleLowRes={onOpenUpscaleLowRes}
-                onOpenAutoCrop={onOpenAutoCrop}
-                onCleanVlmFiller={onCleanVlmFiller}
-                onRescanQuality={onRescanQuality}
-                onFilterGallery={onFilterGallery}
-              />
+              {activeDataset?.modality === "video" ? (
+                <VideoHealthView
+                  activeDataset={activeDataset}
+                  distribution={buckets}
+                  analytics={analytics}
+                  itemsById={allItemsById}
+                  onTrainDataset={onTrainDataset}
+                  onPlayVideo={(item) => onOpenPhoto(item, "view")}
+                  onCleanVlmFiller={onCleanVlmFiller}
+                  onFilterGallery={onFilterGallery}
+                />
+              ) : (
+                <BucketVisualizer
+                  activeDataset={activeDataset}
+                  allItems={allItems}
+                  distribution={buckets}
+                  analytics={analytics}
+                  itemsById={allItemsById}
+                  onTrainDataset={onTrainDataset}
+                  onOpenPhotoView={(item) => onOpenPhoto(item, "view")}
+                  onOpenPhotoCrop={(item) => onOpenPhoto(item, "crop")}
+                  onUpscalePhoto={(itemId) => onUpscaleItems([itemId])}
+                  onOpenAutotag={() => onAutotagItems([])}
+                  onOpenDuplicates={onOpenDuplicates}
+                  onOpenUpscaleLowRes={onOpenUpscaleLowRes}
+                  onOpenAutoCrop={onOpenAutoCrop}
+                  onCleanVlmFiller={onCleanVlmFiller}
+                  onRescanQuality={onRescanQuality}
+                  onFilterGallery={onFilterGallery}
+                />
+              )}
             </Suspense>
           </div>
         </ScrollArea>

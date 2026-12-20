@@ -73,6 +73,20 @@ export type DuplicateGroup = components["schemas"]["DuplicateGroup"];
 export type DuplicateItemInfo = components["schemas"]["DuplicateItemInfo"];
 export type AnalyzeDatasetResult = components["schemas"]["AnalyzeDatasetResult"];
 export type DatasetAnalyticsResponse = components["schemas"]["DatasetAnalyticsResponse"];
+export type FpsBucketStat = components["schemas"]["FpsBucketStat"];
+export type VideoHealthStats = components["schemas"]["VideoHealthStats"];
+export type VideoTrimApplyRequest = components["schemas"]["VideoTrimApplyRequest"];
+export type KeyframeStrategy = components["schemas"]["KeyframeExtractPreviewRequest"]["strategy"];
+export type KeyframeExtractPreviewRequest = components["schemas"]["KeyframeExtractPreviewRequest"];
+export type ExtractedKeyframeInfo = components["schemas"]["ExtractedKeyframeInfo"];
+export type KeyframePreviewResponse = components["schemas"]["KeyframePreviewResponse"];
+export type KeyframeCommitToDatasetRequest =
+  components["schemas"]["KeyframeCommitToDatasetRequest"];
+export type KeyframeCommitToDatasetResponse =
+  components["schemas"]["KeyframeCommitToDatasetResponse"];
+export type KeyframeExportFolderRequest = components["schemas"]["KeyframeExportFolderRequest"];
+export type KeyframeExportFolderResponse = components["schemas"]["KeyframeExportFolderResponse"];
+export type KeyframeExportZipRequest = components["schemas"]["KeyframeExportZipRequest"];
 export type HealthWarning = components["schemas"]["HealthWarning"];
 export type DatasetExportRequest = components["schemas"]["DatasetExportRequest"];
 export type DatasetExportFolderRequest = components["schemas"]["DatasetExportFolderRequest"];

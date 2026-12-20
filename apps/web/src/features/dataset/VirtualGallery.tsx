@@ -20,6 +20,7 @@ interface VirtualGalleryProps {
   imageRevisions?: Record<string, number>;
   onSelect: (itemId: string, opts: { multi: boolean; range: boolean }) => void;
   onOpenPhoto: (item: DatasetItem, mode?: PhotoOpenMode) => void;
+  onExtractKeyframes?: (item: DatasetItem) => void;
   onToggleExclude?: (item: DatasetItem) => void;
   onTransformImage?: (itemId: string, req: ImageTransformRequest) => void;
   onAutotagItems?: (itemIds: string[]) => void;
@@ -62,6 +63,7 @@ export function VirtualGallery({
   imageRevisions,
   onSelect,
   onOpenPhoto,
+  onExtractKeyframes,
   onToggleExclude,
   onTransformImage,
   onAutotagItems,
@@ -185,6 +187,7 @@ export function VirtualGallery({
                       imageRevision={imageRevisions?.[item.id] ?? 0}
                       onSelect={onSelect}
                       onPlayVideo={(clip) => onOpenPhoto(clip, "view")}
+                      onExtractKeyframes={onExtractKeyframes}
                       onToggleExclude={onToggleExclude}
                       onDeleteItems={onDeleteItems}
                     />
