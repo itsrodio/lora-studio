@@ -141,7 +141,7 @@ class TrainingComparisonManager:
                 if status == "completed"
                 else (int(round((completed / total) * 100)) if total > 0 else 0)
             )
-            active.state = active.state.model_copy(
+            snap = active.state.model_copy(
                 update={
                     "status": status,
                     "items": items,
@@ -153,10 +153,11 @@ class TrainingComparisonManager:
                     "updated_at": _now_iso(),
                 }
             )
-            snap = active.state
         persist_manifest(active.work_dir, snap)
         if snap.run_id:
             cleanup_old_runs(active.work_dir, snap.run_id)
+        with active.lock:
+            active.state = snap
         self._broadcast(
             active,
             {"type": "status", "status": status, "message": message, "error": error},
