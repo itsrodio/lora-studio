@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.6.0](https://github.com/itsrodio/lora-studio/compare/v1.5.0...v1.6.0) (2026-12-20)
+
+
+### 🚀 Features
+
+* **projects:** introduce Projects Hub, 4-step stepper, and modality schema ([#84](https://github.com/itsrodio/lora-studio/issues/84)) ([5726f91](https://github.com/itsrodio/lora-studio/commit/5726f91c84c7f09d7ff7995bc284f7acfe58f3c7))
+
+
+### 🐛 Bug Fixes
+
+* **ci:** rename includeUpdaterJson to uploadUpdaterJson in release build ([#76](https://github.com/itsrodio/lora-studio/issues/76)) ([96f84e5](https://github.com/itsrodio/lora-studio/commit/96f84e539ff368925a7e3e99a3043e1f5d0e3764))
+* **dataset:** fix no-op Run Again, auto-select min upscale scale, and persist worker presets ([#82](https://github.com/itsrodio/lora-studio/issues/82)) ([aee9c25](https://github.com/itsrodio/lora-studio/commit/aee9c25fcc34d2b130e013eb82122beaf4411519))
+* **web:** fix DuplicatesModal overflow and preflight horizontal scroll ([#85](https://github.com/itsrodio/lora-studio/issues/85)) ([ea983c9](https://github.com/itsrodio/lora-studio/commit/ea983c90e9c497a3caa7995c553615bdcaa8d91f))
+* **workers:** prevent cancelled dataset workers from committing items or clobbering status ([#80](https://github.com/itsrodio/lora-studio/issues/80)) ([aff2c2f](https://github.com/itsrodio/lora-studio/commit/aff2c2fd5a4be3525beafa11600ef31a1636f932))
+
+
+### 🎨 UI
+
+* **dataset:** replace AI Tools dropdown with guided preparation pipeline ([#81](https://github.com/itsrodio/lora-studio/issues/81)) ([541cbc1](https://github.com/itsrodio/lora-studio/commit/541cbc16c0f785e60b4d03ef62fb35dcdf66e6ae))
+* **navigation:** move System into clickable HardwareBar and diagnostics drawer ([#83](https://github.com/itsrodio/lora-studio/issues/83)) ([8fa9f35](https://github.com/itsrodio/lora-studio/commit/8fa9f351fdce91bc15b76e03f2f8cad864d1cd4a))
+* **studio:** add task presets, unified model badges, and progressive disclosure ([#78](https://github.com/itsrodio/lora-studio/issues/78)) ([4f50e6d](https://github.com/itsrodio/lora-studio/commit/4f50e6ddf7dea2f7abb79d291517d85867a88784))
+* **training:** redesign configure screen into two-column layout with sticky preflight ([#79](https://github.com/itsrodio/lora-studio/issues/79)) ([9cac67f](https://github.com/itsrodio/lora-studio/commit/9cac67f135d73efd3655a59c85e916c5c387e7a3))
+* **upscale:** hide duplicate bottom split slider in Upscale & Compare ([#87](https://github.com/itsrodio/lora-studio/issues/87)) ([813014d](https://github.com/itsrodio/lora-studio/commit/813014daaac5f7b47ae2ee2172bcd0425ebaa9a4))
+
+
+### 📚 Documentation
+
+* **readme:** refresh preview GIF with new 4-step studio UI ([#86](https://github.com/itsrodio/lora-studio/issues/86)) ([8e43c2f](https://github.com/itsrodio/lora-studio/commit/8e43c2f1cf5b62790f67b27ab10da5e1a687d35f))
+
 ## [1.5.0](https://github.com/itsrodio/lora-studio/compare/v1.4.0...v1.5.0) (2026-12-18)
 
 
