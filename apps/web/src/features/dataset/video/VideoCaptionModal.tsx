@@ -1,11 +1,9 @@
-import { ChevronDown, ChevronRight, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
-import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -13,17 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { ModelSelectItemContent, ModelSelectValue } from "@/features/dataset/ModelOptionRow";
 import {
   WorkerEmptyTargetsNotice,
   WorkerJobProgressCard,
@@ -36,12 +25,10 @@ import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useDatasetWorkerJob } from "@/hooks/useDatasetWorkerJob";
 import { useHardwareCapabilities } from "@/hooks/useHardwareCapabilities";
 import { api, type DatasetItem, type KeyframeStrategy, type QualitySpeedTier } from "@/lib/api";
+import { VideoCaptionFineTuneFields } from "./VideoCaptionFineTuneFields";
 import {
   resolveVideoCaptionCapabilities,
-  VIDEO_CAPTION_MODEL_OPTIONS,
   VIDEO_CAPTION_PRESETS,
-  VIDEO_CAPTION_QUANT_OPTIONS,
-  VIDEO_CAPTION_STYLE_OPTIONS,
   type VideoCaptionModel,
   type VideoCaptionPresetId,
   type VideoCaptionQuant,
@@ -307,189 +294,41 @@ export function VideoCaptionModal({
             )}
           </div>
 
-          <Collapsible open={fineTuneOpen} onOpenChange={setFineTuneOverride}>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
-              <CollapsibleTrigger className="flex cursor-pointer items-center gap-1.5 text-xs font-medium hover:text-foreground">
-                {fineTuneOpen ? (
-                  <ChevronDown className="size-3.5 text-muted-foreground" />
-                ) : (
-                  <ChevronRight className="size-3.5 text-muted-foreground" />
-                )}
-                <span>Fine-tune Model &amp; Prompt</span>
-              </CollapsibleTrigger>
-              <HardwareFilterNotice
-                variant="inline"
-                hardware={capabilities?.hardware}
-                hideUnsupported={hideUnsupported}
-                hiddenCount={resolved.totalHiddenCount}
-                unsupportedCount={resolved.totalUnsupportedCount}
-                onOpenSettings={onOpenSettings}
-              />
-            </div>
-
-            <CollapsibleContent className="mt-3 space-y-3 rounded-lg border border-border/60 p-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel>VLM Model</FieldLabel>
-                  <Select
-                    value={resolved.effectiveModel}
-                    disabled={isRunning}
-                    onValueChange={(next) => {
-                      const match = VIDEO_CAPTION_MODEL_OPTIONS.find((o) => o.value === next);
-                      if (match) {
-                        setManualModel(match.value);
-                        setManualQuant(null);
-                      }
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue>
-                        {(() => {
-                          const opt = VIDEO_CAPTION_MODEL_OPTIONS.find(
-                            (o) => o.value === resolved.effectiveModel,
-                          );
-                          return opt ? (
-                            <ModelSelectValue name={opt.name} chips={opt.chips} />
-                          ) : (
-                            resolved.effectiveModel
-                          );
-                        })()}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {resolved.filteredModels.visible.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          <ModelSelectItemContent name={opt.name} chips={opt.chips} />
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-
-                {resolved.showQuantField && (
-                  <Field>
-                    <FieldLabel>Quantization</FieldLabel>
-                    <Select
-                      value={resolved.effectiveQuant}
-                      disabled={isRunning}
-                      onValueChange={(next) => {
-                        const match = VIDEO_CAPTION_QUANT_OPTIONS.find((o) => o.value === next);
-                        if (match) {
-                          setManualQuant(match.value);
-                        }
-                      }}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {resolved.filteredQuants.visible.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                )}
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel>Caption Style</FieldLabel>
-                  <Select
-                    value={promptStyle}
-                    disabled={isRunning}
-                    onValueChange={(next) => {
-                      const match = VIDEO_CAPTION_STYLE_OPTIONS.find((o) => o.value === next);
-                      if (match) {
-                        setPromptStyle(match.value);
-                      }
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {VIDEO_CAPTION_STYLE_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field>
-                  <FieldLabel>Frame Sampling</FieldLabel>
-                  <Select
-                    value={samplingStrategy}
-                    disabled={isRunning}
-                    onValueChange={(next) => {
-                      if (next === "uniform" || next === "scene") {
-                        setSamplingStrategy(next);
-                      }
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="uniform">Uniform spacing</SelectItem>
-                      <SelectItem value="scene">Scene-aware frames</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </div>
-
-              <Field>
-                <FieldLabel htmlFor="vcap-ignore">Ignore Intrinsic Traits</FieldLabel>
-                <Input
-                  id="vcap-ignore"
-                  value={ignoreTraits}
-                  disabled={isRunning}
-                  placeholder="e.g. red hair, blue jacket, film grain"
-                  onChange={(e) => setIgnoreTraits(e.target.value)}
-                />
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="vcap-prompt">Custom Prompt Override</FieldLabel>
-                <Textarea
-                  id="vcap-prompt"
-                  rows={3}
-                  value={customPrompt}
-                  disabled={isRunning}
-                  placeholder="Optional custom instruction sent with sampled video frames..."
-                  onChange={(e) => {
-                    setCustomPrompt(e.target.value);
-                    setActivePresetId(null);
-                  }}
-                />
-                <FieldDescription className="text-[11px]">
-                  Leave empty to use the selected caption style prompt.
-                </FieldDescription>
-              </Field>
-
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                <label className="flex cursor-pointer items-center gap-2 text-xs">
-                  <Checkbox
-                    checked={useTrimRange}
-                    disabled={isRunning}
-                    onCheckedChange={(checked) => setUseTrimRange(checked === true)}
-                  />
-                  <span>Respect saved In/Out trim range</span>
-                </label>
-                <label className="flex cursor-pointer items-center gap-2 text-xs">
-                  <Checkbox
-                    checked={cleanVlmFiller}
-                    disabled={isRunning}
-                    onCheckedChange={(checked) => setCleanVlmFiller(checked === true)}
-                  />
-                  <span>Strip VLM filler phrases</span>
-                </label>
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
+          <VideoCaptionFineTuneFields
+            open={fineTuneOpen}
+            onOpenChange={setFineTuneOverride}
+            isRunning={isRunning}
+            hardware={capabilities?.hardware}
+            hideUnsupported={hideUnsupported}
+            totalHiddenCount={resolved.totalHiddenCount}
+            totalUnsupportedCount={resolved.totalUnsupportedCount}
+            onOpenSettings={onOpenSettings}
+            effectiveModel={resolved.effectiveModel}
+            effectiveQuant={resolved.effectiveQuant}
+            visibleModels={resolved.filteredModels.visible}
+            visibleQuants={resolved.filteredQuants.visible}
+            showQuantField={resolved.showQuantField}
+            promptStyle={promptStyle}
+            samplingStrategy={samplingStrategy}
+            ignoreTraits={ignoreTraits}
+            customPrompt={customPrompt}
+            useTrimRange={useTrimRange}
+            cleanVlmFiller={cleanVlmFiller}
+            onModelChange={(model) => {
+              setManualModel(model);
+              setManualQuant(null);
+            }}
+            onQuantChange={setManualQuant}
+            onPromptStyleChange={setPromptStyle}
+            onSamplingStrategyChange={setSamplingStrategy}
+            onIgnoreTraitsChange={setIgnoreTraits}
+            onCustomPromptChange={(value) => {
+              setCustomPrompt(value);
+              setActivePresetId(null);
+            }}
+            onUseTrimRangeChange={setUseTrimRange}
+            onCleanVlmFillerChange={setCleanVlmFiller}
+          />
 
           {needsRuntime && (
             <WorkerRuntimeInstallAlert
