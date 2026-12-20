@@ -19,7 +19,12 @@ import type {
   TrainingPresetsResponse,
   TrainingProfilePreset,
 } from "@/lib/api";
-import { applyProfileToConfig, DTYPE_OPTIONS, OPTIMIZER_OPTIONS } from "./trainingConfigHelpers";
+import {
+  applyProfileToConfig,
+  DTYPE_OPTIONS,
+  OPTIMIZER_OPTIONS,
+  resolveCustomModelArch,
+} from "./trainingConfigHelpers";
 
 interface UseTrainingCapabilitiesParams {
   isActiveTab: boolean;
@@ -144,14 +149,20 @@ export function useTrainingCapabilities({
         "adamw8bit")
   ) as NonNullable<TrainingConfig["optimizer"]>;
 
+  const effectiveCustomModelArch =
+    effectiveBaseModel === "custom"
+      ? resolveCustomModelArch(config.custom_model_arch, modality)
+      : config.custom_model_arch;
+
   const effectiveConfig = useMemo<TrainingConfig>(
     () => ({
       ...config,
       base_model: effectiveBaseModel,
+      custom_model_arch: effectiveCustomModelArch,
       dtype: effectiveDtype,
       optimizer: effectiveOptimizer,
     }),
-    [config, effectiveBaseModel, effectiveDtype, effectiveOptimizer],
+    [config, effectiveBaseModel, effectiveCustomModelArch, effectiveDtype, effectiveOptimizer],
   );
 
   const selectedModelCap = baseModelCapMap.get(effectiveBaseModel);

@@ -44,7 +44,10 @@ export function VideoTrainingParamsCard({
             variant="outline"
             className="h-5 border-violet-500/35 bg-violet-500/10 px-2 text-[10px] font-medium text-violet-600 dark:text-violet-300"
           >
-            {selectedBaseModel?.arch ?? "video"} · ~{estClipSec}s window
+            {selectedBaseModel?.arch === "custom"
+              ? config.custom_model_arch?.trim() || "wan21"
+              : (selectedBaseModel?.arch ?? "video")}{" "}
+            · ~{estClipSec}s window
           </Badge>
         </div>
         <CardDescription className="text-xs">
