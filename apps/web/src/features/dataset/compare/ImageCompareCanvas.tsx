@@ -52,6 +52,8 @@ interface ImageCompareCanvasProps {
   onSetZoom?: (zoom: number) => void;
   onPanChange: (pan: { x: number; y: number }) => void;
   onResetZoom: () => void;
+  /** Show the range control under the split image. Defaults to true. */
+  showSliderControl?: boolean;
 }
 
 function clamp01(value: number): number {
@@ -73,6 +75,7 @@ export function ImageCompareCanvas({
   onSetZoom,
   onPanChange,
   onResetZoom,
+  showSliderControl = true,
 }: ImageCompareCanvasProps) {
   const sliderInputId = useId();
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -226,6 +229,22 @@ export function ImageCompareCanvas({
   const handleSliderKeyDown = useCallback((e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {
       e.stopPropagation();
+    }
+  }, []);
+
+  const handleDividerKeyDown = useCallback((e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setSplitPct((v) => Math.max(0, Math.round((v - 5) * 2) / 2));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setSplitPct((v) => Math.min(100, Math.round((v + 5) * 2) / 2));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setSplitPct(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setSplitPct(100);
     }
   }, []);
 
@@ -390,7 +409,8 @@ export function ImageCompareCanvas({
 
         <button
           type="button"
-          aria-label="Drag comparison divider. Use slider below or arrow keys to adjust."
+          aria-label="Drag comparison divider. Use arrow keys to adjust."
+          onKeyDown={handleDividerKeyDown}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();
@@ -452,28 +472,30 @@ export function ImageCompareCanvas({
         )}
       </Badge>
 
-      <div className="absolute bottom-3 left-1/2 z-20 flex w-64 max-w-[80%] -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-black/75 px-3 py-1 backdrop-blur-xs">
-        <label htmlFor={sliderInputId} className="sr-only">
-          Comparison split position
-        </label>
-        <input
-          id={sliderInputId}
-          type="range"
-          min={0}
-          max={100}
-          step={0.5}
-          value={splitPct}
-          aria-valuetext={`${Math.round(splitPct)}% ${left.label}, ${Math.round(100 - splitPct)}% ${right.label}`}
-          onChange={(e) => setSplitPct(Number(e.target.value))}
-          onKeyDown={handleSliderKeyDown}
-          onClick={(e) => e.stopPropagation()}
-          onDoubleClick={(e) => e.stopPropagation()}
-          className="h-1.5 w-full cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
-        />
-        <span className="w-9 shrink-0 text-right text-[10px] font-medium tabular-nums text-zinc-200">
-          {Math.round(splitPct)}%
-        </span>
-      </div>
+      {showSliderControl && (
+        <div className="absolute bottom-3 left-1/2 z-20 flex w-64 max-w-[80%] -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-black/75 px-3 py-1 backdrop-blur-xs">
+          <label htmlFor={sliderInputId} className="sr-only">
+            Comparison split position
+          </label>
+          <input
+            id={sliderInputId}
+            type="range"
+            min={0}
+            max={100}
+            step={0.5}
+            value={splitPct}
+            aria-valuetext={`${Math.round(splitPct)}% ${left.label}, ${Math.round(100 - splitPct)}% ${right.label}`}
+            onChange={(e) => setSplitPct(Number(e.target.value))}
+            onKeyDown={handleSliderKeyDown}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="h-1.5 w-full cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+          />
+          <span className="w-9 shrink-0 text-right text-[10px] font-medium tabular-nums text-zinc-200">
+            {Math.round(splitPct)}%
+          </span>
+        </div>
+      )}
     </div>
   );
 }

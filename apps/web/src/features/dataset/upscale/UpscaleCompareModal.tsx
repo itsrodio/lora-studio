@@ -261,6 +261,7 @@ export function UpscaleCompareModal({
                 onSetZoom={setZoomExact}
                 onPanChange={setPan}
                 onResetZoom={resetZoom}
+                showSliderControl={false}
               />
             ) : (
               <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden bg-zinc-950/90 p-6">
