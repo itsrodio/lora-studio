@@ -310,7 +310,6 @@ export function TrainingHyperparamsCard({
                 value={clampedLearningRate}
                 onCommit={(learning_rate) => setConfig((c) => ({ ...c, learning_rate }))}
               />
-              <p className="text-[11px] leading-snug text-muted-foreground">Safe range: 1e-5–1.</p>
             </Field>
 
             <CapabilitySelectField
