@@ -83,6 +83,16 @@ def _row_to_item(row: dict, target_resolution: int) -> DatasetItem:
     blur_score = float(row["blur_score"]) if row.get("blur_score") is not None else None
     is_blurry = blur_score is not None and blur_score < DEFAULT_BLUR_THRESHOLD
 
+    media_type = "video" if row.get("media_type") == "video" else "image"
+    sprite_path = Path(row["sprite_path"]) if row.get("sprite_path") else None
+    has_sprite = bool(sprite_path and sprite_path.is_file())
+    duration_sec = float(row["duration_sec"]) if row.get("duration_sec") is not None else None
+    fps = float(row["fps"]) if row.get("fps") is not None else None
+    frame_count = int(row["frame_count"]) if row.get("frame_count") is not None else None
+    trim_start_sec = float(row["trim_start_sec"]) if row.get("trim_start_sec") is not None else None
+    trim_end_sec = float(row["trim_end_sec"]) if row.get("trim_end_sec") is not None else None
+    is_video = media_type == "video"
+
     return DatasetItem(
         id=row["id"],
         dataset_id=row["dataset_id"],
@@ -106,6 +116,19 @@ def _row_to_item(row: dict, target_resolution: int) -> DatasetItem:
             f"/api/datasets/{row['dataset_id']}/items/{row['id']}/original"
             if has_original_backup
             else None
+        ),
+        media_type=media_type,
+        duration_sec=duration_sec,
+        fps=fps,
+        frame_count=frame_count,
+        trim_start_sec=trim_start_sec,
+        trim_end_sec=trim_end_sec,
+        has_sprite=has_sprite,
+        sprite_url=(
+            f"/api/datasets/{row['dataset_id']}/items/{row['id']}/sprite" if is_video else None
+        ),
+        media_url=(
+            f"/api/datasets/{row['dataset_id']}/items/{row['id']}/media" if is_video else None
         ),
         status=row["status"],
         file_size=row["file_size"],

@@ -14,7 +14,7 @@ from backend.dataset.archives import (
     is_unsupported_archive,
 )
 from backend.dataset.buckets import assign_bucket
-from backend.dataset.schemas import DatasetItem, ImportResult
+from backend.dataset.schemas import DatasetItem, ImportResult, ProjectModality
 from backend.dataset.service.common import (
     DatasetNotFoundError,
     _now_iso,
@@ -27,6 +27,13 @@ from backend.dataset.thumbnails import (
     is_supported_image,
     read_sidecar_caption,
     schedule_thumbnail_generation,
+)
+from backend.dataset.video_media import (
+    generate_video_poster,
+    get_sprite_path,
+    is_supported_video,
+    probe_video_file,
+    schedule_video_previews,
 )
 from backend.db import get_conn
 from backend.path_safety import resolve_local_user_path, safe_subpath
@@ -96,6 +103,122 @@ def ingest_image_file(
     return item, None
 
 
+def ingest_video_file(
+    dataset_id: str,
+    target_resolution: int,
+    video_path: Path,
+    existing_paths: set[str],
+) -> tuple[DatasetItem | None, str | None]:
+    resolved = str(video_path.resolve())
+    if resolved in existing_paths:
+        return None, None
+
+    try:
+        probe = probe_video_file(video_path)
+    except Exception as exc:
+        return None, f"{video_path.name}: {exc}"
+
+    item_id = uuid.uuid4().hex[:12]
+    caption = read_sidecar_caption(video_path)
+    tags = parse_tags_from_caption(caption)
+    bucket, _ = assign_bucket(probe.width, probe.height, target_resolution)
+    thumb_path = get_thumb_path(dataset_id, item_id)
+    sprite_path = get_sprite_path(dataset_id, item_id)
+    file_size = video_path.stat().st_size if video_path.exists() else 0
+    aspect_ratio = probe.width / max(probe.height, 1)
+    status = "tagged" if caption else "ready"
+    now = _now_iso()
+
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO dataset_items (
+                id, dataset_id, source_path, original_path, filename, width, height, aspect_ratio,
+                bucket_label, caption, tags_json, crop_json, thumb_path, status,
+                file_size, sha256, dhash, blur_score,
+                media_type, duration_sec, fps, frame_count, trim_start_sec, trim_end_sec,
+                sprite_path, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                item_id,
+                dataset_id,
+                resolved,
+                None,
+                video_path.name,
+                probe.width,
+                probe.height,
+                aspect_ratio,
+                bucket.label,
+                caption,
+                json.dumps(tags),
+                None,
+                str(thumb_path),
+                status,
+                file_size,
+                probe.sha256,
+                None,
+                None,
+                "video",
+                probe.duration_sec,
+                probe.fps,
+                probe.frame_count,
+                0.0,
+                probe.duration_sec,
+                str(sprite_path),
+                now,
+            ),
+        )
+        conn.execute("UPDATE datasets SET updated_at = ? WHERE id = ?", (now, dataset_id))
+
+    existing_paths.add(resolved)
+    # Generate poster synchronously so the gallery card renders immediately;
+    # build the hover-scrubbing sprite sheet in the background.
+    generate_video_poster(video_path, thumb_path, probe.duration_sec)
+    schedule_video_previews(video_path, thumb_path, sprite_path, probe.duration_sec)
+    item = get_item(dataset_id, item_id)
+    return item, None
+
+
+def _ingest_entry_for_modality(
+    dataset_id: str,
+    target_resolution: int,
+    modality: ProjectModality,
+    entry: Path,
+    existing_paths: set[str],
+    *,
+    remove_mismatched: bool = False,
+) -> tuple[DatasetItem | None, str | None, bool]:
+    """Ingest an entry matching project modality.
+
+    Returns (item, error, handled).
+    """
+    is_img = is_supported_image(entry)
+    is_vid = is_supported_video(entry)
+    if modality == "video":
+        if is_vid:
+            item, err = ingest_video_file(dataset_id, target_resolution, entry, existing_paths)
+            return item, err, True
+        if is_img:
+            if remove_mismatched:
+                entry.unlink(missing_ok=True)
+            return (
+                None,
+                f"{entry.name}: image files cannot be imported into a Video LoRA project",
+                True,
+            )
+        return None, None, False
+
+    if is_img:
+        item, err = ingest_image_file(dataset_id, target_resolution, entry, existing_paths)
+        return item, err, True
+    if is_vid:
+        if remove_mismatched:
+            entry.unlink(missing_ok=True)
+        return None, f"{entry.name}: video clips require a Video LoRA project", True
+    return None, None, False
+
+
 def import_folder(dataset_id: str, folder_path: str, recursive: bool = False) -> ImportResult:
     ds = get_dataset(dataset_id)
     if ds is None:
@@ -113,14 +236,17 @@ def import_folder(dataset_id: str, folder_path: str, recursive: bool = False) ->
     existing_paths = {row["source_path"] for row in rows}
 
     iterator = root.rglob("*") if recursive else root.iterdir()
-    candidates = sorted(p for p in iterator if is_supported_image(p))
+    matcher = is_supported_video if ds.modality == "video" else is_supported_image
+    candidates = sorted(p for p in iterator if matcher(p))
 
     imported: list[DatasetItem] = []
     skipped = 0
     errors: list[str] = []
 
-    for img_path in candidates:
-        item, err = ingest_image_file(ds.id, ds.target_resolution, img_path, existing_paths)
+    for media_path in candidates:
+        item, err, _ = _ingest_entry_for_modality(
+            ds.id, ds.target_resolution, ds.modality, media_path, existing_paths
+        )
         if err:
             errors.append(err)
         elif item is None:
@@ -139,6 +265,7 @@ def import_folder(dataset_id: str, folder_path: str, recursive: bool = False) ->
 def _ingest_archive_file(
     dataset_id: str,
     target_resolution: int,
+    modality: ProjectModality,
     archive_path: Path,
     existing_paths: set[str],
 ) -> tuple[list[DatasetItem], int, list[str]]:
@@ -160,8 +287,15 @@ def _ingest_archive_file(
         if is_ignored_metadata_path(rel_parts):
             entry.unlink(missing_ok=True)
             continue
-        if is_supported_image(entry):
-            item, err = ingest_image_file(dataset_id, target_resolution, entry, existing_paths)
+        item, err, handled = _ingest_entry_for_modality(
+            dataset_id,
+            target_resolution,
+            modality,
+            entry,
+            existing_paths,
+            remove_mismatched=True,
+        )
+        if handled:
             if err:
                 entry.unlink(missing_ok=True)
                 errors.append(err)
@@ -214,10 +348,10 @@ def import_paths(
                     continue
                 if is_ignored_metadata_path(entry.relative_to(target).parts):
                     continue
-                if is_supported_image(entry):
-                    item, err = ingest_image_file(
-                        ds.id, ds.target_resolution, entry, existing_paths
-                    )
+                item, err, handled = _ingest_entry_for_modality(
+                    ds.id, ds.target_resolution, ds.modality, entry, existing_paths
+                )
+                if handled:
                     if err:
                         errors.append(err)
                     elif item is None:
@@ -226,7 +360,7 @@ def import_paths(
                         imported.append(item)
                 elif is_supported_archive(entry):
                     arch_items, arch_skipped, arch_errors = _ingest_archive_file(
-                        ds.id, ds.target_resolution, entry, existing_paths
+                        ds.id, ds.target_resolution, ds.modality, entry, existing_paths
                     )
                     imported.extend(arch_items)
                     skipped += arch_skipped
@@ -237,8 +371,10 @@ def import_paths(
                     )
             continue
 
-        if is_supported_image(target):
-            item, err = ingest_image_file(ds.id, ds.target_resolution, target, existing_paths)
+        item, err, handled = _ingest_entry_for_modality(
+            ds.id, ds.target_resolution, ds.modality, target, existing_paths
+        )
+        if handled:
             if err:
                 errors.append(err)
             elif item is None:
@@ -247,7 +383,7 @@ def import_paths(
                 imported.append(item)
         elif is_supported_archive(target):
             arch_items, arch_skipped, arch_errors = _ingest_archive_file(
-                ds.id, ds.target_resolution, target, existing_paths
+                ds.id, ds.target_resolution, ds.modality, target, existing_paths
             )
             imported.extend(arch_items)
             skipped += arch_skipped

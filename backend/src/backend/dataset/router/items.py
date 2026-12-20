@@ -196,3 +196,27 @@ def get_item_original(dataset_id: str, item_id: str) -> FileResponse:
     except (LookupError, FileNotFoundError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return FileResponse(source, headers={"Cache-Control": "no-cache"})
+
+
+@router.get(
+    "/{dataset_id}/items/{item_id}/media",
+    include_in_schema=False,
+)
+def get_item_media(dataset_id: str, item_id: str) -> FileResponse:
+    try:
+        source, media_type = service.resolve_item_media(dataset_id, item_id)
+    except (LookupError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return FileResponse(source, media_type=media_type, headers={"Cache-Control": "no-cache"})
+
+
+@router.get(
+    "/{dataset_id}/items/{item_id}/sprite",
+    include_in_schema=False,
+)
+def get_item_sprite(dataset_id: str, item_id: str) -> FileResponse:
+    try:
+        sprite_path, media_type = service.resolve_item_sprite(dataset_id, item_id)
+    except (LookupError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return FileResponse(sprite_path, media_type=media_type, headers={"Cache-Control": "no-cache"})

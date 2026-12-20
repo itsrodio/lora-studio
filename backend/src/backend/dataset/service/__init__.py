@@ -21,14 +21,21 @@ from backend.dataset.service.datasets import (
     list_datasets,
     update_dataset,
 )
-from backend.dataset.service.ingest import import_folder, import_paths, ingest_image_file
+from backend.dataset.service.ingest import (
+    import_folder,
+    import_paths,
+    ingest_image_file,
+    ingest_video_file,
+)
 from backend.dataset.service.items import (
     batch_set_status,
     delete_items,
     get_item,
     list_items,
     resolve_item_image,
+    resolve_item_media,
     resolve_item_original,
+    resolve_item_sprite,
     resolve_item_thumbnail,
     update_item,
 )
@@ -81,12 +88,15 @@ __all__ = [
     "import_staged_dir",
     "import_uploaded_files",
     "ingest_image_file",
+    "ingest_video_file",
     "list_datasets",
     "list_items",
     "parse_tags_from_caption",
     "prepare_managed_edit_target",
     "resolve_item_image",
+    "resolve_item_media",
     "resolve_item_original",
+    "resolve_item_sprite",
     "resolve_item_thumbnail",
     "stage_and_import_collection_uploads",
     "stage_and_import_dataset_uploads",

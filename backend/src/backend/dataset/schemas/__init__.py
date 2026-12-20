@@ -43,6 +43,7 @@ from backend.dataset.schemas.core import (
     ImportPathsRequest,
     ImportResult,
     ItemStatus,
+    MediaType,
     ProjectModality,
 )
 from backend.dataset.schemas.jobs import (
@@ -124,6 +125,7 @@ __all__ = [
     "ImportResult",
     "ItemBucketAssignment",
     "ItemStatus",
+    "MediaType",
     "OrientationStat",
     "ProjectModality",
     "ResolutionHealthStats",
