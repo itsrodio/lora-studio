@@ -310,7 +310,40 @@ def append_vram_ram_and_disk_checks(
 ) -> None:
     """Evaluate VRAM/RAM headroom and available disk space for weights + checkpoints."""
     if has_gpu:
-        if model_meta.arch == "flux" and ram_gb < (model_meta.min_ram_gb - 1.0):
+        if model_meta.modality == "video":
+            if ram_gb < (model_meta.min_ram_gb - 1.0):
+                checks.append(
+                    TrainingPreflightCheck(
+                        id="vram_ram",
+                        status="warning",
+                        title=f"Low system RAM for {model_meta.name} ({ram_gb:.1f} GB)",
+                        detail=(
+                            f"{model_meta.name} recommends ~{model_meta.min_ram_gb} GB RAM "
+                            "during loading and quantization. Keep quantization enabled or "
+                            "increase pagefile size."
+                        ),
+                        action="enable_low_vram",
+                        action_label="Apply Low-VRAM",
+                    )
+                )
+            elif vram_gb < model_meta.min_vram_gb:
+                checks.append(
+                    TrainingPreflightCheck(
+                        id="vram_ram",
+                        status="warning",
+                        title=(
+                            f"{model_meta.name} recommends ≥{model_meta.min_vram_gb} GB VRAM "
+                            f"(detected {vram_gb:.1f} GB)"
+                        ),
+                        detail=(
+                            "Enable quantization, low-VRAM offloading, fewer frames, or switch "
+                            "to a lighter video model (Wan 2.1 1.3B / LTX-Video 2B)."
+                        ),
+                        action="enable_low_vram",
+                        action_label="Apply Low-VRAM",
+                    )
+                )
+        elif model_meta.arch == "flux" and ram_gb < (model_meta.min_ram_gb - 1.0):
             checks.append(
                 TrainingPreflightCheck(
                     id="vram_ram",

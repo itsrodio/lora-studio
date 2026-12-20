@@ -151,6 +151,10 @@ def test_registry_loads_all_curated_and_custom_models() -> None:
         "sd35-medium",
         "sd35-large",
         "sd15",
+        "wan21-1.3b",
+        "wan21-14b",
+        "ltx-video",
+        "hunyuan-video",
         "custom",
     }
     assert set(BASE_MODELS) == expected_ids
@@ -425,12 +429,12 @@ def test_hardware_capabilities_cover_6gb_8gb_12gb_and_24gb_rigs() -> None:
     assert caps_12gb_16ram["flux-dev"].support == "unsupported"
     assert caps_12gb_16ram["flux-dev"].reason_code == "insufficient_ram"
 
-    # 24 GB Studio: all 12 models supported
+    # 24 GB Studio: all 16 models supported (11 image + 4 video + custom)
     caps_24gb = _by_id(
         build_hardware_capabilities(
             _fake_sys_info(gpu_name="RTX 4090", vram_mb=24576, ram_mb=65536, tier="24gb_plus"),
             hide_unsupported_options=True,
         ).training.base_models
     )
-    assert len(caps_24gb) == 12
+    assert len(caps_24gb) == 16
     assert all(m.support == "supported" for m in caps_24gb.values())

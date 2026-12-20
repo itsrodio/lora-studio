@@ -1976,17 +1976,23 @@ export interface components {
             /** Arch */
             arch: string;
             /**
+             * Modality
+             * @default image
+             * @enum {string}
+             */
+            modality: "image" | "video" | "both";
+            /**
              * Group
              * @default sdxl
              * @enum {string}
              */
-            group: "flux" | "sdxl" | "sd35" | "sd15" | "custom";
+            group: "flux" | "sdxl" | "sd35" | "sd15" | "wan" | "ltx" | "hunyuan" | "custom";
             /**
              * Domain
              * @default general
              * @enum {string}
              */
-            domain: "general" | "photorealism" | "anime" | "custom";
+            domain: "general" | "photorealism" | "anime" | "video" | "custom";
             /**
              * Recommended Captioner
              * @default vlm
@@ -3718,6 +3724,12 @@ export interface components {
             step?: number | null;
             /** Url */
             url: string;
+            /**
+             * Media Type
+             * @default image
+             * @enum {string}
+             */
+            media_type: "image" | "video";
             /** Created At */
             created_at: string;
         };
@@ -3796,6 +3808,18 @@ export interface components {
             supports_text_embedding_cache: boolean;
             /** Default Sample Prompts */
             default_sample_prompts?: string[];
+            /** Default Num Frames */
+            default_num_frames?: number | null;
+            /** Default Fps */
+            default_fps?: number | null;
+            /** Default Sample Num Frames */
+            default_sample_num_frames?: number | null;
+            /** Default Sample Fps */
+            default_sample_fps?: number | null;
+            /** Default Sample Width */
+            default_sample_width?: number | null;
+            /** Default Sample Height */
+            default_sample_height?: number | null;
         };
         /** TrainingCapabilities */
         TrainingCapabilities: {
@@ -3911,6 +3935,36 @@ export interface components {
              * @default 42
              */
             seed: number;
+            /**
+             * Video Num Frames
+             * @default 49
+             */
+            video_num_frames: number;
+            /**
+             * Video Fps
+             * @default 16
+             */
+            video_fps: number;
+            /**
+             * Shrink Video To Frames
+             * @default true
+             */
+            shrink_video_to_frames: boolean;
+            /**
+             * Video Cache Latents
+             * @default true
+             */
+            video_cache_latents: boolean;
+            /**
+             * Sample Num Frames
+             * @default 41
+             */
+            sample_num_frames: number;
+            /**
+             * Sample Fps
+             * @default 16
+             */
+            sample_fps: number;
             /** Engine */
             engine?: ("ai-toolkit" | "mflux" | "remote") | null;
             /** Ai Toolkit Path */

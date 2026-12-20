@@ -5237,6 +5237,16 @@
             "type": "string",
             "title": "Arch"
           },
+          "modality": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "both"
+            ],
+            "title": "Modality",
+            "default": "image"
+          },
           "group": {
             "type": "string",
             "enum": [
@@ -5244,6 +5254,9 @@
               "sdxl",
               "sd35",
               "sd15",
+              "wan",
+              "ltx",
+              "hunyuan",
               "custom"
             ],
             "title": "Group",
@@ -5255,6 +5268,7 @@
               "general",
               "photorealism",
               "anime",
+              "video",
               "custom"
             ],
             "title": "Domain",
@@ -9473,6 +9487,15 @@
             "type": "string",
             "title": "Url"
           },
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "title": "Media Type",
+            "default": "image"
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -9642,6 +9665,72 @@
             },
             "type": "array",
             "title": "Default Sample Prompts"
+          },
+          "default_num_frames": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Num Frames"
+          },
+          "default_fps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Fps"
+          },
+          "default_sample_num_frames": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Sample Num Frames"
+          },
+          "default_sample_fps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Sample Fps"
+          },
+          "default_sample_width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Sample Width"
+          },
+          "default_sample_height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Sample Height"
           }
         },
         "type": "object",
@@ -9846,6 +9935,44 @@
             "type": "integer",
             "title": "Seed",
             "default": 42
+          },
+          "video_num_frames": {
+            "type": "integer",
+            "maximum": 257,
+            "minimum": 1,
+            "title": "Video Num Frames",
+            "default": 49
+          },
+          "video_fps": {
+            "type": "integer",
+            "maximum": 60,
+            "minimum": 1,
+            "title": "Video Fps",
+            "default": 16
+          },
+          "shrink_video_to_frames": {
+            "type": "boolean",
+            "title": "Shrink Video To Frames",
+            "default": true
+          },
+          "video_cache_latents": {
+            "type": "boolean",
+            "title": "Video Cache Latents",
+            "default": true
+          },
+          "sample_num_frames": {
+            "type": "integer",
+            "maximum": 257,
+            "minimum": 1,
+            "title": "Sample Num Frames",
+            "default": 41
+          },
+          "sample_fps": {
+            "type": "integer",
+            "maximum": 60,
+            "minimum": 1,
+            "title": "Sample Fps",
+            "default": 16
           },
           "engine": {
             "anyOf": [

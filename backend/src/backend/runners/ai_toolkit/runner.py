@@ -19,6 +19,7 @@ from backend.process_utils import (
 from backend.runners.ai_toolkit.config_builder import (
     _resolve_ai_toolkit_run_py,
     export_dataset_for_training,
+    is_video_training_config,
 )
 from backend.runners.ai_toolkit.log_parser import (
     format_subprocess_exit_error,
@@ -26,7 +27,7 @@ from backend.runners.ai_toolkit.log_parser import (
     parse_training_phase_line,
 )
 from backend.runners.ai_toolkit.storage import (
-    _SAMPLE_IMAGE_EXTS,
+    _EXPORTED_MEDIA_EXTS,
     _find_latest_safetensors,
     _now_iso,
     _scan_samples,
@@ -222,11 +223,13 @@ async def execute_job(
 
     active = manager._active.setdefault(job_id, _ActiveJob())
     try:
+        is_video_run = is_video_training_config(config)
+        item_word = "clip" if is_video_run else "image"
         if reuse_existing_export:
             existing_count = sum(
                 1
                 for p in dataset_dir.iterdir()
-                if p.is_file() and p.suffix.lower() in _SAMPLE_IMAGE_EXTS
+                if p.is_file() and p.suffix.lower() in _EXPORTED_MEDIA_EXTS
             )
             manager._set_phase(
                 job_id,
@@ -237,20 +240,26 @@ async def execute_job(
             )
             manager._emit_log(
                 job_id,
-                f"[LoRA Studio] Reusing {existing_count} exported image(s) in {dataset_dir}",
+                f"[LoRA Studio] Reusing {existing_count} exported {item_word}(s) in {dataset_dir}",
             )
         else:
-            manager._set_phase(job_id, "exporting", "Exporting dataset images and captions...")
+            manager._set_phase(
+                job_id,
+                "exporting",
+                f"Exporting dataset {item_word}s and captions...",
+            )
             manager._emit_log(job_id, f"[LoRA Studio] Exporting dataset '{config.dataset_id}'...")
             exported_count = await asyncio.to_thread(
                 export_dataset_for_training,
                 config.dataset_id,
                 dataset_dir,
                 config.trigger_word,
+                target_fps=config.video_fps if is_video_run else None,
             )
             manager._emit_log(
                 job_id,
-                f"[LoRA Studio] Exported {exported_count} image/caption pair(s) to {dataset_dir}",
+                f"[LoRA Studio] Exported {exported_count} {item_word}/caption pair(s) "
+                f"to {dataset_dir}",
             )
 
         with active.lock:

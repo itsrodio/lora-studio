@@ -8,8 +8,9 @@ from pydantic import BaseModel, Field, field_validator
 from backend.system.schemas import GpuVendor
 
 BaseModelId = str
-BaseModelGroup = Literal["flux", "sdxl", "sd35", "sd15", "custom"]
-BaseModelDomain = Literal["general", "photorealism", "anime", "custom"]
+BaseModelModality = Literal["image", "video", "both"]
+BaseModelGroup = Literal["flux", "sdxl", "sd35", "sd15", "wan", "ltx", "hunyuan", "custom"]
+BaseModelDomain = Literal["general", "photorealism", "anime", "video", "custom"]
 RecommendedCaptioner = Literal["vlm", "wd14"]
 OptimizerType = Literal["adamw8bit", "prodigy", "adamw"]
 PrecisionType = Literal["bf16", "fp16"]
@@ -41,6 +42,12 @@ class ToolkitModelTemplate(BaseModel):
     supports_layer_offloading: bool = False
     supports_text_embedding_cache: bool = True
     default_sample_prompts: list[str] = Field(default_factory=list)
+    default_num_frames: int | None = None
+    default_fps: int | None = None
+    default_sample_num_frames: int | None = None
+    default_sample_fps: int | None = None
+    default_sample_width: int | None = None
+    default_sample_height: int | None = None
 
 
 class BaseModelOption(BaseModel):
@@ -48,6 +55,7 @@ class BaseModelOption(BaseModel):
     name: str
     hf_repo: str = ""
     arch: str
+    modality: BaseModelModality = "image"
     group: BaseModelGroup = "sdxl"
     domain: BaseModelDomain = "general"
     recommended_captioner: RecommendedCaptioner = "vlm"
@@ -92,6 +100,12 @@ class TrainingConfig(BaseModel):
         ]
     )
     seed: int = 42
+    video_num_frames: int = Field(default=49, ge=1, le=257)
+    video_fps: int = Field(default=16, ge=1, le=60)
+    shrink_video_to_frames: bool = True
+    video_cache_latents: bool = True
+    sample_num_frames: int = Field(default=41, ge=1, le=257)
+    sample_fps: int = Field(default=16, ge=1, le=60)
     engine: TrainingEngineKind | None = None
     ai_toolkit_path: str | None = None
     dry_run: bool = False
@@ -216,6 +230,7 @@ class SampleImage(BaseModel):
     filename: str
     step: int | None = None
     url: str
+    media_type: Literal["image", "video"] = "image"
     created_at: str
 
 

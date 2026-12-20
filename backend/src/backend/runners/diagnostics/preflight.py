@@ -6,6 +6,7 @@ from pathlib import Path
 from backend.config import get_jobs_dir
 from backend.dataset import service as dataset_service
 from backend.dataset.schemas import DatasetSummary
+from backend.dataset.video_media import resolve_ffmpeg_binaries
 from backend.path_safety import resolve_local_user_path
 from backend.runners.backends import get_training_backend, resolve_training_engine
 from backend.runners.diagnostics.common import (
@@ -117,15 +118,19 @@ def _append_dataset_check(
         return readiness
 
     active_images = readiness.active_images
+    is_video_ds = ds.modality == "video"
+    unit_sg = "clip" if is_video_ds else "image"
+    unit_pl = "clips" if is_video_ds else "images"
+    unit_any = "clip(s)" if is_video_ds else "image(s)"
     if active_images == 0:
         checks.append(
             TrainingPreflightCheck(
                 id="dataset",
                 status="blocker",
-                title="No active images in dataset",
+                title=f"No active {unit_pl} in dataset",
                 detail=(
-                    f'Dataset "{ds.name}" has no active image files on disk. '
-                    "Import images or un-exclude existing items first."
+                    f'Dataset "{ds.name}" has no active {unit_sg} files on disk. '
+                    f"Import {unit_pl} or un-exclude existing items first."
                 ),
                 action="open_dataset",
                 action_label="Open Dataset",
@@ -138,9 +143,10 @@ def _append_dataset_check(
             TrainingPreflightCheck(
                 id="dataset",
                 status="warning",
-                title=f"Small dataset ({active_images} active images)",
+                title=f"Small dataset ({active_images} active {unit_pl})",
                 detail=(
-                    "Training will run, but 10–30 varied photos typically produce stronger "
+                    "Training will run, but 10–30 varied "
+                    f"{'clips' if is_video_ds else 'photos'} typically produce stronger "
                     "generalization and less overfitting."
                 ),
             )
@@ -150,8 +156,8 @@ def _append_dataset_check(
             TrainingPreflightCheck(
                 id="dataset",
                 status="ok",
-                title=f"{active_images} active images ready",
-                detail=f'Dataset "{ds.name}" has active image files ready for export.',
+                title=f"{active_images} active {unit_pl} ready",
+                detail=f'Dataset "{ds.name}" has active {unit_sg} files ready for export.',
             )
         )
 
@@ -162,8 +168,8 @@ def _append_dataset_check(
                 status="blocker",
                 title="No captions in dataset",
                 detail=(
-                    f'None of the {active_images} active image(s) in "{ds.name}" have captions. '
-                    "Open Dataset Studio and run VLM Auto-Tag or add captions manually "
+                    f'None of the {active_images} active {unit_any} in "{ds.name}" have captions. '
+                    "Open Dataset Studio and run captioning or add captions manually "
                     "before training."
                 ),
                 action="open_dataset",
@@ -177,12 +183,12 @@ def _append_dataset_check(
                 status="warning",
                 title=(
                     f"{readiness.uncaptioned_images} of {active_images} "
-                    "active image(s) missing captions"
+                    f"active {unit_any} missing captions"
                 ),
                 detail=(
-                    f"{readiness.captioned_images} image(s) have captions. "
-                    "Uncaptioned images will train with empty (or trigger-only) text; "
-                    "captioning all active images improves LoRA quality."
+                    f"{readiness.captioned_images} {unit_any} have captions. "
+                    f"Uncaptioned {unit_pl} will train with empty (or trigger-only) text; "
+                    f"captioning all active {unit_pl} improves LoRA quality."
                 ),
                 action="open_dataset",
                 action_label="Open Dataset",
@@ -201,12 +207,12 @@ def _append_dataset_check(
                 "is currently omitted in this run config)."
             )
         else:
-            detail = "Every active training image has a non-empty caption."
+            detail = f"Every active training {unit_sg} has a non-empty caption."
         checks.append(
             TrainingPreflightCheck(
                 id="captions",
                 status="ok",
-                title=f"All {readiness.captioned_images} active image(s) captioned",
+                title=f"All {readiness.captioned_images} active {unit_any} captioned",
                 detail=detail,
             )
         )
@@ -262,6 +268,45 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
 
     readiness = _append_dataset_check(checks, config)
     active_images = readiness.active_images
+
+    if readiness.dataset is not None:
+        ds_mod = readiness.dataset.modality
+        if ds_mod == "video" and model_meta.modality == "image":
+            checks.append(
+                TrainingPreflightCheck(
+                    id="modality_mismatch",
+                    status="blocker",
+                    title=f"{model_meta.name} is an image-only model",
+                    detail=(
+                        "This Video LoRA project requires a video base model "
+                        "(Wan 2.1, LTX-Video, or HunyuanVideo) or a custom video architecture."
+                    ),
+                )
+            )
+        elif ds_mod == "image" and model_meta.modality == "video":
+            checks.append(
+                TrainingPreflightCheck(
+                    id="modality_mismatch",
+                    status="warning",
+                    title=f"Image dataset paired with video model ({model_meta.name})",
+                    detail=(
+                        "Static images can train with num_frames=1, but video LoRA motion "
+                        "training works best with a Video LoRA clip project."
+                    ),
+                )
+            )
+        if ds_mod == "video" and not config.dry_run and resolve_ffmpeg_binaries()[0] is None:
+            checks.append(
+                TrainingPreflightCheck(
+                    id="ffmpeg",
+                    status="blocker",
+                    title="FFmpeg is required for Video LoRA dataset export",
+                    detail=(
+                        "Install FFmpeg or repair backend dependencies (imageio-ffmpeg) "
+                        "to trim and normalize video clips before training."
+                    ),
+                )
+            )
 
     if config.engine == "remote":
         from backend.runners.remote.preflight import build_remote_preflight_response

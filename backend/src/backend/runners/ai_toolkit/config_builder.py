@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -8,6 +9,7 @@ import yaml
 from PIL import Image, ImageOps
 
 from backend.dataset import service as dataset_service
+from backend.dataset.video_ops import export_video_clip_for_training
 from backend.path_safety import resolve_local_user_path
 from backend.runners.diagnostics import find_cached_base_model, is_hf_repo_id
 from backend.runners.engine_installer import resolve_ai_toolkit_dir
@@ -35,6 +37,35 @@ def _resolve_model_name_or_path(config: TrainingConfig, default_hf_repo: str) ->
     )
 
 
+def is_video_training_config(config: TrainingConfig) -> bool:
+    """Return True when the training config targets a video LoRA architecture."""
+    model_meta = BASE_MODELS[config.base_model]
+    if model_meta.modality == "video":
+        return True
+    if config.base_model == "custom":
+        arch = (config.custom_model_arch or "").strip().lower()
+        return arch.startswith(("wan", "ltx", "hunyuan"))
+    return False
+
+
+def _resolve_video_sample_size(
+    default_w: int,
+    default_h: int,
+    config: TrainingConfig,
+) -> tuple[int, int]:
+    """Compute 16-pixel-aligned landscape sample dimensions for video validation clips."""
+    target_h = default_h
+    if config.resolution:
+        min_res = min(config.resolution)
+        max_res = max(config.resolution)
+        desired_h = min_res if config.low_vram else max_res
+        target_h = min(default_h, max(256, desired_h))
+    aspect = default_w / max(default_h, 1)
+    width = max(256, int(round((target_h * aspect) / 16.0)) * 16)
+    height = max(256, int(round(target_h / 16.0)) * 16)
+    return width, height
+
+
 def build_ai_toolkit_yaml(
     config: TrainingConfig,
     dataset_export_dir: str,
@@ -44,6 +75,7 @@ def build_ai_toolkit_yaml(
     model_meta = BASE_MODELS[config.base_model]
     effective_arch, tpl = resolve_toolkit_template(model_meta, config.custom_model_arch)
     model_path = _resolve_model_name_or_path(config, model_meta.hf_repo)
+    is_video = is_video_training_config(config)
     job_slug = _slugify(config.name)
     warnings: list[str] = []
 
@@ -56,10 +88,24 @@ def build_ai_toolkit_yaml(
         )
     if sys_info.gpus and config.dtype == "bf16" and not sys_info.gpus[0].supports_bf16:
         warnings.append("Detected GPU does not support native bf16; consider switching to fp16.")
-    if effective_arch == "flux" and not config.quantize and vram_gb < 22:
+    if is_video:
+        if not config.quantize and vram_gb < 28:
+            warnings.append(f"{model_meta.name} without quantization usually exceeds 24 GB VRAM.")
+        if sys_info.memory.total_mb < (model_meta.min_ram_gb * 1024 - 2048):
+            ram_gb = sys_info.memory.total_mb / 1024.0
+            warnings.append(
+                f"{model_meta.name} needs ~{model_meta.min_ram_gb} GB system RAM to load & "
+                f"quantize weights (detected {ram_gb:.1f} GB RAM)."
+            )
+        if config.video_num_frames > 49 and 0 < vram_gb < 22:
+            warnings.append(
+                f"Training with {config.video_num_frames} frames increases OOM risk on <24 GB VRAM."
+            )
+    elif effective_arch == "flux" and not config.quantize and vram_gb < 22:
         warnings.append("FLUX.1 without quantization usually exceeds 16 GB VRAM.")
     if (
-        effective_arch == "flux"
+        not is_video
+        and effective_arch == "flux"
         and model_meta.min_ram_gb > 16
         and sys_info.memory.total_mb < (model_meta.min_ram_gb * 1024 - 2048)
     ):
@@ -111,14 +157,49 @@ def build_ai_toolkit_yaml(
     if config.cache_text_embeddings and tpl.supports_text_embedding_cache:
         train_section["cache_text_embeddings"] = True
 
-    if config.resolution:
+    if is_video:
+        sample_width, sample_height = _resolve_video_sample_size(
+            tpl.default_sample_width or 832,
+            tpl.default_sample_height or 480,
+            config,
+        )
+    elif config.resolution:
         sample_height = min(config.resolution) if config.low_vram else max(config.resolution)
+        sample_width = sample_height
     else:
         sample_height = 512 if config.low_vram else 1024
-    sample_width = sample_height
+        sample_width = sample_height
     guidance_scale: int | float = (
         int(tpl.guidance_scale) if float(tpl.guidance_scale).is_integer() else tpl.guidance_scale
     )
+
+    dataset_entry: dict[str, Any] = {
+        "folder_path": dataset_export_dir,
+        "caption_ext": "txt",
+        "caption_dropout_rate": 0.05,
+        "shuffle_tokens": False,
+        "cache_latents_to_disk": config.video_cache_latents if is_video else True,
+        "resolution": config.resolution,
+    }
+    if is_video:
+        dataset_entry["num_frames"] = config.video_num_frames
+        dataset_entry["shrink_video_to_frames"] = config.shrink_video_to_frames
+
+    sample_entry: dict[str, Any] = {
+        "sampler": tpl.sampler,
+        "sample_every": config.sample_every,
+        "width": sample_width,
+        "height": sample_height,
+        "prompts": prompts,
+        "neg": "",
+        "seed": config.seed,
+        "walk_seed": True,
+        "guidance_scale": guidance_scale,
+        "sample_steps": tpl.sample_steps,
+    }
+    if is_video:
+        sample_entry["num_frames"] = config.sample_num_frames
+        sample_entry["fps"] = config.sample_fps
 
     payload = {
         "job": "extension",
@@ -140,30 +221,10 @@ def build_ai_toolkit_yaml(
                         "save_every": config.save_every,
                         "max_step_saves_to_keep": 4,
                     },
-                    "datasets": [
-                        {
-                            "folder_path": dataset_export_dir,
-                            "caption_ext": "txt",
-                            "caption_dropout_rate": 0.05,
-                            "shuffle_tokens": False,
-                            "cache_latents_to_disk": True,
-                            "resolution": config.resolution,
-                        }
-                    ],
+                    "datasets": [dataset_entry],
                     "train": train_section,
                     "model": model_section,
-                    "sample": {
-                        "sampler": tpl.sampler,
-                        "sample_every": config.sample_every,
-                        "width": sample_width,
-                        "height": sample_height,
-                        "prompts": prompts,
-                        "neg": "",
-                        "seed": config.seed,
-                        "walk_seed": True,
-                        "guidance_scale": guidance_scale,
-                        "sample_steps": tpl.sample_steps,
-                    },
+                    "sample": sample_entry,
                 }
             ],
         },
@@ -181,15 +242,54 @@ def export_dataset_for_training(
     dataset_id: str,
     export_dir: Path,
     trigger_word: str = "",
+    *,
+    target_fps: int | None = None,
 ) -> int:
-    """Export non-excluded dataset images (applying custom crops) + .txt captions."""
+    """Export non-excluded dataset images or video clips + .txt captions."""
     export_dir.mkdir(parents=True, exist_ok=True)
+    ds = dataset_service.get_dataset(dataset_id)
+    is_video = ds is not None and ds.modality == "video"
     items = [it for it in dataset_service.list_items(dataset_id) if it.status != "excluded"]
     if not items:
-        raise ValueError("Dataset has no active images to export.")
+        label = "video clips" if is_video else "images"
+        raise ValueError(f"Dataset has no active {label} to export.")
 
     exported = 0
     tw = trigger_word.strip()
+
+    if is_video:
+        for idx, item in enumerate(items, start=1):
+            src = Path(item.source_path)
+            if not src.is_file():
+                continue
+
+            stem = f"{idx:04d}_{_slugify(src.stem)}"
+            ext = src.suffix.lower()
+            needs_trim = bool(item.is_trimmed and item.duration_sec)
+            needs_fps = bool(target_fps and item.fps and abs(item.fps - target_fps) > 0.5)
+            needs_transcode = ext not in {".mp4", ".mov", ".webm"}
+            if needs_trim or needs_fps or needs_transcode:
+                dst_vid = export_dir / f"{stem}.mp4"
+                export_video_clip_for_training(
+                    src,
+                    dst_vid,
+                    start_sec=item.trim_start_sec if needs_trim else None,
+                    end_sec=item.trim_end_sec if needs_trim else None,
+                    target_fps=target_fps if needs_fps else None,
+                )
+            else:
+                shutil.copy2(src, export_dir / f"{stem}{ext}")
+
+            caption = item.caption.strip()
+            if tw and tw.lower() not in caption.lower():
+                caption = f"{tw}, {caption}" if caption else tw
+
+            (export_dir / f"{stem}.txt").write_text(caption, encoding="utf-8")
+            exported += 1
+
+        if exported == 0:
+            raise ValueError("No valid source video files could be exported.")
+        return exported
 
     for idx, item in enumerate(items, start=1):
         src = Path(item.source_path)

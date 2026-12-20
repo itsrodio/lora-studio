@@ -13,7 +13,7 @@ from backend.config import get_jobs_dir
 from backend.db import get_conn
 from backend.path_safety import safe_subpath
 from backend.runners.ai_toolkit.storage import (
-    _SAMPLE_IMAGE_EXTS,
+    _EXPORTED_MEDIA_EXTS,
     _find_latest_safetensors,
     _now_iso,
 )
@@ -125,7 +125,7 @@ async def resume_training_job(manager: TrainingManager, job_id: str) -> Training
     output_dir.mkdir(parents=True, exist_ok=True)
 
     has_exported_images = dataset_dir.is_dir() and any(
-        p.is_file() and p.suffix.lower() in _SAMPLE_IMAGE_EXTS for p in dataset_dir.iterdir()
+        p.is_file() and p.suffix.lower() in _EXPORTED_MEDIA_EXTS for p in dataset_dir.iterdir()
     )
     if not has_exported_images:
         await asyncio.to_thread(validate_dataset_ready_for_training, job.dataset_id)
