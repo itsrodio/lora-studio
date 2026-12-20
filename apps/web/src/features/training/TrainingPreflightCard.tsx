@@ -209,8 +209,8 @@ export function TrainingPreflightCard({
   };
 
   return (
-    <Card size="sm" className={borderTone}>
-      <CardContent className="space-y-3 py-3">
+    <Card size="sm" className={`min-w-0 ${borderTone}`}>
+      <CardContent className="min-w-0 space-y-3 py-3">
         {isSidebar ? (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -422,8 +422,8 @@ export function TrainingPreflightCard({
           <div
             className={
               isSidebar
-                ? "max-h-64 space-y-1.5 overflow-y-auto border-t border-border/60 pt-2.5 pr-0.5"
-                : "space-y-1.5 border-t border-border/60 pt-2.5"
+                ? "max-h-64 min-w-0 space-y-1.5 overflow-x-hidden overflow-y-auto overscroll-contain border-t border-border/60 pt-2.5 pr-1 [scrollbar-width:thin]"
+                : "min-w-0 space-y-1.5 border-t border-border/60 pt-2.5"
             }
           >
             {checks.map((check) => (
@@ -431,8 +431,8 @@ export function TrainingPreflightCard({
                 key={check.id}
                 className={
                   isSidebar
-                    ? "flex flex-col gap-1 rounded-md bg-background/60 px-2.5 py-2 text-xs"
-                    : "flex flex-wrap items-start justify-between gap-2 rounded-md bg-background/60 px-2.5 py-2 text-xs"
+                    ? "flex min-w-0 flex-col gap-1 rounded-md bg-background/60 px-2.5 py-2 text-xs"
+                    : "flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-md bg-background/60 px-2.5 py-2 text-xs"
                 }
               >
                 <div className="flex min-w-0 flex-1 items-start gap-2">
@@ -443,9 +443,11 @@ export function TrainingPreflightCard({
                   ) : (
                     <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-500" />
                   )}
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="font-medium text-foreground">{check.title}</div>
-                    <p className="text-[11px] leading-snug text-muted-foreground">{check.detail}</p>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="wrap-anywhere font-medium text-foreground">{check.title}</div>
+                    <p className="wrap-anywhere text-[11px] leading-snug text-muted-foreground">
+                      {check.detail}
+                    </p>
                     {isSidebar && renderActionButtons(check)}
                   </div>
                 </div>
