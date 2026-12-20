@@ -15,7 +15,7 @@
 </div>
 
 <p align="center">
-  <img src="./docs/dataset-studio.gif" alt="Dataset Studio: browsing the gallery, inspecting images, and reviewing dataset health checks" width="900" />
+  <img src="./docs/dataset-studio.gif" alt="LoRA Studio: Projects Hub, Dataset Studio with Before/After compare, guided Prepare pipeline with duplicate cleaner, two-column Training Studio with loss monitor, and live hardware telemetry" width="900" />
 </p>
 
 ---
