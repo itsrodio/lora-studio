@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Film,
   Flame,
   FolderOpen,
   Image,
@@ -159,10 +160,20 @@ export function ProjectCard({
         <CardHeader className="space-y-2 pb-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
-              <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
-                <Image className="size-2.5" aria-hidden="true" />
-                Image LoRA
-              </Badge>
+              {project.modality === "video" ? (
+                <Badge
+                  variant="outline"
+                  className="h-5 gap-1 border-violet-500/35 bg-violet-500/10 px-1.5 text-[10px] text-violet-700 dark:text-violet-300"
+                >
+                  <Film className="size-2.5" aria-hidden="true" />
+                  Video LoRA
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
+                  <Image className="size-2.5" aria-hidden="true" />
+                  Image LoRA
+                </Badge>
+              )}
               {statusBadge}
             </div>
 
@@ -236,7 +247,8 @@ export function ProjectCard({
 
           <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums text-muted-foreground">
             <span>
-              {project.item_count} img · {project.tagged_count} captioned · {runCount} runs
+              {project.item_count} {project.modality === "video" ? "clips" : "img"} ·{" "}
+              {project.tagged_count} captioned · {runCount} runs
             </span>
             {hasTrigger ? (
               <Badge variant="secondary" className="h-4.5 max-w-28 truncate px-1.5 text-[10px]">

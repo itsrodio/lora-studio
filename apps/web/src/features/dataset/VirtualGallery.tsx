@@ -8,10 +8,12 @@ import {
   GalleryFilteredEmptyState,
 } from "./gallery/GalleryBackgroundMenu";
 import { GalleryPhotoCard } from "./gallery/GalleryPhotoCard";
+import { VideoGalleryCard } from "./gallery/VideoGalleryCard";
 
 export type PhotoOpenMode = "view" | "crop";
 
 interface VirtualGalleryProps {
+  modality?: "image" | "video";
   items: DatasetItem[];
   selectedIds: Set<string>;
   activeItemId: string | null;
@@ -39,8 +41,13 @@ interface VirtualGalleryProps {
 const GRID_GAP = 12;
 const CARD_FOOTER_HEIGHT = 64;
 
-function computeColumns(width: number): number {
-  if (width <= 0) return 3;
+function computeColumns(width: number, modality: "image" | "video"): number {
+  if (width <= 0) return modality === "video" ? 2 : 3;
+  if (modality === "video") {
+    if (width < 480) return 1;
+    if (width < 760) return 2;
+    return Math.max(2, Math.min(6, Math.floor((width + GRID_GAP) / 260)));
+  }
   if (width < 380) return 1;
   if (width < 560) return 2;
   // Aim for ~190–230px cards, scaling smoothly up to 8 columns on ultrawide displays
@@ -48,6 +55,7 @@ function computeColumns(width: number): number {
 }
 
 export function VirtualGallery({
+  modality = "image",
   items,
   selectedIds,
   activeItemId,
@@ -89,13 +97,14 @@ export function VirtualGallery({
     return () => observer.disconnect();
   }, [items.length]);
 
-  const columns = useMemo(() => computeColumns(contentWidth), [contentWidth]);
+  const columns = useMemo(() => computeColumns(contentWidth, modality), [contentWidth, modality]);
 
   const estimatedRowHeight = useMemo(() => {
     const usableWidth = Math.max(160, contentWidth);
     const cardWidth = (usableWidth - GRID_GAP * (columns - 1)) / columns;
-    return Math.ceil(cardWidth + CARD_FOOTER_HEIGHT + GRID_GAP);
-  }, [contentWidth, columns]);
+    const mediaHeight = modality === "video" ? cardWidth * (9 / 16) : cardWidth;
+    return Math.ceil(mediaHeight + CARD_FOOTER_HEIGHT + GRID_GAP);
+  }, [contentWidth, columns, modality]);
 
   const rowCount = Math.ceil(items.length / columns);
   const virtualizer = useVirtualizer({
@@ -111,6 +120,7 @@ export function VirtualGallery({
   }, [columns, estimatedRowHeight, virtualizer]);
 
   const bgMenuProps = {
+    modality,
     itemsCount: items.length,
     selectedCount: selectedIds.size,
     importing,
@@ -164,7 +174,21 @@ export function VirtualGallery({
                   const isSelected = selectedIds.has(item.id);
                   const isMultiSelected = isSelected && selectedIds.size > 1;
                   const bulkTargetIds = isMultiSelected ? Array.from(selectedIds) : [item.id];
-                  return (
+                  return item.media_type === "video" ? (
+                    <VideoGalleryCard
+                      key={item.id}
+                      item={item}
+                      isSelected={isSelected}
+                      isActive={activeItemId === item.id}
+                      isMultiSelected={isMultiSelected}
+                      bulkTargetIds={bulkTargetIds}
+                      imageRevision={imageRevisions?.[item.id] ?? 0}
+                      onSelect={onSelect}
+                      onPlayVideo={(clip) => onOpenPhoto(clip, "view")}
+                      onToggleExclude={onToggleExclude}
+                      onDeleteItems={onDeleteItems}
+                    />
+                  ) : (
                     <GalleryPhotoCard
                       key={item.id}
                       item={item}

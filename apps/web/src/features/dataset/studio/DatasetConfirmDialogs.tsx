@@ -13,9 +13,16 @@ import {
 import { CreateDatasetDialog } from "@/features/dataset/CreateDatasetDialog";
 import { EditDatasetDialog, type PendingImportSetup } from "@/features/dataset/EditDatasetDialog";
 import type { DatasetSummary, DatasetUpdate } from "@/lib/api";
-import { ACCEPTED_MEDIA_TYPES, fromFileList, type UploadFileEntry } from "@/lib/file-drop";
+import { acceptedMediaTypesForModality, fromFileList, type UploadFileEntry } from "@/lib/file-drop";
 
-export function DatasetDragOverlay({ activeDatasetName }: { activeDatasetName: string | null }) {
+export function DatasetDragOverlay({
+  activeDatasetName,
+  modality = "image",
+}: {
+  activeDatasetName: string | null;
+  modality?: "image" | "video";
+}) {
+  const isVideo = modality === "video";
   return (
     <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-background/90 p-6 text-center backdrop-blur-sm">
       <div className="flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary">
@@ -28,7 +35,9 @@ export function DatasetDragOverlay({ activeDatasetName }: { activeDatasetName: s
       </div>
       <p className="max-w-sm text-xs text-muted-foreground">
         {activeDatasetName
-          ? "Photos, folders, or archives (.zip, .tar.gz) · sidecar .txt captions are imported automatically"
+          ? isVideo
+            ? "Video clips (.mp4, .mov, .mkv, .webm), folders, or archives (.zip, .tar.gz) · sidecar .txt captions are imported automatically"
+            : "Photos, folders, or archives (.zip, .tar.gz) · sidecar .txt captions are imported automatically"
           : "LoRA Studio exports (.zip with manifest), Kohya/HuggingFace packs, or photo folders"}
       </p>
     </div>
@@ -37,6 +46,7 @@ export function DatasetDragOverlay({ activeDatasetName }: { activeDatasetName: s
 
 interface DatasetConfirmDialogsProps {
   activeDatasetName: string | null;
+  activeDatasetModality?: "image" | "video";
   createOpen: boolean;
   onCreateOpenChange: (open: boolean) => void;
   onCreateDataset: (payload: {
@@ -44,6 +54,7 @@ interface DatasetConfirmDialogsProps {
     trigger_word: string;
     target_resolution: number;
     description: string;
+    modality: "image" | "video";
   }) => Promise<void>;
   editDatasetTarget: DatasetSummary | null;
   onDismissEditDataset: () => void;
@@ -73,6 +84,7 @@ interface DatasetConfirmDialogsProps {
 
 export function DatasetConfirmDialogs({
   activeDatasetName,
+  activeDatasetModality = "image",
   createOpen,
   onCreateOpenChange,
   onCreateDataset,
@@ -98,6 +110,11 @@ export function DatasetConfirmDialogs({
   children,
 }: DatasetConfirmDialogsProps) {
   const deleteCount = deleteItemTargets?.length ?? 0;
+  const isVideo = activeDatasetModality === "video";
+  const singularItem = isVideo ? "clip" : "image";
+  const pluralItem = isVideo ? "clips" : "images";
+  const singularCap = isVideo ? "Clip" : "Image";
+  const pluralCap = isVideo ? "Clips" : "Images";
 
   return (
     <>
@@ -155,10 +172,12 @@ export function DatasetConfirmDialogs({
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Remove {deleteCount} {deleteCount === 1 ? "image" : "images"}?
+              Remove {deleteCount} {deleteCount === 1 ? singularItem : pluralItem}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {deleteCount === 1 ? "This image and its caption" : "These images and their captions"}{" "}
+              {deleteCount === 1
+                ? `This ${singularItem} and its caption`
+                : `These ${pluralItem} and their captions`}{" "}
               will be removed from &ldquo;{activeDatasetName}&rdquo;.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -169,7 +188,7 @@ export function DatasetConfirmDialogs({
               size="sm"
               onClick={() => void onConfirmDeleteItems()}
             >
-              Remove {deleteCount === 1 ? "Image" : "Images"}
+              Remove {deleteCount === 1 ? singularCap : pluralCap}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -178,7 +197,7 @@ export function DatasetConfirmDialogs({
       <input
         ref={fileInputRef}
         type="file"
-        accept={ACCEPTED_MEDIA_TYPES}
+        accept={acceptedMediaTypesForModality(activeDatasetModality)}
         multiple
         className="hidden"
         onChange={(e) => {

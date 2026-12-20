@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, FolderKanban, Image } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Film, FolderKanban, Image } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,7 +54,11 @@ export function ProjectHeaderBreadcrumb({
             />
           }
         >
-          <Image className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+          {activeProject?.modality === "video" ? (
+            <Film className="size-3.5 shrink-0 text-violet-500" aria-hidden="true" />
+          ) : (
+            <Image className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+          )}
           <span className="truncate">{displayName}</span>
           <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden="true" />
         </DropdownMenuTrigger>
@@ -69,8 +73,15 @@ export function ProjectHeaderBreadcrumb({
                   onClick={() => onSelectProject(project.id)}
                   className="flex items-center justify-between gap-2 text-xs"
                 >
-                  <span className={`min-w-0 flex-1 truncate ${active ? "font-semibold" : ""}`}>
-                    {project.name}
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                    {project.modality === "video" ? (
+                      <Film className="size-3 shrink-0 text-violet-500" aria-hidden="true" />
+                    ) : (
+                      <Image className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    )}
+                    <span className={`min-w-0 truncate ${active ? "font-semibold" : ""}`}>
+                      {project.name}
+                    </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5">
                     <span className="text-[11px] tabular-nums text-muted-foreground">

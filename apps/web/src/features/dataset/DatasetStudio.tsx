@@ -4,6 +4,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { DatasetInspector, type InspectorTab } from "@/features/dataset/DatasetInspector";
 import { DatasetModalsHost } from "@/features/dataset/DatasetModalsHost";
 import { DatasetSidebar } from "@/features/dataset/DatasetSidebar";
+import { VideoPreviewDialog } from "@/features/dataset/gallery/VideoPreviewDialog";
 import {
   DatasetConfirmDialogs,
   DatasetDragOverlay,
@@ -23,7 +24,7 @@ import { useDatasetSelection } from "@/features/dataset/studio/useDatasetSelecti
 import type { PhotoOpenMode } from "@/features/dataset/VirtualGallery";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useMediaQuery } from "@/hooks/use-mobile";
-import type { DatasetSummary } from "@/lib/api";
+import type { DatasetItem, DatasetSummary } from "@/lib/api";
 import { type DatasetViewMode, projectRoute, type StudioRoute } from "@/lib/router";
 import { readStoredEnum, UI_STORAGE_KEYS } from "@/lib/ui-state";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
@@ -66,6 +67,7 @@ export function DatasetStudio({
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [inspectorSheetOpen, setInspectorSheetOpen] = useState(false);
+  const [previewVideoItem, setPreviewVideoItem] = useState<DatasetItem | null>(null);
 
   const isGalleryView = !routeItemId;
   const onPruneSelectionRef = useRef<((validIds: Set<string>) => void) | null>(null);
@@ -384,7 +386,14 @@ export function DatasetStudio({
       onToggleTagFilter={handleToggleTagFilter}
       undoStatus={data.undoStatus}
       onUndoBatch={mutations.handleUndoBatch}
-      onOpenPhoto={navigateToPhoto}
+      onOpenPhoto={(itemId, mode) => {
+        const target = data.allItemsById.get(itemId);
+        if (target?.media_type === "video") {
+          setPreviewVideoItem(target);
+        } else {
+          navigateToPhoto(itemId, mode);
+        }
+      }}
       onUpscaleItem={(id) => modalState.openUpscale([id])}
       onToggleExclude={mutations.handleToggleExclude}
       onRevertOriginal={(id) =>
@@ -403,7 +412,10 @@ export function DatasetStudio({
       {...importState.dragHandlers}
     >
       {importState.isDragging && (
-        <DatasetDragOverlay activeDatasetName={data.activeDataset?.name ?? null} />
+        <DatasetDragOverlay
+          activeDatasetName={data.activeDataset?.name ?? null}
+          modality={data.activeDataset?.modality}
+        />
       )}
 
       <DatasetToolbar
@@ -507,7 +519,13 @@ export function DatasetStudio({
             hasActiveFilters={hasActiveFilters}
             onClearFilters={() => data.resetFilters(true)}
             onSelect={selection.handleSelect}
-            onOpenPhoto={(item, mode) => navigateToPhoto(item.id, mode)}
+            onOpenPhoto={(item, mode) => {
+              if (item.media_type === "video") {
+                setPreviewVideoItem(item);
+              } else {
+                navigateToPhoto(item.id, mode);
+              }
+            }}
             onToggleExclude={(item) => void mutations.handleToggleExclude(item)}
             onTransformImage={(id, req) => void mutations.handleTransformImage(id, req)}
             onAutotagItems={(ids) => modalState.openAutotag(ids.length > 0 ? ids : null)}
@@ -559,6 +577,7 @@ export function DatasetStudio({
       dialogsAndModals={
         <DatasetConfirmDialogs
           activeDatasetName={data.activeDataset?.name ?? null}
+          activeDatasetModality={data.activeDataset?.modality}
           createOpen={modalState.createOpen}
           onCreateOpenChange={modalState.setCreateOpen}
           onCreateDataset={mutations.handleCreateDataset}
@@ -583,6 +602,15 @@ export function DatasetStudio({
           onImportCollectionEntries={importState.handleImportCollectionEntries}
         >
           {modalsHostNode}
+          <VideoPreviewDialog
+            item={
+              previewVideoItem
+                ? (data.allItemsById.get(previewVideoItem.id) ?? previewVideoItem)
+                : null
+            }
+            imageRevision={previewVideoItem ? (data.imageRevisions[previewVideoItem.id] ?? 0) : 0}
+            onClose={() => setPreviewVideoItem(null)}
+          />
         </DatasetConfirmDialogs>
       }
     />
