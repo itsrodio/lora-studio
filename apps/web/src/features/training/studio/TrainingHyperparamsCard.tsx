@@ -1,4 +1,5 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Field,
@@ -17,7 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { OptionCapability, TrainingConfig } from "@/lib/api";
+import type { HardwareProfile, OptionCapability, TrainingConfig } from "@/lib/api";
 import { DTYPE_OPTIONS, OPTIMIZER_OPTIONS, STEP_PRESETS } from "./trainingConfigHelpers";
 
 interface CapabilitySelectFieldProps<T extends string> {
@@ -92,6 +93,7 @@ interface TrainingHyperparamsCardProps {
   setConfig: Dispatch<SetStateAction<TrainingConfig>>;
   recommendedSteps: number;
   hideUnsupported: boolean;
+  hardware?: HardwareProfile;
   effectiveOptimizer: NonNullable<TrainingConfig["optimizer"]>;
   effectiveDtype: NonNullable<TrainingConfig["dtype"]>;
   visibleOptimizers: Array<{ value: NonNullable<TrainingConfig["optimizer"]>; label: string }>;
@@ -108,6 +110,7 @@ export function TrainingHyperparamsCard({
   setConfig,
   recommendedSteps,
   hideUnsupported,
+  hardware,
   effectiveOptimizer,
   effectiveDtype,
   visibleOptimizers,
@@ -118,6 +121,25 @@ export function TrainingHyperparamsCard({
   selectedDtypeCap,
   headerNotice,
 }: TrainingHyperparamsCardProps) {
+  const autoManageMemory =
+    hideUnsupported &&
+    Boolean(hardware) &&
+    (hardware?.gpu_vendor === "cpu" ||
+      (hardware?.gpu_vendor !== "apple" &&
+        (hardware?.vram_total_mb ?? 0) > 0 &&
+        (hardware?.vram_total_mb ?? 0) < 14.5 * 1024) ||
+      (hardware?.gpu_vendor === "apple" &&
+        (hardware?.ram_total_mb ?? 0) > 0 &&
+        (hardware?.ram_total_mb ?? 0) < 32 * 1024));
+
+  const dryRunToggle = {
+    id: "opt-dry-run",
+    label: "Dry-Run Verification",
+    description: "Test crop export, YAML generation, and telemetry without GPU training.",
+    checked: Boolean(config.dry_run),
+    onChange: (checked: boolean) => setConfig((c) => ({ ...c, dry_run: checked })),
+  };
+
   const memoryToggles: ReadonlyArray<{
     id: string;
     label: string;
@@ -146,13 +168,7 @@ export function TrainingHyperparamsCard({
       checked: Boolean(config.gradient_checkpointing),
       onChange: (checked) => setConfig((c) => ({ ...c, gradient_checkpointing: checked })),
     },
-    {
-      id: "opt-dry-run",
-      label: "Dry-Run Verification",
-      description: "Test crop export, YAML generation, and telemetry without GPU training.",
-      checked: Boolean(config.dry_run),
-      onChange: (checked) => setConfig((c) => ({ ...c, dry_run: checked })),
-    },
+    dryRunToggle,
   ];
 
   return (
@@ -182,6 +198,11 @@ export function TrainingHyperparamsCard({
                 value={config.lora_rank ?? 16}
                 onChange={(e) => setConfig((c) => ({ ...c, lora_rank: Number(e.target.value) }))}
               />
+              {autoManageMemory && (config.lora_rank ?? 16) > 32 && (
+                <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400">
+                  Rank &gt;32 increases VRAM usage on ≤12 GB rigs.
+                </p>
+              )}
             </Field>
 
             <Field>
@@ -299,24 +320,75 @@ export function TrainingHyperparamsCard({
 
           <FieldSeparator />
 
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            {memoryToggles.map((toggle) => (
-              <Field key={toggle.id} orientation="horizontal" className="justify-between gap-3">
+          {autoManageMemory ? (
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <div className="space-y-1.5 rounded-lg border border-border/80 bg-muted/30 px-3 py-2.5">
+                <p className="text-xs font-medium text-foreground">
+                  Memory optimizations auto-managed
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {config.quantize && (
+                    <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
+                      Quantize
+                    </Badge>
+                  )}
+                  {config.low_vram && (
+                    <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
+                      Low-VRAM offload
+                    </Badge>
+                  )}
+                  {config.gradient_checkpointing && (
+                    <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
+                      Gradient checkpointing
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  Protected by Smart Filter for detected hardware — switch to Advanced Mode in
+                  Settings to override.
+                </p>
+              </div>
+              <Field
+                key={dryRunToggle.id}
+                orientation="horizontal"
+                className="justify-between gap-3 self-center"
+              >
                 <FieldContent>
-                  <FieldLabel htmlFor={toggle.id} className="text-xs font-medium">
-                    {toggle.label}
+                  <FieldLabel htmlFor={dryRunToggle.id} className="text-xs font-medium">
+                    {dryRunToggle.label}
                   </FieldLabel>
-                  <FieldDescription className="text-xs">{toggle.description}</FieldDescription>
+                  <FieldDescription className="text-xs">
+                    {dryRunToggle.description}
+                  </FieldDescription>
                 </FieldContent>
                 <Switch
-                  id={toggle.id}
+                  id={dryRunToggle.id}
                   size="sm"
-                  checked={toggle.checked}
-                  onCheckedChange={toggle.onChange}
+                  checked={dryRunToggle.checked}
+                  onCheckedChange={dryRunToggle.onChange}
                 />
               </Field>
-            ))}
-          </div>
+            </div>
+          ) : (
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              {memoryToggles.map((toggle) => (
+                <Field key={toggle.id} orientation="horizontal" className="justify-between gap-3">
+                  <FieldContent>
+                    <FieldLabel htmlFor={toggle.id} className="text-xs font-medium">
+                      {toggle.label}
+                    </FieldLabel>
+                    <FieldDescription className="text-xs">{toggle.description}</FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id={toggle.id}
+                    size="sm"
+                    checked={toggle.checked}
+                    onCheckedChange={toggle.onChange}
+                  />
+                </Field>
+              ))}
+            </div>
+          )}
         </FieldGroup>
       </CardContent>
     </Card>

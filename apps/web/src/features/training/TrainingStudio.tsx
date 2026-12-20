@@ -98,6 +98,24 @@ export function TrainingStudio({
       ? studio.preflight.can_start
       : Boolean(selectedDataset && selectedDataset.tagged_count > 0);
   const isRemoteTarget = studio.config.engine === "remote";
+  const isAppleGpu = caps.capabilities?.hardware.gpu_vendor === "apple";
+  const showEnginePath =
+    (!caps.effectiveHideUnsupported || Boolean(studio.config.ai_toolkit_path?.trim())) &&
+    !isRemoteTarget &&
+    !isAppleGpu;
+  const hw = caps.capabilities?.hardware;
+  const autoManagedMemoryCount =
+    caps.effectiveHideUnsupported &&
+    hw &&
+    (hw.gpu_vendor === "cpu" ||
+      (hw.gpu_vendor !== "apple" && hw.vram_total_mb > 0 && hw.vram_total_mb < 14.5 * 1024) ||
+      (hw.gpu_vendor === "apple" && hw.ram_total_mb > 0 && hw.ram_total_mb < 32 * 1024))
+      ? 3
+      : 0;
+  const samplesHiddenCount =
+    caps.filteredPreviewModes.hiddenCount +
+    (caps.effectiveHideUnsupported && !showEnginePath && !isRemoteTarget && !isAppleGpu ? 1 : 0);
+  const samplesUnsupportedCount = caps.filteredPreviewModes.unsupportedCount;
   const remoteGpu = remoteStatus?.probe?.gpus?.[0];
   const availableVramMb = isRemoteTarget
     ? (remoteGpu?.vram_total_mb ?? 0)
@@ -201,6 +219,7 @@ export function TrainingStudio({
                   effectiveBaseModel={caps.effectiveBaseModel}
                   effectiveDtype={caps.effectiveDtype}
                   effectiveOptimizer={caps.effectiveOptimizer}
+                  effectivePreviewMode={caps.effectivePreviewMode}
                   config={studio.config}
                   visiblePresets={caps.filteredPresets.visible}
                   activePresetId={studio.activePresetId}
@@ -250,12 +269,14 @@ export function TrainingStudio({
                   config={studio.config}
                   effectiveOptimizer={caps.effectiveOptimizer}
                   effectiveDtype={caps.effectiveDtype}
+                  effectivePreviewMode={caps.effectivePreviewMode}
                 >
                   <TrainingHyperparamsCard
                     config={studio.config}
                     setConfig={studio.setConfig}
                     recommendedSteps={recommendedSteps}
-                    hideUnsupported={caps.hideUnsupported}
+                    hideUnsupported={caps.effectiveHideUnsupported}
+                    hardware={caps.capabilities?.hardware}
                     effectiveOptimizer={caps.effectiveOptimizer}
                     effectiveDtype={caps.effectiveDtype}
                     visibleOptimizers={caps.filteredOptimizers.visible}
@@ -269,9 +290,11 @@ export function TrainingStudio({
                         <HardwareFilterNotice
                           variant="inline"
                           hardware={caps.capabilities?.hardware}
-                          hideUnsupported={caps.hideUnsupported}
+                          hideUnsupported={caps.effectiveHideUnsupported}
                           hiddenCount={
-                            caps.filteredOptimizers.hiddenCount + caps.filteredDtypes.hiddenCount
+                            caps.filteredOptimizers.hiddenCount +
+                            caps.filteredDtypes.hiddenCount +
+                            autoManagedMemoryCount
                           }
                           unsupportedCount={
                             caps.filteredOptimizers.unsupportedCount +
@@ -291,6 +314,24 @@ export function TrainingStudio({
                     customPromptsText={studio.customPromptsText}
                     onPromptsChange={studio.setCustomPromptsText}
                     defaultToolkitPath={studio.presetsData?.ai_toolkit_path}
+                    hideUnsupported={caps.effectiveHideUnsupported}
+                    effectivePreviewMode={caps.effectivePreviewMode}
+                    visiblePreviewModes={caps.filteredPreviewModes.visible}
+                    previewModeCapMap={caps.previewModeCapMap}
+                    selectedPreviewModeCap={caps.selectedPreviewModeCap}
+                    showEnginePath={showEnginePath}
+                    headerNotice={
+                      studio.config.engine !== "remote" ? (
+                        <HardwareFilterNotice
+                          variant="inline"
+                          hardware={caps.capabilities?.hardware}
+                          hideUnsupported={caps.effectiveHideUnsupported}
+                          hiddenCount={samplesHiddenCount}
+                          unsupportedCount={samplesUnsupportedCount}
+                          onOpenSettings={onOpenSettings}
+                        />
+                      ) : undefined
+                    }
                   />
                 </TrainingAdvancedSection>
               </div>

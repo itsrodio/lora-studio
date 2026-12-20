@@ -10081,6 +10081,13 @@
             "type": "array",
             "title": "Optimizers"
           },
+          "preview_modes": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCapability"
+            },
+            "type": "array",
+            "title": "Preview Modes"
+          },
           "profiles": {
             "items": {
               "$ref": "#/components/schemas/TrainingProfilePreset"

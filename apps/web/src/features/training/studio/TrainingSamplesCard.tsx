@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { TrainingConfig, TrainingPreviewMode } from "@/lib/api";
+import type { OptionCapability, TrainingConfig, TrainingPreviewMode } from "@/lib/api";
 import {
   CHECKPOINT_COUNT_PRESETS,
   computeCheckpointSchedule,
@@ -27,6 +27,17 @@ interface TrainingSamplesCardProps {
   customPromptsText: string | null;
   onPromptsChange: (value: string | null) => void;
   defaultToolkitPath?: string | null;
+  hideUnsupported: boolean;
+  effectivePreviewMode: TrainingPreviewMode;
+  visiblePreviewModes: ReadonlyArray<{
+    value: TrainingPreviewMode;
+    label: string;
+    description: string;
+  }>;
+  previewModeCapMap: Map<string, OptionCapability>;
+  selectedPreviewModeCap?: OptionCapability;
+  showEnginePath: boolean;
+  headerNotice?: ReactNode;
 }
 
 export function TrainingSamplesCard({
@@ -37,10 +48,17 @@ export function TrainingSamplesCard({
   customPromptsText,
   onPromptsChange,
   defaultToolkitPath,
+  hideUnsupported,
+  effectivePreviewMode,
+  visiblePreviewModes,
+  previewModeCapMap,
+  selectedPreviewModeCap,
+  showEnginePath,
+  headerNotice,
 }: TrainingSamplesCardProps) {
-  const previewMode: TrainingPreviewMode = config.preview_mode ?? "post_training";
   const selectedModeMeta =
-    PREVIEW_MODE_OPTIONS.find((opt) => opt.value === previewMode) ?? PREVIEW_MODE_OPTIONS[0];
+    PREVIEW_MODE_OPTIONS.find((opt) => opt.value === effectivePreviewMode) ??
+    PREVIEW_MODE_OPTIONS[0];
   const recommendedCount = recommendCheckpointCount(datasetItemCount, config.steps ?? 1000);
   const currentCount = config.checkpoint_count ?? recommendedCount;
   const schedule = computeCheckpointSchedule(
@@ -53,7 +71,12 @@ export function TrainingSamplesCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Checkpoints, Previews &amp; Engine</CardTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-sm">
+            {showEnginePath ? "Checkpoints, Previews & Engine" : "Checkpoints & Previews"}
+          </CardTitle>
+          {headerNotice}
+        </div>
         <CardDescription className="text-xs">
           Choose when preview images/videos are generated and how many intermediate LoRA checkpoints
           to keep for comparison and export.
@@ -67,7 +90,8 @@ export function TrainingSamplesCard({
                 Validation Preview Mode
               </FieldLabel>
               <Select
-                value={previewMode}
+                value={effectivePreviewMode}
+                disabled={hideUnsupported && visiblePreviewModes.length <= 1}
                 onValueChange={(val) => {
                   if (val) {
                     setConfig((c) => ({ ...c, preview_mode: val as TrainingPreviewMode }));
@@ -78,13 +102,34 @@ export function TrainingSamplesCard({
                   <SelectValue>{selectedModeMeta.label}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {PREVIEW_MODE_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
+                  {visiblePreviewModes.map((opt) => {
+                    const cap = previewModeCapMap.get(opt.value);
+                    const tag =
+                      cap?.support === "unsupported"
+                        ? " · Unsupported"
+                        : cap?.support === "warning"
+                          ? " · Tight VRAM"
+                          : "";
+                    return (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                        {tag}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
+              {selectedPreviewModeCap?.reason && (
+                <p
+                  className={`text-[11px] leading-snug ${
+                    selectedPreviewModeCap.support === "unsupported"
+                      ? "text-destructive"
+                      : "text-amber-600 dark:text-amber-400"
+                  }`}
+                >
+                  {selectedPreviewModeCap.reason}
+                </p>
+              )}
               <FieldDescription className="text-[11px]">
                 {selectedModeMeta.description}
               </FieldDescription>
@@ -140,7 +185,7 @@ export function TrainingSamplesCard({
               <FieldDescription className="text-[11px]">
                 Saves every {schedule.saveEvery} steps · Keeps all {schedule.plannedSteps.length}{" "}
                 checkpoint{schedule.plannedSteps.length === 1 ? "" : "s"} ({stepsLabel}).
-                {previewMode === "during" ? " Live previews run at the same steps." : ""}
+                {effectivePreviewMode === "during" ? " Live previews run at the same steps." : ""}
               </FieldDescription>
             </Field>
           </div>
@@ -148,7 +193,7 @@ export function TrainingSamplesCard({
           <Field>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <FieldLabel htmlFor="train-prompts" className="text-xs">
-                {previewMode === "during"
+                {effectivePreviewMode === "during"
                   ? "Validation Sample Prompts (one per line)"
                   : "Default Comparison Prompts (editable after training)"}
               </FieldLabel>
@@ -189,21 +234,23 @@ export function TrainingSamplesCard({
             )}
           </Field>
 
-          <Field>
-            <FieldLabel htmlFor="train-toolkit-path" className="text-xs">
-              Custom ostris/ai-toolkit Path (optional)
-            </FieldLabel>
-            <Input
-              id="train-toolkit-path"
-              type="text"
-              value={config.ai_toolkit_path ?? ""}
-              onChange={(e) =>
-                setConfig((c) => ({ ...c, ai_toolkit_path: e.target.value || undefined }))
-              }
-              placeholder={defaultToolkitPath ?? "C:\\ml\\ai-toolkit"}
-              className="font-mono text-xs"
-            />
-          </Field>
+          {showEnginePath && (
+            <Field>
+              <FieldLabel htmlFor="train-toolkit-path" className="text-xs">
+                Custom ostris/ai-toolkit Path (optional)
+              </FieldLabel>
+              <Input
+                id="train-toolkit-path"
+                type="text"
+                value={config.ai_toolkit_path ?? ""}
+                onChange={(e) =>
+                  setConfig((c) => ({ ...c, ai_toolkit_path: e.target.value || undefined }))
+                }
+                placeholder={defaultToolkitPath ?? "C:\\ml\\ai-toolkit"}
+                className="font-mono text-xs"
+              />
+            </Field>
+          )}
         </FieldGroup>
       </CardContent>
     </Card>

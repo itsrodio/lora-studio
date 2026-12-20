@@ -3928,6 +3928,8 @@ export interface components {
             dtypes?: components["schemas"]["OptionCapability"][];
             /** Optimizers */
             optimizers?: components["schemas"]["OptionCapability"][];
+            /** Preview Modes */
+            preview_modes?: components["schemas"]["OptionCapability"][];
             /** Profiles */
             profiles?: components["schemas"]["TrainingProfilePreset"][];
         };

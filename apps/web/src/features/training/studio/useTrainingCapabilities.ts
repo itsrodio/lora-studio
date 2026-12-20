@@ -23,6 +23,7 @@ import {
   applyProfileToConfig,
   DTYPE_OPTIONS,
   OPTIMIZER_OPTIONS,
+  PREVIEW_MODE_OPTIONS,
   resolveCustomModelArch,
 } from "./trainingConfigHelpers";
 
@@ -103,6 +104,10 @@ export function useTrainingCapabilities({
     () => indexCapabilities(isRemoteTarget ? undefined : capabilities?.training.optimizers),
     [capabilities, isRemoteTarget],
   );
+  const previewModeCapMap = useMemo(
+    () => indexCapabilities(isRemoteTarget ? undefined : capabilities?.training.preview_modes),
+    [capabilities, isRemoteTarget],
+  );
 
   const filteredModels = useMemo(() => {
     const modalityModels = (presetsData?.models ?? []).filter((m) => {
@@ -128,6 +133,12 @@ export function useTrainingCapabilities({
     [effectiveHideUnsupported, optimizerCapMap],
   );
 
+  const filteredPreviewModes = useMemo(
+    () =>
+      filterOptionsByCapability(PREVIEW_MODE_OPTIONS, previewModeCapMap, effectiveHideUnsupported),
+    [effectiveHideUnsupported, previewModeCapMap],
+  );
+
   const effectiveBaseModel = (
     filteredModels.visible.length === 0 ||
     filteredModels.visible.some((m) => m.id === config.base_model)
@@ -149,6 +160,14 @@ export function useTrainingCapabilities({
         "adamw8bit")
   ) as NonNullable<TrainingConfig["optimizer"]>;
 
+  const effectivePreviewMode = (
+    filteredPreviewModes.visible.some((m) => m.value === (config.preview_mode ?? "post_training"))
+      ? (config.preview_mode ?? "post_training")
+      : (pickRecommendedOption(filteredPreviewModes.visible, previewModeCapMap) ??
+        config.preview_mode ??
+        "post_training")
+  ) as NonNullable<TrainingConfig["preview_mode"]>;
+
   const effectiveCustomModelArch =
     effectiveBaseModel === "custom"
       ? resolveCustomModelArch(config.custom_model_arch, modality)
@@ -161,28 +180,40 @@ export function useTrainingCapabilities({
       custom_model_arch: effectiveCustomModelArch,
       dtype: effectiveDtype,
       optimizer: effectiveOptimizer,
+      preview_mode: effectivePreviewMode,
     }),
-    [config, effectiveBaseModel, effectiveCustomModelArch, effectiveDtype, effectiveOptimizer],
+    [
+      config,
+      effectiveBaseModel,
+      effectiveCustomModelArch,
+      effectiveDtype,
+      effectiveOptimizer,
+      effectivePreviewMode,
+    ],
   );
 
   const selectedModelCap = baseModelCapMap.get(effectiveBaseModel);
   const selectedDtypeCap = dtypeCapMap.get(effectiveDtype);
   const selectedOptimizerCap = optimizerCapMap.get(effectiveOptimizer);
+  const selectedPreviewModeCap = previewModeCapMap.get(effectivePreviewMode);
 
   const totalHiddenCount =
     filteredModels.hiddenCount +
     filteredPresets.hiddenCount +
     filteredDtypes.hiddenCount +
-    filteredOptimizers.hiddenCount;
+    filteredOptimizers.hiddenCount +
+    filteredPreviewModes.hiddenCount;
   const totalUnsupportedCount =
     filteredModels.unsupportedCount +
     filteredPresets.unsupportedCount +
     filteredDtypes.unsupportedCount +
-    filteredOptimizers.unsupportedCount;
+    filteredOptimizers.unsupportedCount +
+    filteredPreviewModes.unsupportedCount;
 
   return {
     capabilities,
     hideUnsupported,
+    effectiveHideUnsupported,
     qualityTier,
     activeTrainingProfile,
     handleQualityTierChange,
@@ -190,17 +221,21 @@ export function useTrainingCapabilities({
     presetCapMap,
     dtypeCapMap,
     optimizerCapMap,
+    previewModeCapMap,
     filteredModels,
     filteredPresets,
     filteredDtypes,
     filteredOptimizers,
+    filteredPreviewModes,
     effectiveBaseModel,
     effectiveDtype,
     effectiveOptimizer,
+    effectivePreviewMode,
     effectiveConfig,
     selectedModelCap,
     selectedDtypeCap,
     selectedOptimizerCap,
+    selectedPreviewModeCap,
     totalHiddenCount,
     totalUnsupportedCount,
   };

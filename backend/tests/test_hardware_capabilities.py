@@ -113,6 +113,12 @@ def test_hardware_capabilities_cpu_only_profile() -> None:
     assert all(
         m.support == "unsupported" and m.reason_code == "no_gpu" for m in train_models.values()
     )
+    cpu_preview = _by_id(caps.training.preview_modes)
+    assert cpu_preview["post_training"].support == "supported"
+    assert cpu_preview["post_training"].recommended is True
+    assert cpu_preview["off"].support == "supported"
+    assert cpu_preview["during"].support == "unsupported"
+    assert cpu_preview["during"].reason_code == "no_gpu"
 
 
 def test_per_model_vlm_quantizations_prevent_broken_combos() -> None:
@@ -162,6 +168,13 @@ def test_per_model_vlm_quantizations_prevent_broken_combos() -> None:
     assert train_opts["adamw8bit"].support == "supported"
     assert train_opts["adamw"].support == "unsupported"
     assert train_opts["prodigy"].support == "unsupported"
+
+    train_preview_8gb = _by_id(caps_8gb.training.preview_modes)
+    assert train_preview_8gb["post_training"].support == "supported"
+    assert train_preview_8gb["post_training"].recommended is True
+    assert train_preview_8gb["off"].support == "supported"
+    assert train_preview_8gb["during"].support == "unsupported"
+    assert train_preview_8gb["during"].reason_code == "insufficient_vram"
 
     # Speed / Quality profiles squeeze max quality out of 8 GB rig
     at_profiles = {p.tier: p for p in caps_8gb.dataset.autotag_profiles}
@@ -215,6 +228,12 @@ def test_hardware_capabilities_non_bf16_turing_and_24gb_studio() -> None:
     assert all(m.support == "supported" for m in studio_caps.training.base_models)
     assert all(p.support == "supported" for p in studio_caps.training.vram_presets)
 
+    studio_preview = _by_id(studio_caps.training.preview_modes)
+    assert studio_preview["during"].support == "supported"
+    assert studio_preview["during"].recommended is True
+    assert studio_preview["post_training"].support == "supported"
+    assert studio_preview["off"].support == "supported"
+
     # Studio Max Quality picks unquantized FLUX.1-dev rank 32 and full bf16 Qwen2.5-VL-7B!
     tr_profiles = {p.tier: p for p in studio_caps.training.profiles}
     assert tr_profiles["quality"].base_model == "flux-dev"
@@ -249,3 +268,66 @@ def test_capabilities_endpoint_and_advanced_mode_setting_persistence(client: Tes
     caps_after = client.get("/api/system/capabilities")
     assert caps_after.status_code == 200
     assert caps_after.json()["hide_unsupported_options"] is False
+
+
+def test_training_preview_modes_12gb_16gb_and_apple_silicon() -> None:
+    caps_12gb = build_hardware_capabilities(
+        _make_sys_info(
+            gpu_name="NVIDIA GeForce RTX 3060", vram_mb=12288, ram_mb=32768, tier="12gb"
+        ),
+        hide_unsupported_options=True,
+    )
+    p12 = _by_id(caps_12gb.training.preview_modes)
+    assert p12["post_training"].recommended is True
+    assert p12["during"].support == "unsupported"
+    assert p12["during"].reason_code == "irrational"
+
+    caps_16gb = build_hardware_capabilities(
+        _make_sys_info(
+            gpu_name="NVIDIA GeForce RTX 4060 Ti", vram_mb=16384, ram_mb=32768, tier="16gb"
+        ),
+        hide_unsupported_options=True,
+    )
+    p16 = _by_id(caps_16gb.training.preview_modes)
+    assert p16["during"].support == "supported"
+    assert p16["during"].recommended is True
+    assert p16["post_training"].support == "supported"
+
+    def _apple_info(ram_mb: int) -> SystemInfoResponse:
+        return SystemInfoResponse(
+            gpus=[
+                GpuInfo(
+                    index=0,
+                    vendor="apple",
+                    name="Apple M3",
+                    vram_total_mb=int(ram_mb * 0.75),
+                    vram_used_mb=1024,
+                    vram_free_mb=int(ram_mb * 0.75) - 1024,
+                    supports_bf16=True,
+                )
+            ],
+            gpu_error=None,
+            cpu=CpuInfo(physical_cores=10, logical_cores=10, usage_pct=5.0),
+            memory=MemoryInfo(
+                total_mb=ram_mb, used_mb=2048, available_mb=ram_mb - 2048, usage_pct=10.0
+            ),
+            environment=EnvironmentInfo(
+                os_name="Darwin", os_version="24.0", python_version="3.14.0"
+            ),
+            recommended_vram_tier="16gb" if ram_mb >= 24576 else "12gb",
+            timestamp="2026-12-20T12:00:00Z",
+        )
+
+    p_m16 = _by_id(build_hardware_capabilities(_apple_info(16384)).training.preview_modes)
+    assert p_m16["post_training"].recommended is True
+    assert p_m16["during"].support == "unsupported"
+    assert p_m16["during"].reason_code == "insufficient_ram"
+
+    p_m24 = _by_id(build_hardware_capabilities(_apple_info(24576)).training.preview_modes)
+    assert p_m24["post_training"].recommended is True
+    assert p_m24["during"].support == "warning"
+    assert p_m24["during"].reason_code == "insufficient_ram"
+
+    p_m36 = _by_id(build_hardware_capabilities(_apple_info(36864)).training.preview_modes)
+    assert p_m36["during"].support == "supported"
+    assert p_m36["during"].recommended is True
