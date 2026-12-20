@@ -19,7 +19,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
 import { api, type DuplicateGroup, type DuplicatesResponse, resolveApiUrl } from "@/lib/api";
@@ -154,8 +153,8 @@ export function DuplicatesModal({ open, datasetId, onClose, onChanged }: Duplica
         if (!next && !applying) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-3xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        <DialogHeader className="shrink-0 border-b px-5 py-4 pr-11">
           <DialogTitle className="flex items-center gap-2">
             <Copy className="size-4 text-primary" />
             Duplicate &amp; Near-Duplicate Cleaner
@@ -166,62 +165,64 @@ export function DuplicatesModal({ open, datasetId, onClose, onChanged }: Duplica
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-          <div className="flex min-w-52 flex-1 items-center gap-3">
-            <span className="shrink-0 text-xs font-medium">
-              Similarity tolerance: <span className="tabular-nums text-primary">{threshold}</span>
-            </span>
-            <Slider
-              min={0}
-              max={18}
-              step={1}
-              value={[threshold]}
-              onValueChange={(vals) => {
-                const next = Array.isArray(vals) ? vals[0] : vals;
-                if (typeof next === "number") setThreshold(next);
-              }}
-              onValueCommitted={(vals) => {
-                const next = Array.isArray(vals) ? vals[0] : vals;
-                if (typeof next === "number") setAppliedThreshold(next);
-              }}
-              className="max-w-44"
-            />
-            <span className="hidden text-[11px] text-muted-foreground sm:inline">
-              {threshold === 0
-                ? "Exact only"
-                : threshold <= 6
-                  ? "Strict"
-                  : threshold <= 10
-                    ? "Balanced"
-                    : "Loose"}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={loading || applying}
-              onClick={() => void scan(threshold)}
-            >
-              <RefreshCw className={`size-3 ${loading ? "animate-spin" : ""}`} />
-              Rescan
-            </Button>
-            {actionableExtraCount > 0 && (
+        <div className="shrink-0 border-b bg-muted/20 px-5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-48 flex-1 items-center gap-3">
+              <span className="shrink-0 text-xs font-medium">
+                Similarity tolerance: <span className="tabular-nums text-primary">{threshold}</span>
+              </span>
+              <Slider
+                min={0}
+                max={18}
+                step={1}
+                value={[threshold]}
+                onValueChange={(vals) => {
+                  const next = Array.isArray(vals) ? vals[0] : vals;
+                  if (typeof next === "number") setThreshold(next);
+                }}
+                onValueCommitted={(vals) => {
+                  const next = Array.isArray(vals) ? vals[0] : vals;
+                  if (typeof next === "number") setAppliedThreshold(next);
+                }}
+                className="max-w-44"
+              />
+              <span className="hidden text-[11px] text-muted-foreground sm:inline">
+                {threshold === 0
+                  ? "Exact only"
+                  : threshold <= 6
+                    ? "Strict"
+                    : threshold <= 10
+                      ? "Balanced"
+                      : "Loose"}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
               <Button
                 type="button"
                 size="xs"
+                variant="outline"
                 disabled={loading || applying}
-                onClick={() => void excludeAllExtras()}
+                onClick={() => void scan(threshold)}
               >
-                <EyeOff className="size-3" />
-                Exclude All Extras ({actionableExtraCount})
+                <RefreshCw className={`size-3 ${loading ? "animate-spin" : ""}`} />
+                Rescan
               </Button>
-            )}
+              {actionableExtraCount > 0 && (
+                <Button
+                  type="button"
+                  size="xs"
+                  disabled={loading || applying}
+                  onClick={() => void excludeAllExtras()}
+                >
+                  <EyeOff className="size-3" />
+                  Exclude All Extras ({actionableExtraCount})
+                </Button>
+              )}
+            </div>
           </div>
         </div>
 
-        <ScrollArea className="min-h-60 flex-1 pr-1">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 [scrollbar-width:thin]">
           {loading ? (
             <div className="flex h-48 items-center justify-center gap-2 text-xs text-muted-foreground">
               <Spinner className="size-4 text-primary" />
@@ -241,15 +242,15 @@ export function DuplicatesModal({ open, datasetId, onClose, onChanged }: Duplica
               </EmptyHeader>
             </Empty>
           ) : (
-            <div className="space-y-3 py-1">
+            <div className="space-y-3">
               {data.groups.map((group, idx) => {
                 const extrasActive = group.items.filter(
                   (it) => it.item_id !== group.recommended_keep_id && it.status !== "excluded",
                 ).length;
                 return (
                   <Card key={group.group_id} size="sm">
-                    <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
-                      <div className="flex items-center gap-2">
+                    <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <CardTitle className="text-xs">
                           Cluster #{idx + 1} · {group.items.length} photos
                         </CardTitle>
@@ -264,6 +265,7 @@ export function DuplicatesModal({ open, datasetId, onClose, onChanged }: Duplica
                         type="button"
                         size="xs"
                         variant="outline"
+                        className="shrink-0"
                         disabled={applying || extrasActive === 0}
                         onClick={() => void excludeGroupExtras(group)}
                       >
@@ -271,14 +273,14 @@ export function DuplicatesModal({ open, datasetId, onClose, onChanged }: Duplica
                         {extrasActive > 0 ? `Keep Best · Exclude ${extrasActive}` : "Resolved"}
                       </Button>
                     </CardHeader>
-                    <CardContent className="grid gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+                    <CardContent className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
                       {group.items.map((entry) => {
                         const isKeep = entry.item_id === group.recommended_keep_id;
                         const isExcluded = entry.status === "excluded";
                         return (
                           <div
                             key={entry.item_id}
-                            className={`overflow-hidden rounded-lg border text-xs transition ${
+                            className={`min-w-0 overflow-hidden rounded-lg border text-xs transition ${
                               isKeep
                                 ? "border-emerald-500/60 bg-emerald-500/5"
                                 : isExcluded
@@ -337,9 +339,9 @@ export function DuplicatesModal({ open, datasetId, onClose, onChanged }: Duplica
               })}
             </div>
           )}
-        </ScrollArea>
+        </div>
 
-        <DialogFooter>
+        <DialogFooter className="mx-0 mb-0 shrink-0 rounded-none border-t bg-muted/40 px-5 py-3">
           <Button type="button" size="sm" variant="outline" onClick={onClose} disabled={applying}>
             Close
           </Button>
