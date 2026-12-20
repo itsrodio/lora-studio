@@ -1615,6 +1615,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/training/jobs/{job_id}/checkpoints/export-zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Training Checkpoints Zip */
+        post: operations["exportTrainingCheckpointsZip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/training/jobs/{job_id}/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Training Comparison */
+        get: operations["getTrainingComparison"];
+        put?: never;
+        /** Start Training Comparison */
+        post: operations["startTrainingComparison"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/training/jobs/{job_id}/compare/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Training Comparison */
+        post: operations["stopTrainingComparison"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2224,6 +2276,11 @@ export interface components {
             /** Avg Clip Tokens */
             avg_clip_tokens: number;
         };
+        /** CheckpointExportZipRequest */
+        CheckpointExportZipRequest: {
+            /** Filenames */
+            filenames: string[];
+        };
         /** CollectionImportPathsRequest */
         CollectionImportPathsRequest: {
             /** Paths */
@@ -2250,6 +2307,46 @@ export interface components {
              * @default false
              */
             needs_metadata_setup: boolean;
+        };
+        /** ComparisonItem */
+        ComparisonItem: {
+            /** Id */
+            id: string;
+            /** Checkpoint Filename */
+            checkpoint_filename?: string | null;
+            /** Checkpoint Label */
+            checkpoint_label: string;
+            /** Step */
+            step?: number | null;
+            /**
+             * Is Base
+             * @default false
+             */
+            is_base: boolean;
+            /** Prompt Index */
+            prompt_index: number;
+            /** Prompt */
+            prompt: string;
+            /** Seed */
+            seed: number;
+            /**
+             * Status
+             * @default pending
+             * @enum {string}
+             */
+            status: "pending" | "running" | "ready" | "failed";
+            /**
+             * Media Type
+             * @default image
+             * @enum {string}
+             */
+            media_type: "image" | "video";
+            /** Filename */
+            filename?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Error */
+            error?: string | null;
         };
         /** CpuInfo */
         CpuInfo: {
@@ -3834,6 +3931,123 @@ export interface components {
             /** Profiles */
             profiles?: components["schemas"]["TrainingProfilePreset"][];
         };
+        /** TrainingCheckpoint */
+        TrainingCheckpoint: {
+            /** Id */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Step */
+            step?: number | null;
+            /**
+             * Is Final
+             * @default false
+             */
+            is_final: boolean;
+            /**
+             * Size Bytes
+             * @default 0
+             */
+            size_bytes: number;
+            /** Created At */
+            created_at: string;
+            /** Download Url */
+            download_url: string;
+        };
+        /** TrainingComparisonStartRequest */
+        TrainingComparisonStartRequest: {
+            /** Prompts */
+            prompts: string[];
+            /** Checkpoint Filenames */
+            checkpoint_filenames?: string[];
+            /**
+             * Include Base
+             * @default false
+             */
+            include_base: boolean;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+            /** Sample Steps */
+            sample_steps?: number | null;
+            /** Guidance Scale */
+            guidance_scale?: number | null;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** Num Frames */
+            num_frames?: number | null;
+            /** Fps */
+            fps?: number | null;
+        };
+        /** TrainingComparisonState */
+        TrainingComparisonState: {
+            /** Job Id */
+            job_id: string;
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * Status
+             * @default idle
+             * @enum {string}
+             */
+            status: "idle" | "running" | "completed" | "stopped" | "failed";
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /**
+             * Completed Items
+             * @default 0
+             */
+            completed_items: number;
+            /**
+             * Total Items
+             * @default 0
+             */
+            total_items: number;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Error */
+            error?: string | null;
+            /** Prompts */
+            prompts?: string[];
+            /** Checkpoint Filenames */
+            checkpoint_filenames?: string[];
+            /**
+             * Include Base
+             * @default false
+             */
+            include_base: boolean;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+            /** Sample Steps */
+            sample_steps?: number | null;
+            /** Guidance Scale */
+            guidance_scale?: number | null;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** Num Frames */
+            num_frames?: number | null;
+            /** Fps */
+            fps?: number | null;
+            /** Items */
+            items?: components["schemas"]["ComparisonItem"][];
+            /** Updated At */
+            updated_at?: string | null;
+        };
         /** TrainingConfig */
         TrainingConfig: {
             /** Dataset Id */
@@ -3918,6 +4132,14 @@ export interface components {
              * @default true
              */
             cache_text_embeddings: boolean;
+            /**
+             * Preview Mode
+             * @default during
+             * @enum {string}
+             */
+            preview_mode: "during" | "post_training" | "off";
+            /** Checkpoint Count */
+            checkpoint_count?: number | null;
             /**
              * Sample Every
              * @default 250
@@ -4189,6 +4411,8 @@ export interface components {
             metrics?: components["schemas"]["TrainingMetricPoint"][];
             /** Samples */
             samples?: components["schemas"]["SampleImage"][];
+            /** Checkpoints */
+            checkpoints?: components["schemas"]["TrainingCheckpoint"][];
             /** Created At */
             created_at: string;
             /** Started At */
@@ -4319,6 +4543,12 @@ export interface components {
             gradient_checkpointing: boolean;
             /** Cache Text Embeddings */
             cache_text_embeddings: boolean;
+            /**
+             * Preview Mode
+             * @default during
+             * @enum {string}
+             */
+            preview_mode: "during" | "post_training" | "off";
         };
         /** UpscaleJobStatus */
         UpscaleJobStatus: {
@@ -4784,6 +5014,12 @@ export interface components {
             gradient_checkpointing: boolean;
             /** Cache Text Embeddings */
             cache_text_embeddings: boolean;
+            /**
+             * Preview Mode
+             * @default during
+             * @enum {string}
+             */
+            preview_mode: "during" | "post_training" | "off";
         };
         /** YamlPreviewResponse */
         YamlPreviewResponse: {
@@ -7941,6 +8177,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainingJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exportTrainingCheckpointsZip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckpointExportZipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getTrainingComparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingComparisonState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    startTrainingComparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingComparisonStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingComparisonState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stopTrainingComparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingComparisonState"];
                 };
             };
             /** @description Validation Error */
