@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.7.0](https://github.com/itsrodio/lora-studio/compare/v1.6.0...v1.7.0) (2026-12-20)
+
+
+### 🚀 Features
+
+* **training:** add post-training checkpoint comparison and configurable preview modes ([#96](https://github.com/itsrodio/lora-studio/issues/96)) ([956ed5c](https://github.com/itsrodio/lora-studio/commit/956ed5cc28411468692ec7d3788b431d34a47d5c))
+* **video:** add clip trim controls, keyframe extraction, and video health ([#90](https://github.com/itsrodio/lora-studio/issues/90)) ([2272980](https://github.com/itsrodio/lora-studio/commit/2272980e8830d6b8dba366d6280b13ebae183bef))
+* **video:** add scene split, FPS resample, and video captioning pipeline ([#92](https://github.com/itsrodio/lora-studio/issues/92)) ([f1b8425](https://github.com/itsrodio/lora-studio/commit/f1b842540d40ed5a4d6c40b481a66933bb3c5275))
+* **video:** add Video LoRA projects, FFmpeg clip ingestion, and hover-scrubbing gallery ([#88](https://github.com/itsrodio/lora-studio/issues/88)) ([5a79ae1](https://github.com/itsrodio/lora-studio/commit/5a79ae1270f0426b24762b347885493bb3fdeb73))
+* **video:** add Video LoRA training for Wan 2.1, LTX-Video, and HunyuanVideo ([#93](https://github.com/itsrodio/lora-studio/issues/93)) ([0b2e77c](https://github.com/itsrodio/lora-studio/commit/0b2e77c9a7cd02f2fe66270e592f3e9f0bb4a487))
+
+
+### 🐛 Bug Fixes
+
+* **backend:** harden ffmpeg frame extraction against command injection ([#91](https://github.com/itsrodio/lora-studio/issues/91)) ([921d376](https://github.com/itsrodio/lora-studio/commit/921d376b9e26e732e95effdacbe813e08089887b))
+* **shared-types:** serialize OpenAPI floats like JSON.stringify ([#98](https://github.com/itsrodio/lora-studio/issues/98)) ([f1df017](https://github.com/itsrodio/lora-studio/commit/f1df017b5e716e4cb6bff0584ba4f12383fd1e31))
+* **ui:** irrational tip for Learning Rate ([#97](https://github.com/itsrodio/lora-studio/issues/97)) ([08953ac](https://github.com/itsrodio/lora-studio/commit/08953ac714e8c312d2be358c3e43ca8e8a3d3fc5))
+* **ui:** keep Select dropdowns anchored to triggers on container scroll ([#95](https://github.com/itsrodio/lora-studio/issues/95)) ([efbf799](https://github.com/itsrodio/lora-studio/commit/efbf79998c6892136ff24d04876e77ff4264778b))
+
+
+### 🎨 UI
+
+* **training:** remove modality toggle and filter custom models by workflow ([#94](https://github.com/itsrodio/lora-studio/issues/94)) ([97dbc6f](https://github.com/itsrodio/lora-studio/commit/97dbc6fc24d60b13e77488ebaf2e7899a5d51326))
+
 ## [1.6.0](https://github.com/itsrodio/lora-studio/compare/v1.5.0...v1.6.0) (2026-12-20)
 
 
