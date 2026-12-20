@@ -177,7 +177,7 @@ pnpm dev:app
 - [x] Sanitized diagnostic bundle export and pre-filled GitHub Issue reporting
 - [x] AMD (ROCm) GPU telemetry and training support
 - [x] Expanded base model catalog (SDXL finetunes, FP8 Flux, custom model mode)
-- [ ] Video LoRA training workflows
+- [x] Video LoRA training workflows
 - [ ] Multi-language interface support (i18n)
 
 ## Contributing
