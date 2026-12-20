@@ -10,7 +10,6 @@ from typing import Any
 from PIL import Image, ImageChops, ImageStat
 
 try:
-    from backend.dataset.video_ops import extract_video_keyframes
     from backend.workers._autotag_mlx import resolve_mlx_vlm_repo
     from backend.workers._autotag_utils import _build_vlm_prompt, _format_caption
     from backend.workers._common import (
@@ -22,16 +21,11 @@ try:
         tie_florence2_weights,
         transformers_dtype_kwarg,
     )
+    from backend.workers._video_keyframes import extract_video_keyframes
 except ImportError:
-    _SRC_ROOT = Path(__file__).resolve().parents[2]
-    import sys
-
-    if str(_SRC_ROOT) not in sys.path:
-        sys.path.insert(0, str(_SRC_ROOT))
-    from backend.dataset.video_ops import extract_video_keyframes
-    from backend.workers._autotag_mlx import resolve_mlx_vlm_repo
-    from backend.workers._autotag_utils import _build_vlm_prompt, _format_caption
-    from backend.workers._common import (
+    from _autotag_mlx import resolve_mlx_vlm_repo
+    from _autotag_utils import _build_vlm_prompt, _format_caption
+    from _common import (
         best_4bit_compute_dtype,
         emit,
         from_pretrained_cached,
@@ -40,6 +34,7 @@ except ImportError:
         tie_florence2_weights,
         transformers_dtype_kwarg,
     )
+    from _video_keyframes import extract_video_keyframes
 
 _UPLOAD_PREFIX_RE = re.compile(r"^[0-9a-f]{8}_", re.IGNORECASE)
 _CAMERA_TOKENS = {"vid", "mov", "clip", "scene", "video", "img", "dsc", "pxl"}
@@ -93,10 +88,10 @@ def _sample_clip_frames(
         for png_path, _ts, _w, _h in extracted:
             with Image.open(png_path) as raw:
                 img = raw.convert("RGB")
-                img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
-                img.save(png_path, format="PNG")
-                images.append(img.copy())
-                paths.append(png_path)
+            img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+            img.save(png_path, format="PNG")
+            images.append(img)
+            paths.append(png_path)
         return images, paths, tmp_dir
     except Exception:
         tmp_dir.cleanup()

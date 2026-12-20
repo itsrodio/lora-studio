@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
+import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -337,3 +340,173 @@ def test_video_workers_validation_and_dataset_cleanup(isolated_env: Path, tmp_pa
         # Delete dataset cleans up cleanly
         deleted = client.delete(f"/api/datasets/{vid_ds}")
         assert deleted.status_code == 204
+
+
+def _run_worker_in_isolated_ml_env(
+    worker_script: Path,
+    manifest_path: Path,
+) -> subprocess.CompletedProcess[str]:
+    """Run a worker script with backend/src removed and uvicorn/fastapi/pydantic blocked."""
+    backend_src = str(Path(__file__).resolve().parents[1] / "src")
+    harness = f"""
+import importlib.abc
+import os
+import runpy
+import sys
+
+backend_src = os.path.normcase(os.path.realpath({backend_src!r}))
+worker_script = {str(worker_script)!r}
+manifest_path = {str(manifest_path)!r}
+worker_dir = os.path.dirname(os.path.realpath(worker_script))
+
+sys.path[:] = [
+    p for p in sys.path
+    if os.path.normcase(os.path.realpath(p or os.getcwd())) != backend_src
+]
+sys.meta_path[:] = [
+    f for f in sys.meta_path
+    if getattr(f, "__name__", "") in ("BuiltinImporter", "FrozenImporter", "PathFinder")
+]
+sys.path.insert(0, worker_dir)
+
+class _BlockBackendDeps(importlib.abc.MetaPathFinder):
+    _blocked = ("uvicorn", "fastapi", "pydantic")
+
+    def find_spec(self, fullname, path, target=None):
+        if any(fullname == b or fullname.startswith(b + ".") for b in self._blocked):
+            raise ModuleNotFoundError(f"No module named {{fullname!r}}", name=fullname)
+        return None
+
+sys.meta_path.insert(0, _BlockBackendDeps())
+sys.argv = [worker_script, "--manifest", manifest_path]
+runpy.run_path(worker_script, run_name="__main__")
+"""
+    env = os.environ.copy()
+    for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
+        env.pop(key, None)
+    return subprocess.run(
+        [sys.executable, "-c", harness],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+        env=env,
+    )
+
+
+def _parse_jsonl_events(stdout: str) -> list[dict[str, object]]:
+    events: list[dict[str, object]] = []
+    for line in stdout.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        events.append(json.loads(stripped))
+    return events
+
+
+def test_video_workers_run_isolated_without_backend_or_uvicorn(tmp_path: Path) -> None:
+    workers_dir = Path(__file__).resolve().parents[1] / "src" / "backend" / "workers"
+    ffmpeg_exe, _, _ = resolve_ffmpeg_binaries()
+    assert ffmpeg_exe is not None, "FFmpeg must be available"
+
+    clip = tmp_path / "walking_dog.mp4"
+    _create_synthetic_mp4(clip, duration=2.0, fps=24)
+
+    # 1. video_caption_worker.py (heuristic)
+    cap_manifest = tmp_path / "cap_manifest.json"
+    cap_manifest.write_text(
+        json.dumps(
+            {
+                "job_id": "iso_cap",
+                "dataset_id": "ds1",
+                "model": "heuristic",
+                "prompt_style": "motion_focus",
+                "frame_count": 3,
+                "sampling_strategy": "uniform",
+                "trigger_word": "vtok",
+                "ffmpeg_exe": ffmpeg_exe,
+                "items": [
+                    {
+                        "id": "item1",
+                        "filename": "walking_dog.mp4",
+                        "source_path": str(clip),
+                        "start_sec": 0.0,
+                        "end_sec": 2.0,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    cap_proc = _run_worker_in_isolated_ml_env(workers_dir / "video_caption_worker.py", cap_manifest)
+    assert cap_proc.returncode == 0, f"stdout={cap_proc.stdout}\nstderr={cap_proc.stderr}"
+    cap_events = _parse_jsonl_events(cap_proc.stdout)
+    assert any(ev.get("type") == "item" for ev in cap_events), cap_events
+    assert any(ev.get("type") == "done" for ev in cap_events), cap_events
+
+    # 2. video_fps_worker.py
+    resampled = tmp_path / "resampled.mp4"
+    fps_manifest = tmp_path / "fps_manifest.json"
+    fps_manifest.write_text(
+        json.dumps(
+            {
+                "job_id": "iso_fps",
+                "dataset_id": "ds1",
+                "target_fps": 16.0,
+                "ffmpeg_exe": ffmpeg_exe,
+                "items": [
+                    {
+                        "id": "item1",
+                        "filename": "walking_dog.mp4",
+                        "source_path": str(clip),
+                        "target_path": str(resampled),
+                        "start_sec": None,
+                        "end_sec": None,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    fps_proc = _run_worker_in_isolated_ml_env(workers_dir / "video_fps_worker.py", fps_manifest)
+    assert fps_proc.returncode == 0, f"stdout={fps_proc.stdout}\nstderr={fps_proc.stderr}"
+    assert resampled.is_file() and resampled.stat().st_size > 0
+    fps_events = _parse_jsonl_events(fps_proc.stdout)
+    assert any(ev.get("type") == "done" for ev in fps_events), fps_events
+
+    # 3. video_split_worker.py
+    two_scene = tmp_path / "two_scenes.mp4"
+    _create_two_scene_mp4(two_scene)
+    split_dir = tmp_path / "splits"
+    split_manifest = tmp_path / "split_manifest.json"
+    split_manifest.write_text(
+        json.dumps(
+            {
+                "job_id": "iso_split",
+                "dataset_id": "ds1",
+                "output_dir": str(split_dir),
+                "threshold": 0.25,
+                "min_clip_sec": 1.0,
+                "max_clip_sec": 4.0,
+                "ffmpeg_exe": ffmpeg_exe,
+                "items": [
+                    {
+                        "id": "item1",
+                        "filename": "two_scenes.mp4",
+                        "source_path": str(two_scene),
+                        "start_sec": 0.0,
+                        "end_sec": 6.0,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    split_proc = _run_worker_in_isolated_ml_env(
+        workers_dir / "video_split_worker.py", split_manifest
+    )
+    assert split_proc.returncode == 0, f"stdout={split_proc.stdout}\nstderr={split_proc.stderr}"
+    split_events = _parse_jsonl_events(split_proc.stdout)
+    assert any(ev.get("type") == "done" for ev in split_events), split_events
+    assert len(list(split_dir.glob("*.mp4"))) >= 2

@@ -13,22 +13,13 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from backend.dataset.video_ops import (
-        compute_scene_segments,
-        detect_scene_cuts,
-        trim_video_file,
-    )
     from backend.workers._common import emit
+    from backend.workers._video_ffmpeg import trim_video_file
+    from backend.workers._video_keyframes import compute_scene_segments, detect_scene_cuts
 except ImportError:
-    _SRC_ROOT = Path(__file__).resolve().parents[2]
-    if str(_SRC_ROOT) not in sys.path:
-        sys.path.insert(0, str(_SRC_ROOT))
-    from backend.dataset.video_ops import (
-        compute_scene_segments,
-        detect_scene_cuts,
-        trim_video_file,
-    )
-    from backend.workers._common import emit
+    from _common import emit
+    from _video_ffmpeg import trim_video_file
+    from _video_keyframes import compute_scene_segments, detect_scene_cuts
 
 _SAFE_STEM_RE = re.compile(r"[^A-Za-z0-9._-]+")
 

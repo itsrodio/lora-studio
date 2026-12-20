@@ -12,14 +12,11 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from backend.dataset.video_ops import resample_video_fps
     from backend.workers._common import emit
+    from backend.workers._video_ffmpeg import resample_video_fps
 except ImportError:
-    _SRC_ROOT = Path(__file__).resolve().parents[2]
-    if str(_SRC_ROOT) not in sys.path:
-        sys.path.insert(0, str(_SRC_ROOT))
-    from backend.dataset.video_ops import resample_video_fps
-    from backend.workers._common import emit
+    from _common import emit
+    from _video_ffmpeg import resample_video_fps
 
 
 def main() -> int:

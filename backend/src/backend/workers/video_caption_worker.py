@@ -24,12 +24,9 @@ try:
         _run_video_qwen25vl_mlx,
     )
 except ImportError:
-    _SRC_ROOT = Path(__file__).resolve().parents[2]
-    if str(_SRC_ROOT) not in sys.path:
-        sys.path.insert(0, str(_SRC_ROOT))
-    from backend.workers._autotag_utils import _format_worker_error
-    from backend.workers._common import emit
-    from backend.workers._video_caption_vlm import (
+    from _autotag_utils import _format_worker_error
+    from _common import emit
+    from _video_caption_vlm import (
         _run_video_florence2,
         _run_video_heuristic,
         _run_video_qwen25vl,
