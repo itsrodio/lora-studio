@@ -13,12 +13,15 @@ from backend.dataset.buckets import low_res_threshold
 from backend.dataset.schemas import (
     CaptionHealthStats,
     DatasetAnalyticsResponse,
+    DatasetItem,
+    FpsBucketStat,
     FramingStat,
     HealthWarning,
     OrientationStat,
     ResolutionHealthStats,
+    VideoHealthStats,
 )
-from backend.dataset.service.common import DatasetNotFoundError
+from backend.dataset.service.common import DatasetNotFoundError, bucket_fps_value
 from backend.dataset.service.datasets import get_dataset
 from backend.dataset.service.items import list_items
 from backend.dataset.service.quality import _cluster_duplicate_indices
@@ -163,6 +166,169 @@ def _build_health_warnings(
     return warnings
 
 
+def _build_video_health_warnings(
+    *,
+    total_active: int,
+    uncaptioned: int,
+    trigger_word: str,
+    missing_trigger: int,
+    filler_count: int,
+    min_res: int,
+    low_res_ids: list[str],
+    too_short_ids: list[str],
+    too_long_ids: list[str],
+    dominant_fps: float | None,
+    fps_mismatch_ids: list[str],
+    orientations: list[OrientationStat],
+) -> list[HealthWarning]:
+    warnings: list[HealthWarning] = []
+    trigger_low = trigger_word.strip().lower()
+    if uncaptioned > 0:
+        warnings.append(
+            HealthWarning(
+                code="uncaptioned",
+                severity="error" if uncaptioned == total_active else "warning",
+                title=f"{uncaptioned} clip(s) missing captions",
+                detail="Add motion-aware captions manually or extract keyframes before training.",
+                count=uncaptioned,
+            )
+        )
+    if trigger_low and missing_trigger > 0:
+        warnings.append(
+            HealthWarning(
+                code="missing_trigger",
+                severity="warning",
+                title=f'{missing_trigger} caption(s) missing trigger word "{trigger_word}"',
+                detail="Use Batch Edit → Prepend Trigger Word so every clip activates the concept.",
+                count=missing_trigger,
+            )
+        )
+    if filler_count > 0:
+        warnings.append(
+            HealthWarning(
+                code="vlm_filler",
+                severity="warning",
+                title=f"{filler_count} caption(s) contain VLM filler phrases",
+                detail="Run Blacklist Cleanup to remove generic filler phrases.",
+                count=filler_count,
+            )
+        )
+    if low_res_ids:
+        warnings.append(
+            HealthWarning(
+                code="low_res",
+                severity="warning",
+                title=f"{len(low_res_ids)} clip(s) below {min_res}px short side",
+                detail="Exclude low-resolution clips or lower the target resolution.",
+                count=len(low_res_ids),
+            )
+        )
+    if too_short_ids:
+        warnings.append(
+            HealthWarning(
+                code="too_short",
+                severity="warning",
+                title=f"{len(too_short_ids)} clip(s) shorter than 1.0s",
+                detail="Very short clips lack temporal context for Video LoRA training.",
+                count=len(too_short_ids),
+            )
+        )
+    if too_long_ids:
+        warnings.append(
+            HealthWarning(
+                code="too_long",
+                severity="info",
+                title=f"{len(too_long_ids)} clip(s) longer than 10.0s",
+                detail="Consider trimming long clips into focused 2s–8s segments in the Inspector.",
+                count=len(too_long_ids),
+            )
+        )
+    if fps_mismatch_ids and dominant_fps is not None:
+        warnings.append(
+            HealthWarning(
+                code="fps_mismatch",
+                severity="warning",
+                title=f"{len(fps_mismatch_ids)} clip(s) differ from dominant {dominant_fps:g} fps",
+                detail="Consistent frame rates keep motion speed uniform across training clips.",
+                count=len(fps_mismatch_ids),
+            )
+        )
+    if total_active >= 8:
+        max_orient = max(orientations, key=lambda o: o.percentage)
+        if max_orient.percentage >= 85.0:
+            warnings.append(
+                HealthWarning(
+                    code="orientation_skew",
+                    severity="info",
+                    title=f"{max_orient.percentage}% of clips are {max_orient.label}",
+                    detail="Consider mixing aspect ratios if you want flexible framing.",
+                    count=max_orient.count,
+                )
+            )
+    return warnings
+
+
+def _compute_video_health_stats(active: list[DatasetItem]) -> VideoHealthStats:
+    durations = [it.effective_duration_sec or 0.0 for it in active]
+    total_duration = round(sum(durations), 3)
+    min_duration = round(min(durations), 3) if durations else 0.0
+    median_duration = round(statistics.median(durations), 3) if durations else 0.0
+    max_duration = round(max(durations), 3) if durations else 0.0
+    total_frames = sum(
+        it.effective_frame_count if it.effective_frame_count is not None else (it.frame_count or 0)
+        for it in active
+    )
+    trimmed_count = sum(1 for it in active if it.is_trimmed)
+    too_short_ids = [it.id for it in active if (it.effective_duration_sec or 0.0) < 1.0]
+    too_long_ids = [it.id for it in active if (it.effective_duration_sec or 0.0) > 10.0]
+
+    fps_entries = [
+        (it.id, it.fps, *bucket_fps_value(it.fps))
+        for it in active
+        if it.fps is not None and it.fps > 0.0
+    ]
+    fps_counts: Counter[tuple[float, str]] = Counter(
+        (b_val, b_lbl) for _, _, b_val, b_lbl in fps_entries
+    )
+    total_with_fps = len(fps_entries)
+    fps_distribution = [
+        FpsBucketStat(
+            label=b_lbl,
+            fps=b_val,
+            count=cnt,
+            percentage=round((cnt / total_with_fps) * 100.0, 1) if total_with_fps > 0 else 0.0,
+        )
+        for (b_val, b_lbl), cnt in sorted(fps_counts.items(), key=lambda kv: (-kv[1], -kv[0][0]))
+    ]
+    dominant_fps: float | None = None
+    fps_mismatch_ids: list[str] = []
+    if fps_distribution:
+        dominant_fps = fps_distribution[0].fps
+        if len(fps_distribution) > 1:
+            fps_mismatch_ids = [
+                item_id
+                for item_id, raw_fps, _, _ in fps_entries
+                if abs(raw_fps - dominant_fps) > 1.0
+            ]
+
+    return VideoHealthStats(
+        total_duration_sec=total_duration,
+        min_duration_sec=min_duration,
+        median_duration_sec=median_duration,
+        max_duration_sec=max_duration,
+        total_frames=total_frames,
+        trimmed_count=trimmed_count,
+        too_short_count=len(too_short_ids),
+        too_long_count=len(too_long_ids),
+        too_short_item_ids=too_short_ids,
+        too_long_item_ids=too_long_ids,
+        dominant_fps=dominant_fps,
+        fps_mismatch_count=len(fps_mismatch_ids),
+        fps_mismatch_item_ids=fps_mismatch_ids,
+        fps_distribution=fps_distribution,
+    )
+
+
 def get_dataset_analytics(dataset_id: str) -> DatasetAnalyticsResponse:
     ds = get_dataset(dataset_id)
     if ds is None:
@@ -226,10 +392,14 @@ def get_dataset_analytics(dataset_id: str) -> DatasetAnalyticsResponse:
             missing_trigger += 1
 
     # Count duplicates only among already-hashed items (fast, no forced re-read)
-    hashed_active = [it for it in active if it.dhash or it.sha256]
-    dup_clusters, _ = _cluster_duplicate_indices(hashed_active, threshold=8)
-    dup_groups_count = len(dup_clusters)
-    dup_items_count = sum(len(cluster) - 1 for cluster in dup_clusters)
+    is_video = ds.modality == "video"
+    dup_groups_count = 0
+    dup_items_count = 0
+    if not is_video:
+        hashed_active = [it for it in active if it.dhash or it.sha256]
+        dup_clusters, _ = _cluster_duplicate_indices(hashed_active, threshold=8)
+        dup_groups_count = len(dup_clusters)
+        dup_items_count = sum(len(cluster) - 1 for cluster in dup_clusters)
 
     def _pct(val: int) -> float:
         return round((val / total_active) * 100.0, 1) if total_active > 0 else 0.0
@@ -300,36 +470,56 @@ def get_dataset_analytics(dataset_id: str) -> DatasetAnalyticsResponse:
         low_res_item_ids=low_res_ids,
     )
 
-    warnings = _build_health_warnings(
-        total_active=total_active,
-        uncaptioned=uncaptioned,
-        trigger_word=ds.trigger_word,
-        missing_trigger=missing_trigger,
-        filler_count=filler_count,
-        min_res=min_res,
-        low_res_ids=low_res_ids,
-        blurry_ids=blurry_ids,
-        dup_groups_count=dup_groups_count,
-        dup_items_count=dup_items_count,
-        high_loss_count=high_loss_count,
-        orientations=orientations,
-        framing_counts=framing_counts,
-    )
+    video_stats: VideoHealthStats | None = None
+    if is_video:
+        video_stats = _compute_video_health_stats(active)
+        warnings = _build_video_health_warnings(
+            total_active=total_active,
+            uncaptioned=uncaptioned,
+            trigger_word=ds.trigger_word,
+            missing_trigger=missing_trigger,
+            filler_count=filler_count,
+            min_res=min_res,
+            low_res_ids=low_res_ids,
+            too_short_ids=video_stats.too_short_item_ids,
+            too_long_ids=video_stats.too_long_item_ids,
+            dominant_fps=video_stats.dominant_fps,
+            fps_mismatch_ids=video_stats.fps_mismatch_item_ids,
+            orientations=orientations,
+        )
+    else:
+        warnings = _build_health_warnings(
+            total_active=total_active,
+            uncaptioned=uncaptioned,
+            trigger_word=ds.trigger_word,
+            missing_trigger=missing_trigger,
+            filler_count=filler_count,
+            min_res=min_res,
+            low_res_ids=low_res_ids,
+            blurry_ids=blurry_ids,
+            dup_groups_count=dup_groups_count,
+            dup_items_count=dup_items_count,
+            high_loss_count=high_loss_count,
+            orientations=orientations,
+            framing_counts=framing_counts,
+        )
 
     return DatasetAnalyticsResponse(
         dataset_id=dataset_id,
+        modality=ds.modality,
         total_items=len(all_items),
         active_items=total_active,
         excluded_items=excluded_count,
         blur_threshold=DEFAULT_BLUR_THRESHOLD,
-        blurry_count=len(blurry_ids),
-        blurry_item_ids=blurry_ids,
-        high_crop_loss_count=high_loss_count,
-        duplicate_groups_count=dup_groups_count,
-        duplicate_items_count=dup_items_count,
+        blurry_count=0 if is_video else len(blurry_ids),
+        blurry_item_ids=[] if is_video else blurry_ids,
+        high_crop_loss_count=0 if is_video else high_loss_count,
+        duplicate_groups_count=0 if is_video else dup_groups_count,
+        duplicate_items_count=0 if is_video else dup_items_count,
         orientations=orientations,
         framings=framings,
         captions=caption_stats,
         resolution=res_stats,
+        video=video_stats,
         warnings=warnings,
     )

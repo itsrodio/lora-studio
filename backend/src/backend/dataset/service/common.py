@@ -64,6 +64,15 @@ def parse_tags_from_caption(caption: str) -> list[str]:
     return tags
 
 
+def bucket_fps_value(fps: float) -> tuple[float, str]:
+    """Normalize a clip's FPS into a canonical bucket value and display label."""
+    rounded = round(fps)
+    if abs(fps - rounded) <= 0.15:
+        return float(rounded), f"{rounded} fps"
+    val = round(fps, 1)
+    return val, f"{val:.1f} fps"
+
+
 def _row_to_item(row: dict, target_resolution: int) -> DatasetItem:
     crop_data = json.loads(row["crop_json"]) if row["crop_json"] else None
     crop = CropBox.model_validate(crop_data) if crop_data else None
@@ -92,6 +101,27 @@ def _row_to_item(row: dict, target_resolution: int) -> DatasetItem:
     trim_start_sec = float(row["trim_start_sec"]) if row.get("trim_start_sec") is not None else None
     trim_end_sec = float(row["trim_end_sec"]) if row.get("trim_end_sec") is not None else None
     is_video = media_type == "video"
+    is_trimmed = False
+    effective_duration_sec: float | None = None
+    effective_frame_count: int | None = None
+    if is_video and duration_sec is not None:
+        eff_start = trim_start_sec if trim_start_sec is not None else 0.0
+        eff_end = trim_end_sec if trim_end_sec is not None else duration_sec
+        is_trimmed = bool(
+            duration_sec > 0.0 and (eff_start > 0.05 or eff_end < duration_sec - 0.05)
+        )
+        effective_duration_sec = round(max(0.0, eff_end - eff_start), 3)
+        if is_trimmed:
+            if fps and fps > 0.0:
+                effective_frame_count = max(1, int(round(effective_duration_sec * fps)))
+            elif frame_count and duration_sec > 0.0:
+                effective_frame_count = max(
+                    1, int(round(frame_count * (effective_duration_sec / duration_sec)))
+                )
+            else:
+                effective_frame_count = frame_count
+        else:
+            effective_frame_count = frame_count
 
     return DatasetItem(
         id=row["id"],
@@ -123,6 +153,9 @@ def _row_to_item(row: dict, target_resolution: int) -> DatasetItem:
         frame_count=frame_count,
         trim_start_sec=trim_start_sec,
         trim_end_sec=trim_end_sec,
+        effective_duration_sec=effective_duration_sec,
+        effective_frame_count=effective_frame_count,
+        is_trimmed=is_trimmed,
         has_sprite=has_sprite,
         sprite_url=(
             f"/api/datasets/{row['dataset_id']}/items/{row['id']}/sprite" if is_video else None

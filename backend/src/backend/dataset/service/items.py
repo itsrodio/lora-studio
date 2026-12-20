@@ -2,11 +2,17 @@ from __future__ import annotations
 
 import json
 import mimetypes
+from collections import Counter
 from pathlib import Path
 
 from backend.config import get_uploads_dir
 from backend.dataset.schemas import BatchResult, BatchStatusRequest, DatasetItem, DatasetItemUpdate
-from backend.dataset.service.common import _now_iso, _row_to_item, parse_tags_from_caption
+from backend.dataset.service.common import (
+    _now_iso,
+    _row_to_item,
+    bucket_fps_value,
+    parse_tags_from_caption,
+)
 from backend.dataset.service.datasets import get_dataset
 from backend.dataset.thumbnails import generate_thumbnail, get_thumb_path
 from backend.dataset.video_media import (
@@ -74,11 +80,68 @@ def list_items(
             items = [it for it in items if it.is_blurry and it.status != "excluded"]
         elif quality_filter == "high_crop_loss":
             items = [it for it in items if it.crop_loss_pct >= 15.0 and it.status != "excluded"]
+        elif quality_filter == "too_short":
+            items = [
+                it
+                for it in items
+                if it.media_type == "video"
+                and it.status != "excluded"
+                and (it.effective_duration_sec or 0.0) < 1.0
+            ]
+        elif quality_filter == "too_long":
+            items = [
+                it
+                for it in items
+                if it.media_type == "video"
+                and it.status != "excluded"
+                and (it.effective_duration_sec or 0.0) > 10.0
+            ]
+        elif quality_filter == "trimmed":
+            items = [
+                it
+                for it in items
+                if it.media_type == "video" and it.status != "excluded" and it.is_trimmed
+            ]
+        elif quality_filter == "fps_mismatch":
+            fps_buckets = Counter(
+                bucket_fps_value(it.fps)[0]
+                for it in items
+                if it.media_type == "video"
+                and it.status != "excluded"
+                and it.fps is not None
+                and it.fps > 0.0
+            )
+            if len(fps_buckets) > 1:
+                dominant_fps = max(fps_buckets.items(), key=lambda kv: (kv[1], kv[0]))[0]
+                items = [
+                    it
+                    for it in items
+                    if it.media_type == "video"
+                    and it.status != "excluded"
+                    and it.fps is not None
+                    and it.fps > 0.0
+                    and abs(it.fps - dominant_fps) > 1.0
+                ]
+            else:
+                items = []
         elif quality_filter == "excluded":
             items = [it for it in items if it.status == "excluded"]
 
     if sort_by == "filename":
         items.sort(key=lambda it: it.filename.lower())
+    elif sort_by == "duration_asc":
+        items.sort(
+            key=lambda it: (
+                it.effective_duration_sec if it.effective_duration_sec is not None else 0.0
+            )
+        )
+    elif sort_by == "duration_desc":
+        items.sort(
+            key=lambda it: (
+                it.effective_duration_sec if it.effective_duration_sec is not None else 0.0
+            ),
+            reverse=True,
+        )
     elif sort_by == "resolution_asc":
         items.sort(
             key=lambda it: (min(it.effective_width, it.effective_height), it.width * it.height)
@@ -141,6 +204,41 @@ def update_item(
     else:
         crop_json = None
 
+    trim_touched = (
+        payload.reset_trim or payload.trim_start_sec is not None or payload.trim_end_sec is not None
+    )
+    trim_start_sec = existing.trim_start_sec
+    trim_end_sec = existing.trim_end_sec
+    if trim_touched:
+        if existing.media_type != "video":
+            raise ValueError("Trim range is only supported for video clips.")
+        dur = existing.duration_sec or 0.0
+        if payload.reset_trim:
+            trim_start_sec = 0.0
+            trim_end_sec = dur
+        else:
+            next_start = (
+                payload.trim_start_sec
+                if payload.trim_start_sec is not None
+                else (existing.trim_start_sec or 0.0)
+            )
+            next_end = (
+                payload.trim_end_sec
+                if payload.trim_end_sec is not None
+                else (existing.trim_end_sec if existing.trim_end_sec is not None else dur)
+            )
+            if dur <= 0.0:
+                raise ValueError("Video clip has no valid duration to trim.")
+            if next_start < 0.0:
+                raise ValueError("Trim start must be non-negative.")
+            if next_end > dur + 0.05:
+                raise ValueError(f"Trim end ({next_end:.2f}s) exceeds clip duration ({dur:.2f}s).")
+            next_end = min(next_end, dur)
+            if next_end - next_start < 0.1:
+                raise ValueError("Trim range must be at least 0.1s long.")
+            trim_start_sec = round(next_start, 3)
+            trim_end_sec = round(next_end, 3)
+
     if payload.status is not None:
         status = payload.status
     elif payload.caption is not None and existing.status != "excluded":
@@ -153,10 +251,20 @@ def update_item(
         conn.execute(
             """
             UPDATE dataset_items
-            SET caption = ?, tags_json = ?, crop_json = ?, status = ?
+            SET caption = ?, tags_json = ?, crop_json = ?, status = ?,
+                trim_start_sec = ?, trim_end_sec = ?
             WHERE dataset_id = ? AND id = ?
             """,
-            (caption, json.dumps(tags), crop_json, status, dataset_id, item_id),
+            (
+                caption,
+                json.dumps(tags),
+                crop_json,
+                status,
+                trim_start_sec,
+                trim_end_sec,
+                dataset_id,
+                item_id,
+            ),
         )
         conn.execute("UPDATE datasets SET updated_at = ? WHERE id = ?", (now, dataset_id))
 

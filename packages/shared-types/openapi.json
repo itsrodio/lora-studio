@@ -1857,6 +1857,360 @@
         }
       }
     },
+    "/api/datasets/{dataset_id}/items/{item_id}/video/apply-trim": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Apply Video Trim",
+        "operationId": "applyVideoTrim",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoTrimApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/items/{item_id}/video/revert-original": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Revert Video Original",
+        "operationId": "revertVideoOriginal",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/items/{item_id}/keyframes/preview": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Preview Video Keyframes",
+        "operationId": "previewVideoKeyframes",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyframeExtractPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyframePreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/items/{item_id}/keyframes/commit-dataset": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Commit Video Keyframes To Dataset",
+        "operationId": "commitVideoKeyframesToDataset",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyframeCommitToDatasetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyframeCommitToDatasetResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/items/{item_id}/keyframes/export-folder": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Export Video Keyframes Folder",
+        "operationId": "exportVideoKeyframesFolder",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyframeExportFolderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyframeExportFolderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/items/{item_id}/keyframes/export-zip": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Export Video Keyframes Zip",
+        "operationId": "exportVideoKeyframesZip",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyframeExportZipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/datasets/{dataset_id}/batch/trigger-word": {
       "post": {
         "tags": [
@@ -5138,6 +5492,15 @@
             "type": "string",
             "title": "Dataset Id"
           },
+          "modality": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "title": "Modality",
+            "default": "image"
+          },
           "total_items": {
             "type": "integer",
             "title": "Total Items"
@@ -5196,6 +5559,16 @@
           },
           "resolution": {
             "$ref": "#/components/schemas/ResolutionHealthStats"
+          },
+          "video": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoHealthStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "warnings": {
             "items": {
@@ -5743,6 +6116,33 @@
             ],
             "title": "Trim End Sec"
           },
+          "effective_duration_sec": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Duration Sec"
+          },
+          "effective_frame_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Frame Count"
+          },
+          "is_trimmed": {
+            "type": "boolean",
+            "title": "Is Trimmed",
+            "default": false
+          },
           "has_sprite": {
             "type": "boolean",
             "title": "Has Sprite",
@@ -5896,6 +6296,35 @@
           "clear_crop": {
             "type": "boolean",
             "title": "Clear Crop",
+            "default": false
+          },
+          "trim_start_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trim Start Sec"
+          },
+          "trim_end_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trim End Sec"
+          },
+          "reset_trim": {
+            "type": "boolean",
+            "title": "Reset Trim",
             "default": false
           },
           "status": {
@@ -6557,6 +6986,67 @@
           "python_version"
         ],
         "title": "EnvironmentInfo"
+      },
+      "ExtractedKeyframeInfo": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "timestamp_sec": {
+            "type": "number",
+            "title": "Timestamp Sec"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "preview_url": {
+            "type": "string",
+            "title": "Preview Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "timestamp_sec",
+          "width",
+          "height",
+          "preview_url"
+        ],
+        "title": "ExtractedKeyframeInfo"
+      },
+      "FpsBucketStat": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "fps": {
+            "type": "number",
+            "title": "Fps"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "percentage": {
+            "type": "number",
+            "title": "Percentage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "fps",
+          "count",
+          "percentage"
+        ],
+        "title": "FpsBucketStat"
       },
       "FramingStat": {
         "properties": {
@@ -7575,6 +8065,265 @@
           "crop_loss_pct"
         ],
         "title": "ItemBucketAssignment"
+      },
+      "KeyframeCommitToDatasetRequest": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Session Id"
+          },
+          "selected_indices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Indices"
+          },
+          "target_dataset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Dataset Id"
+          },
+          "new_dataset_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Dataset Name"
+          },
+          "trigger_word": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Trigger Word",
+            "default": ""
+          },
+          "target_resolution": {
+            "type": "integer",
+            "maximum": 2048,
+            "minimum": 256,
+            "title": "Target Resolution",
+            "default": 1024
+          },
+          "copy_clip_caption": {
+            "type": "boolean",
+            "title": "Copy Clip Caption",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "title": "KeyframeCommitToDatasetRequest"
+      },
+      "KeyframeCommitToDatasetResponse": {
+        "properties": {
+          "dataset": {
+            "$ref": "#/components/schemas/DatasetSummary"
+          },
+          "imported_count": {
+            "type": "integer",
+            "title": "Imported Count"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "title": "Skipped Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "imported_count",
+          "skipped_count"
+        ],
+        "title": "KeyframeCommitToDatasetResponse"
+      },
+      "KeyframeExportFolderRequest": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Session Id"
+          },
+          "selected_indices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Indices"
+          },
+          "destination_path": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Destination Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "destination_path"
+        ],
+        "title": "KeyframeExportFolderRequest"
+      },
+      "KeyframeExportFolderResponse": {
+        "properties": {
+          "output_path": {
+            "type": "string",
+            "title": "Output Path"
+          },
+          "exported_count": {
+            "type": "integer",
+            "title": "Exported Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "output_path",
+          "exported_count"
+        ],
+        "title": "KeyframeExportFolderResponse"
+      },
+      "KeyframeExportZipRequest": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Session Id"
+          },
+          "selected_indices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Indices"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "title": "KeyframeExportZipRequest"
+      },
+      "KeyframeExtractPreviewRequest": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "maximum": 24,
+            "minimum": 1,
+            "title": "Count",
+            "default": 8
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "uniform",
+              "scene"
+            ],
+            "title": "Strategy",
+            "default": "uniform"
+          },
+          "use_trim_range": {
+            "type": "boolean",
+            "title": "Use Trim Range",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "KeyframeExtractPreviewRequest"
+      },
+      "KeyframePreviewResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "uniform",
+              "scene"
+            ],
+            "title": "Strategy"
+          },
+          "trim_start_sec": {
+            "type": "number",
+            "title": "Trim Start Sec"
+          },
+          "trim_end_sec": {
+            "type": "number",
+            "title": "Trim End Sec"
+          },
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractedKeyframeInfo"
+            },
+            "type": "array",
+            "title": "Frames"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "item_id",
+          "strategy",
+          "trim_start_sec",
+          "trim_end_sec",
+          "frames"
+        ],
+        "title": "KeyframePreviewResponse"
       },
       "MemoryInfo": {
         "properties": {
@@ -10046,6 +10795,128 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VideoHealthStats": {
+        "properties": {
+          "total_duration_sec": {
+            "type": "number",
+            "title": "Total Duration Sec"
+          },
+          "min_duration_sec": {
+            "type": "number",
+            "title": "Min Duration Sec"
+          },
+          "median_duration_sec": {
+            "type": "number",
+            "title": "Median Duration Sec"
+          },
+          "max_duration_sec": {
+            "type": "number",
+            "title": "Max Duration Sec"
+          },
+          "total_frames": {
+            "type": "integer",
+            "title": "Total Frames"
+          },
+          "trimmed_count": {
+            "type": "integer",
+            "title": "Trimmed Count"
+          },
+          "too_short_count": {
+            "type": "integer",
+            "title": "Too Short Count"
+          },
+          "too_long_count": {
+            "type": "integer",
+            "title": "Too Long Count"
+          },
+          "too_short_item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Too Short Item Ids"
+          },
+          "too_long_item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Too Long Item Ids"
+          },
+          "dominant_fps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dominant Fps"
+          },
+          "fps_mismatch_count": {
+            "type": "integer",
+            "title": "Fps Mismatch Count",
+            "default": 0
+          },
+          "fps_mismatch_item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fps Mismatch Item Ids"
+          },
+          "fps_distribution": {
+            "items": {
+              "$ref": "#/components/schemas/FpsBucketStat"
+            },
+            "type": "array",
+            "title": "Fps Distribution"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_duration_sec",
+          "min_duration_sec",
+          "median_duration_sec",
+          "max_duration_sec",
+          "total_frames",
+          "trimmed_count",
+          "too_short_count",
+          "too_long_count"
+        ],
+        "title": "VideoHealthStats"
+      },
+      "VideoTrimApplyRequest": {
+        "properties": {
+          "trim_start_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trim Start Sec"
+          },
+          "trim_end_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trim End Sec"
+          }
+        },
+        "type": "object",
+        "title": "VideoTrimApplyRequest"
       },
       "VramPreset": {
         "properties": {

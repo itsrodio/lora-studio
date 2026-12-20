@@ -83,7 +83,7 @@ def resolve_ffmpeg_binaries() -> tuple[str | None, str | None, Literal["system",
     return None, None, None
 
 
-def _subprocess_kwargs() -> dict[str, Any]:
+def ffmpeg_subprocess_kwargs() -> dict[str, Any]:
     kwargs: dict[str, Any] = {
         "stdin": subprocess.DEVNULL,
         "capture_output": True,
@@ -94,6 +94,9 @@ def _subprocess_kwargs() -> dict[str, Any]:
     if sys.platform == "win32":
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
     return kwargs
+
+
+_subprocess_kwargs = ffmpeg_subprocess_kwargs
 
 
 def _parse_fraction(raw: str | None) -> float:

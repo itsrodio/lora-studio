@@ -117,6 +117,9 @@ class DatasetItem(BaseModel):
     frame_count: int | None = None
     trim_start_sec: float | None = None
     trim_end_sec: float | None = None
+    effective_duration_sec: float | None = None
+    effective_frame_count: int | None = None
+    is_trimmed: bool = False
     has_sprite: bool = False
     sprite_url: str | None = None
     media_url: str | None = None
@@ -136,6 +139,9 @@ class DatasetItemUpdate(BaseModel):
     tags: list[str] | None = None
     crop: CropBox | None = None
     clear_crop: bool = False
+    trim_start_sec: float | None = Field(default=None, ge=0.0)
+    trim_end_sec: float | None = Field(default=None, gt=0.0)
+    reset_trim: bool = False
     status: ItemStatus | None = None
 
 

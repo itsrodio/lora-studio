@@ -729,6 +729,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/datasets/{dataset_id}/items/{item_id}/video/apply-trim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Video Trim */
+        post: operations["applyVideoTrim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/items/{item_id}/video/revert-original": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revert Video Original */
+        post: operations["revertVideoOriginal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/items/{item_id}/keyframes/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Video Keyframes */
+        post: operations["previewVideoKeyframes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/items/{item_id}/keyframes/commit-dataset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit Video Keyframes To Dataset */
+        post: operations["commitVideoKeyframesToDataset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/items/{item_id}/keyframes/export-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Video Keyframes Folder */
+        post: operations["exportVideoKeyframesFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/items/{item_id}/keyframes/export-zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Video Keyframes Zip */
+        post: operations["exportVideoKeyframesZip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/datasets/{dataset_id}/batch/trigger-word": {
         parameters: {
             query?: never;
@@ -2016,6 +2118,12 @@ export interface components {
         DatasetAnalyticsResponse: {
             /** Dataset Id */
             dataset_id: string;
+            /**
+             * Modality
+             * @default image
+             * @enum {string}
+             */
+            modality: "image" | "video";
             /** Total Items */
             total_items: number;
             /** Active Items */
@@ -2040,6 +2148,7 @@ export interface components {
             framings: components["schemas"]["FramingStat"][];
             captions: components["schemas"]["CaptionHealthStats"];
             resolution: components["schemas"]["ResolutionHealthStats"];
+            video?: components["schemas"]["VideoHealthStats"] | null;
             /** Warnings */
             warnings: components["schemas"]["HealthWarning"][];
         };
@@ -2277,6 +2386,15 @@ export interface components {
             trim_start_sec?: number | null;
             /** Trim End Sec */
             trim_end_sec?: number | null;
+            /** Effective Duration Sec */
+            effective_duration_sec?: number | null;
+            /** Effective Frame Count */
+            effective_frame_count?: number | null;
+            /**
+             * Is Trimmed
+             * @default false
+             */
+            is_trimmed: boolean;
             /**
              * Has Sprite
              * @default false
@@ -2329,6 +2447,15 @@ export interface components {
              * @default false
              */
             clear_crop: boolean;
+            /** Trim Start Sec */
+            trim_start_sec?: number | null;
+            /** Trim End Sec */
+            trim_end_sec?: number | null;
+            /**
+             * Reset Trim
+             * @default false
+             */
+            reset_trim: boolean;
             /** Status */
             status?: ("ready" | "tagged" | "excluded") | null;
         };
@@ -2605,6 +2732,30 @@ export interface components {
             ffmpeg_available: boolean;
             /** Ffmpeg Source */
             ffmpeg_source?: ("system" | "bundled") | null;
+        };
+        /** ExtractedKeyframeInfo */
+        ExtractedKeyframeInfo: {
+            /** Index */
+            index: number;
+            /** Timestamp Sec */
+            timestamp_sec: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Preview Url */
+            preview_url: string;
+        };
+        /** FpsBucketStat */
+        FpsBucketStat: {
+            /** Label */
+            label: string;
+            /** Fps */
+            fps: number;
+            /** Count */
+            count: number;
+            /** Percentage */
+            percentage: number;
         };
         /** FramingStat */
         FramingStat: {
@@ -3017,6 +3168,102 @@ export interface components {
             bucket_height: number;
             /** Crop Loss Pct */
             crop_loss_pct: number;
+        };
+        /** KeyframeCommitToDatasetRequest */
+        KeyframeCommitToDatasetRequest: {
+            /** Session Id */
+            session_id: string;
+            /** Selected Indices */
+            selected_indices?: number[] | null;
+            /** Target Dataset Id */
+            target_dataset_id?: string | null;
+            /** New Dataset Name */
+            new_dataset_name?: string | null;
+            /**
+             * Trigger Word
+             * @default
+             */
+            trigger_word: string;
+            /**
+             * Target Resolution
+             * @default 1024
+             */
+            target_resolution: number;
+            /**
+             * Copy Clip Caption
+             * @default false
+             */
+            copy_clip_caption: boolean;
+        };
+        /** KeyframeCommitToDatasetResponse */
+        KeyframeCommitToDatasetResponse: {
+            dataset: components["schemas"]["DatasetSummary"];
+            /** Imported Count */
+            imported_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+        };
+        /** KeyframeExportFolderRequest */
+        KeyframeExportFolderRequest: {
+            /** Session Id */
+            session_id: string;
+            /** Selected Indices */
+            selected_indices?: number[] | null;
+            /** Destination Path */
+            destination_path: string;
+        };
+        /** KeyframeExportFolderResponse */
+        KeyframeExportFolderResponse: {
+            /** Output Path */
+            output_path: string;
+            /** Exported Count */
+            exported_count: number;
+        };
+        /** KeyframeExportZipRequest */
+        KeyframeExportZipRequest: {
+            /** Session Id */
+            session_id: string;
+            /** Selected Indices */
+            selected_indices?: number[] | null;
+            /** Filename */
+            filename?: string | null;
+        };
+        /** KeyframeExtractPreviewRequest */
+        KeyframeExtractPreviewRequest: {
+            /**
+             * Count
+             * @default 8
+             */
+            count: number;
+            /**
+             * Strategy
+             * @default uniform
+             * @enum {string}
+             */
+            strategy: "uniform" | "scene";
+            /**
+             * Use Trim Range
+             * @default true
+             */
+            use_trim_range: boolean;
+        };
+        /** KeyframePreviewResponse */
+        KeyframePreviewResponse: {
+            /** Session Id */
+            session_id: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Strategy
+             * @enum {string}
+             */
+            strategy: "uniform" | "scene";
+            /** Trim Start Sec */
+            trim_start_sec: number;
+            /** Trim End Sec */
+            trim_end_sec: number;
+            /** Frames */
+            frames: components["schemas"]["ExtractedKeyframeInfo"][];
         };
         /** MemoryInfo */
         MemoryInfo: {
@@ -4030,6 +4277,47 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VideoHealthStats */
+        VideoHealthStats: {
+            /** Total Duration Sec */
+            total_duration_sec: number;
+            /** Min Duration Sec */
+            min_duration_sec: number;
+            /** Median Duration Sec */
+            median_duration_sec: number;
+            /** Max Duration Sec */
+            max_duration_sec: number;
+            /** Total Frames */
+            total_frames: number;
+            /** Trimmed Count */
+            trimmed_count: number;
+            /** Too Short Count */
+            too_short_count: number;
+            /** Too Long Count */
+            too_long_count: number;
+            /** Too Short Item Ids */
+            too_short_item_ids?: string[];
+            /** Too Long Item Ids */
+            too_long_item_ids?: string[];
+            /** Dominant Fps */
+            dominant_fps?: number | null;
+            /**
+             * Fps Mismatch Count
+             * @default 0
+             */
+            fps_mismatch_count: number;
+            /** Fps Mismatch Item Ids */
+            fps_mismatch_item_ids?: string[];
+            /** Fps Distribution */
+            fps_distribution?: components["schemas"]["FpsBucketStat"][];
+        };
+        /** VideoTrimApplyRequest */
+        VideoTrimApplyRequest: {
+            /** Trim Start Sec */
+            trim_start_sec?: number | null;
+            /** Trim End Sec */
+            trim_end_sec?: number | null;
         };
         /** VramPreset */
         VramPreset: {
@@ -5492,6 +5780,218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    applyVideoTrim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoTrimApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revertVideoOriginal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    previewVideoKeyframes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyframeExtractPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyframePreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    commitVideoKeyframesToDataset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyframeCommitToDatasetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyframeCommitToDatasetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exportVideoKeyframesFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyframeExportFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyframeExportFolderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exportVideoKeyframesZip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyframeExportZipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
