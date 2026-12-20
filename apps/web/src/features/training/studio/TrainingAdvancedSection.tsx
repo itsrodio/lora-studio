@@ -57,6 +57,18 @@ export function TrainingAdvancedSection({
             <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
               {effectiveOptimizer} · {effectiveDtype}
             </Badge>
+            {config.checkpoint_count && (
+              <Badge variant="outline" className="h-5 px-1.5 text-[10px] tabular-nums">
+                {config.checkpoint_count} ckpts
+              </Badge>
+            )}
+            <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+              {config.preview_mode === "during"
+                ? "Live previews"
+                : config.preview_mode === "off"
+                  ? "No previews"
+                  : "Post-train"}
+            </Badge>
             {config.dry_run && (
               <Badge
                 variant="outline"

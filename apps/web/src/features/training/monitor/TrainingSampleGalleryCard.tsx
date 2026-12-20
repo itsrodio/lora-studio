@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
-import { resolveApiUrl, type SampleImage } from "@/lib/api";
+import { resolveApiUrl, type SampleImage, type TrainingPreviewMode } from "@/lib/api";
 
 function isVideoSample(sample: SampleImage): boolean {
   if (sample.media_type === "video") return true;
@@ -16,11 +16,13 @@ function isVideoSample(sample: SampleImage): boolean {
 interface TrainingSampleGalleryCardProps {
   samples: SampleImage[];
   sampleEvery: number;
+  previewMode?: TrainingPreviewMode;
 }
 
 export function TrainingSampleGalleryCard({
   samples,
   sampleEvery,
+  previewMode = "during",
 }: TrainingSampleGalleryCardProps) {
   const [lightboxSample, setLightboxSample] = useState<SampleImage | null>(null);
 
@@ -42,7 +44,11 @@ export function TrainingSampleGalleryCard({
                   <Images />
                 </EmptyMedia>
                 <EmptyDescription className="text-xs">
-                  Samples will appear here automatically every {sampleEvery} steps.
+                  {previewMode === "post_training"
+                    ? "Mid-training previews were skipped to save VRAM and time. Use Post-Training Checkpoint Comparison below once training finishes."
+                    : previewMode === "off"
+                      ? "Automatic previews during training are disabled. You can compare saved checkpoints below after training finishes."
+                      : `Samples will appear here automatically every ${sampleEvery} steps.`}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>

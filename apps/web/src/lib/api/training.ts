@@ -1,6 +1,8 @@
 import { notifyActiveJobsChanged } from "@/lib/jobs-events";
-import { request } from "./client";
+import { downloadBlobResponse, request } from "./client";
 import type {
+  TrainingComparisonStartRequest,
+  TrainingComparisonState,
   TrainingConfig,
   TrainingEngineInstallRequest,
   TrainingEngineInstallStatus,
@@ -66,4 +68,27 @@ export const trainingApi = {
   },
   deleteTrainingJob: (jobId: string) =>
     request<void>(`/api/training/jobs/${jobId}`, { method: "DELETE" }),
+  exportTrainingCheckpointsZip: (jobId: string, filenames: string[]) =>
+    downloadBlobResponse(
+      `/api/training/jobs/${jobId}/checkpoints/export-zip`,
+      { filenames },
+      `${jobId}_checkpoints.zip`,
+    ),
+  getTrainingComparison: (jobId: string) =>
+    request<TrainingComparisonState>(`/api/training/jobs/${jobId}/compare`),
+  startTrainingComparison: async (jobId: string, body: TrainingComparisonStartRequest) => {
+    const res = await request<TrainingComparisonState>(`/api/training/jobs/${jobId}/compare`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
+  stopTrainingComparison: async (jobId: string) => {
+    const res = await request<TrainingComparisonState>(`/api/training/jobs/${jobId}/compare/stop`, {
+      method: "POST",
+    });
+    notifyActiveJobsChanged();
+    return res;
+  },
 };

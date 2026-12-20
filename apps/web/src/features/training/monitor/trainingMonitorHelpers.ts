@@ -1,4 +1,13 @@
-import type { SampleImage, TrainingJob, TrainingMetricPoint } from "@/lib/api";
+import type { SampleImage, TrainingCheckpoint, TrainingJob, TrainingMetricPoint } from "@/lib/api";
+
+export function formatCheckpointLabel(cp: TrainingCheckpoint): string {
+  if (cp.is_final && cp.step !== null && cp.step !== undefined) {
+    return `Step ${cp.step} (Final)`;
+  }
+  if (cp.is_final) return "Final";
+  if (cp.step !== null && cp.step !== undefined) return `Step ${cp.step}`;
+  return cp.filename;
+}
 
 export const PHASE_LABELS: Record<NonNullable<TrainingJob["phase"]>, string> = {
   exporting: "Exporting Dataset",

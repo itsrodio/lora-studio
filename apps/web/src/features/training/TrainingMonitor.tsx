@@ -14,6 +14,8 @@ import {
 } from "@/features/training/TrainingTroubleshootingCard";
 import { YamlCodeBlock } from "@/features/training/YamlCodeBlock";
 import type { TrainingJob } from "@/lib/api";
+import { TrainingCheckpointsCard } from "./monitor/TrainingCheckpointsCard";
+import { TrainingComparisonCard } from "./monitor/TrainingComparisonCard";
 import { TrainingConsoleCard } from "./monitor/TrainingConsoleCard";
 import { TrainingMonitorHeaderCard } from "./monitor/TrainingMonitorHeaderCard";
 import { deriveMonitorViewState } from "./monitor/trainingMonitorHelpers";
@@ -80,10 +82,23 @@ export function TrainingMonitor({
 
       <TrainingTelemetryCard job={liveJob} viewState={viewState} />
 
-      <TrainingSampleGalleryCard
-        samples={liveJob.samples ?? []}
-        sampleEvery={liveJob.config.sample_every}
+      <TrainingComparisonCard job={liveJob} />
+
+      <TrainingCheckpointsCard
+        jobId={liveJob.id}
+        jobName={liveJob.name}
+        checkpoints={liveJob.checkpoints ?? []}
       />
+
+      {((liveJob.samples?.length ?? 0) > 0 ||
+        liveJob.config.preview_mode === "during" ||
+        viewState.isRunning) && (
+        <TrainingSampleGalleryCard
+          samples={liveJob.samples ?? []}
+          sampleEvery={liveJob.config.sample_every ?? 250}
+          previewMode={liveJob.config.preview_mode}
+        />
+      )}
 
       <TrainingConsoleCard
         jobId={liveJob.id}

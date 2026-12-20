@@ -286,6 +286,7 @@ export function TrainingStudio({
                   <TrainingSamplesCard
                     config={studio.config}
                     setConfig={studio.setConfig}
+                    datasetItemCount={selectedDataset?.item_count}
                     effectivePromptsText={studio.effectivePromptsText}
                     customPromptsText={studio.customPromptsText}
                     onPromptsChange={studio.setCustomPromptsText}
