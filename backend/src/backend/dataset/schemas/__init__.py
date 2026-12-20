@@ -16,6 +16,7 @@ from backend.dataset.schemas.batch import (
     DuplicateGroup,
     DuplicateItemInfo,
     DuplicatesResponse,
+    FpsBucketStat,
     FramingStat,
     HealthWarning,
     ItemBucketAssignment,
@@ -24,6 +25,7 @@ from backend.dataset.schemas.batch import (
     TagFrequency,
     TagFrequencyMode,
     TriggerWordAction,
+    VideoHealthStats,
     WarningSeverity,
 )
 from backend.dataset.schemas.core import (
@@ -73,6 +75,18 @@ from backend.dataset.schemas.jobs import (
     UpscaleStartRequest,
     WorkerJobStatus,
 )
+from backend.dataset.schemas.video import (
+    ExtractedKeyframeInfo,
+    KeyframeCommitToDatasetRequest,
+    KeyframeCommitToDatasetResponse,
+    KeyframeExportFolderRequest,
+    KeyframeExportFolderResponse,
+    KeyframeExportZipRequest,
+    KeyframeExtractPreviewRequest,
+    KeyframePreviewResponse,
+    KeyframeStrategy,
+    VideoTrimApplyRequest,
+)
 
 __all__ = [
     "AnalyzeDatasetResult",
@@ -116,6 +130,8 @@ __all__ = [
     "DuplicatesResponse",
     "ExportFormat",
     "ExportImageFormat",
+    "ExtractedKeyframeInfo",
+    "FpsBucketStat",
     "FramingStat",
     "HealthWarning",
     "ImageTransformOperation",
@@ -125,6 +141,14 @@ __all__ = [
     "ImportResult",
     "ItemBucketAssignment",
     "ItemStatus",
+    "KeyframeCommitToDatasetRequest",
+    "KeyframeCommitToDatasetResponse",
+    "KeyframeExportFolderRequest",
+    "KeyframeExportFolderResponse",
+    "KeyframeExportZipRequest",
+    "KeyframeExtractPreviewRequest",
+    "KeyframePreviewResponse",
+    "KeyframeStrategy",
     "MediaType",
     "OrientationStat",
     "ProjectModality",
@@ -140,6 +164,8 @@ __all__ = [
     "UpscalePreviewSessionStatus",
     "UpscalePreviewStartRequest",
     "UpscaleStartRequest",
+    "VideoHealthStats",
+    "VideoTrimApplyRequest",
     "WarningSeverity",
     "WorkerJobStatus",
 ]

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 from backend.dataset import service
 from backend.dataset.schemas import (
@@ -14,6 +15,14 @@ from backend.dataset.schemas import (
     ImportFolderRequest,
     ImportPathsRequest,
     ImportResult,
+    KeyframeCommitToDatasetRequest,
+    KeyframeCommitToDatasetResponse,
+    KeyframeExportFolderRequest,
+    KeyframeExportFolderResponse,
+    KeyframeExportZipRequest,
+    KeyframeExtractPreviewRequest,
+    KeyframePreviewResponse,
+    VideoTrimApplyRequest,
 )
 
 router = APIRouter(prefix="/api/datasets")
@@ -109,7 +118,10 @@ def update_dataset_item(
     item_id: str,
     payload: DatasetItemUpdate,
 ) -> DatasetItem:
-    item = service.update_item(dataset_id, item_id, payload)
+    try:
+        item = service.update_item(dataset_id, item_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if item is None:
         raise HTTPException(status_code=404, detail="Dataset item not found")
     return item
@@ -220,3 +232,139 @@ def get_item_sprite(dataset_id: str, item_id: str) -> FileResponse:
     except (LookupError, FileNotFoundError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return FileResponse(sprite_path, media_type=media_type, headers={"Cache-Control": "no-cache"})
+
+
+@router.post(
+    "/{dataset_id}/items/{item_id}/video/apply-trim",
+    response_model=DatasetItem,
+    operation_id="applyVideoTrim",
+)
+def apply_video_trim(
+    dataset_id: str,
+    item_id: str,
+    payload: VideoTrimApplyRequest,
+) -> DatasetItem:
+    try:
+        item = service.apply_video_trim(dataset_id, item_id, payload)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="Dataset item not found")
+    return item
+
+
+@router.post(
+    "/{dataset_id}/items/{item_id}/video/revert-original",
+    response_model=DatasetItem,
+    operation_id="revertVideoOriginal",
+)
+def revert_video_original(dataset_id: str, item_id: str) -> DatasetItem:
+    try:
+        item = service.revert_video_original(dataset_id, item_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail="Dataset item not found")
+    return item
+
+
+@router.post(
+    "/{dataset_id}/items/{item_id}/keyframes/preview",
+    response_model=KeyframePreviewResponse,
+    operation_id="previewVideoKeyframes",
+)
+def preview_video_keyframes(
+    dataset_id: str,
+    item_id: str,
+    payload: KeyframeExtractPreviewRequest,
+) -> KeyframePreviewResponse:
+    try:
+        return service.create_keyframe_preview(dataset_id, item_id, payload)
+    except (LookupError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{dataset_id}/items/{item_id}/keyframes/preview/{session_id}/{frame_index}",
+    include_in_schema=False,
+)
+def get_keyframe_preview_image(
+    dataset_id: str,
+    item_id: str,
+    session_id: str,
+    frame_index: int,
+) -> FileResponse:
+    try:
+        path = service.resolve_keyframe_preview_file(dataset_id, item_id, session_id, frame_index)
+    except (LookupError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
+@router.post(
+    "/{dataset_id}/items/{item_id}/keyframes/commit-dataset",
+    response_model=KeyframeCommitToDatasetResponse,
+    operation_id="commitVideoKeyframesToDataset",
+)
+def commit_video_keyframes_to_dataset(
+    dataset_id: str,
+    item_id: str,
+    payload: KeyframeCommitToDatasetRequest,
+) -> KeyframeCommitToDatasetResponse:
+    try:
+        return service.commit_keyframes_to_dataset(dataset_id, item_id, payload)
+    except service.DatasetNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{dataset_id}/items/{item_id}/keyframes/export-folder",
+    response_model=KeyframeExportFolderResponse,
+    operation_id="exportVideoKeyframesFolder",
+)
+def export_video_keyframes_folder(
+    dataset_id: str,
+    item_id: str,
+    payload: KeyframeExportFolderRequest,
+) -> KeyframeExportFolderResponse:
+    try:
+        return service.export_keyframes_to_folder(dataset_id, item_id, payload)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{dataset_id}/items/{item_id}/keyframes/export-zip",
+    operation_id="exportVideoKeyframesZip",
+)
+def export_video_keyframes_zip(
+    dataset_id: str,
+    item_id: str,
+    payload: KeyframeExportZipRequest,
+) -> FileResponse:
+    try:
+        zip_path, download_name = service.export_keyframes_to_zip(dataset_id, item_id, payload)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return FileResponse(
+        path=zip_path,
+        media_type="application/zip",
+        filename=download_name,
+        background=BackgroundTask(zip_path.unlink, missing_ok=True),
+    )

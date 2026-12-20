@@ -1,8 +1,11 @@
+import { Images, Scissors } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -13,9 +16,15 @@ interface VideoPreviewDialogProps {
   item: DatasetItem | null;
   imageRevision: number;
   onClose: () => void;
+  onExtractKeyframes?: (item: DatasetItem) => void;
 }
 
-export function VideoPreviewDialog({ item, imageRevision, onClose }: VideoPreviewDialogProps) {
+export function VideoPreviewDialog({
+  item,
+  imageRevision,
+  onClose,
+  onExtractKeyframes,
+}: VideoPreviewDialogProps) {
   const revisionQuery = imageRevision > 0 ? `?v=${imageRevision}` : "";
   const posterSrc = item ? `${resolveApiUrl(item.thumb_url)}${revisionQuery}` : undefined;
   const mediaSrc = item?.media_url ? `${resolveApiUrl(item.media_url)}${revisionQuery}` : undefined;
@@ -36,18 +45,25 @@ export function VideoPreviewDialog({ item, imageRevision, onClose }: VideoPrevie
                 {item.width}×{item.height}
               </Badge>
               <Badge variant="outline" className="h-5 px-1.5 text-[10px] tabular-nums">
-                {formatDurationSec(item.duration_sec)}
+                {formatDurationSec(item.effective_duration_sec ?? item.duration_sec)}
               </Badge>
+              {item.is_trimmed && (
+                <Badge className="h-5 gap-1 border-0 bg-violet-600/85 px-1.5 text-[10px] tabular-nums text-white">
+                  <Scissors className="size-2.5" aria-hidden="true" />
+                  Trim: {formatDurationSec(item.trim_start_sec ?? 0)}–
+                  {formatDurationSec(item.trim_end_sec ?? item.duration_sec)}
+                </Badge>
+              )}
               {item.fps !== null && item.fps !== undefined && item.fps > 0 && (
                 <Badge variant="outline" className="h-5 px-1.5 text-[10px] tabular-nums">
                   {formatFps(item.fps)}
                 </Badge>
               )}
-              {item.frame_count !== null &&
-                item.frame_count !== undefined &&
-                item.frame_count > 0 && (
+              {(item.effective_frame_count ?? item.frame_count) !== null &&
+                (item.effective_frame_count ?? item.frame_count) !== undefined &&
+                (item.effective_frame_count ?? item.frame_count)! > 0 && (
                   <Badge variant="secondary" className="h-5 px-1.5 text-[10px] tabular-nums">
-                    {item.frame_count} frames
+                    {item.effective_frame_count ?? item.frame_count} frames
                   </Badge>
                 )}
               <Badge variant="outline" className="h-5 px-1.5 text-[10px] tabular-nums">
@@ -81,6 +97,23 @@ export function VideoPreviewDialog({ item, imageRevision, onClose }: VideoPrevie
               <p className="text-xs italic text-amber-500/90">No caption yet</p>
             )}
           </div>
+        )}
+
+        {item && onExtractKeyframes && (
+          <DialogFooter>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                onClose();
+                onExtractKeyframes(item);
+              }}
+            >
+              <Images className="size-3.5" />
+              Extract Keyframes
+            </Button>
+          </DialogFooter>
         )}
       </DialogContent>
     </Dialog>

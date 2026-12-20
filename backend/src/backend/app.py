@@ -17,6 +17,7 @@ from backend.config import APP_NAME, APP_VERSION
 from backend.dataset.autocrop_manager import autocrop_manager
 from backend.dataset.autotag_manager import autotag_manager
 from backend.dataset.router import router as dataset_router
+from backend.dataset.service.video_edit import shutdown_keyframe_sessions
 from backend.dataset.thumbnails import shutdown_thumbnail_executor
 from backend.dataset.upscale_manager import upscale_manager
 from backend.dataset.upscale_preview_manager import upscale_preview_manager
@@ -69,6 +70,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         )
         shutdown_thumbnail_executor()
         shutdown_video_media_executor()
+        shutdown_keyframe_sessions()
 
 
 def create_app() -> FastAPI:

@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from backend.dataset.schemas.core import ItemStatus
+from backend.dataset.schemas.core import ItemStatus, ProjectModality
 
 TriggerWordAction = Literal["prepend", "append", "remove"]
 TagFrequencyMode = Literal["tags", "words", "bigrams"]
@@ -174,8 +174,33 @@ class ResolutionHealthStats(BaseModel):
     low_res_item_ids: list[str] = Field(default_factory=list)
 
 
+class FpsBucketStat(BaseModel):
+    label: str
+    fps: float
+    count: int
+    percentage: float
+
+
+class VideoHealthStats(BaseModel):
+    total_duration_sec: float
+    min_duration_sec: float
+    median_duration_sec: float
+    max_duration_sec: float
+    total_frames: int
+    trimmed_count: int
+    too_short_count: int
+    too_long_count: int
+    too_short_item_ids: list[str] = Field(default_factory=list)
+    too_long_item_ids: list[str] = Field(default_factory=list)
+    dominant_fps: float | None = None
+    fps_mismatch_count: int = 0
+    fps_mismatch_item_ids: list[str] = Field(default_factory=list)
+    fps_distribution: list[FpsBucketStat] = Field(default_factory=list)
+
+
 class DatasetAnalyticsResponse(BaseModel):
     dataset_id: str
+    modality: ProjectModality = "image"
     total_items: int
     active_items: int
     excluded_items: int
@@ -189,4 +214,5 @@ class DatasetAnalyticsResponse(BaseModel):
     framings: list[FramingStat]
     captions: CaptionHealthStats
     resolution: ResolutionHealthStats
+    video: VideoHealthStats | None = None
     warnings: list[HealthWarning]
