@@ -8,6 +8,27 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+export function formatDurationSec(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
+    return "—";
+  }
+  if (seconds < 60) {
+    return `${seconds.toFixed(1)}s`;
+  }
+  const total = Math.round(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+export function formatFps(fps: number | null | undefined): string {
+  if (fps === null || fps === undefined || !Number.isFinite(fps) || fps <= 0) {
+    return "—";
+  }
+  const rounded = Math.round(fps);
+  return Math.abs(fps - rounded) < 0.05 ? `${rounded} fps` : `${fps.toFixed(2)} fps`;
+}
+
 export function formatEta(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || seconds <= 0) return "—";
   const mins = Math.floor(seconds / 60);

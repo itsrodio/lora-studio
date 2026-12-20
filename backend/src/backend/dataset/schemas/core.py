@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 ProjectModality = Literal["image", "video"]
+MediaType = Literal["image", "video"]
 ItemStatus = Literal["ready", "tagged", "excluded"]
 ImageTransformOperation = Literal[
     "rotate_cw",
@@ -110,6 +111,15 @@ class DatasetItem(BaseModel):
     thumb_url: str
     image_url: str
     original_url: str | None = None
+    media_type: MediaType = "image"
+    duration_sec: float | None = None
+    fps: float | None = None
+    frame_count: int | None = None
+    trim_start_sec: float | None = None
+    trim_end_sec: float | None = None
+    has_sprite: bool = False
+    sprite_url: str | None = None
+    media_url: str | None = None
     status: ItemStatus
     file_size: int
     crop_loss_pct: float = 0.0

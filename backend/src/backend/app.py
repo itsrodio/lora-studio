@@ -20,6 +20,7 @@ from backend.dataset.router import router as dataset_router
 from backend.dataset.thumbnails import shutdown_thumbnail_executor
 from backend.dataset.upscale_manager import upscale_manager
 from backend.dataset.upscale_preview_manager import upscale_preview_manager
+from backend.dataset.video_media import shutdown_video_media_executor
 from backend.db import init_db
 from backend.runners.ai_toolkit import training_manager
 from backend.runners.engine_installer import training_engine_manager
@@ -67,6 +68,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             return_exceptions=True,
         )
         shutdown_thumbnail_executor()
+        shutdown_video_media_executor()
 
 
 def create_app() -> FastAPI:
@@ -86,7 +88,7 @@ def create_app() -> FastAPI:
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["Content-Disposition"],
+        expose_headers=["Content-Disposition", "Content-Range", "Accept-Ranges", "Content-Length"],
     )
 
     app.include_router(system_router)

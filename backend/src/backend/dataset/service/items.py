@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 from pathlib import Path
 
 from backend.config import get_uploads_dir
@@ -8,6 +9,12 @@ from backend.dataset.schemas import BatchResult, BatchStatusRequest, DatasetItem
 from backend.dataset.service.common import _now_iso, _row_to_item, parse_tags_from_caption
 from backend.dataset.service.datasets import get_dataset
 from backend.dataset.thumbnails import generate_thumbnail, get_thumb_path
+from backend.dataset.video_media import (
+    generate_video_poster,
+    generate_video_sprite,
+    get_sprite_path,
+    guess_video_mime_type,
+)
 from backend.db import get_conn
 from backend.path_safety import safe_subpath
 
@@ -169,7 +176,7 @@ def delete_items(dataset_id: str, item_ids: list[str]) -> int:
             chunk = unique_ids[start : start + 500]
             placeholders = ",".join("?" for _ in chunk)
             rows = conn.execute(
-                f"SELECT thumb_path, source_path, original_path FROM dataset_items "
+                f"SELECT thumb_path, sprite_path, source_path, original_path FROM dataset_items "
                 f"WHERE dataset_id = ? AND id IN ({placeholders})",
                 [dataset_id, *chunk],
             ).fetchall()
@@ -181,6 +188,8 @@ def delete_items(dataset_id: str, item_ids: list[str]) -> int:
             for row in rows:
                 if row["thumb_path"]:
                     files_to_unlink.append(Path(row["thumb_path"]))
+                if row["sprite_path"]:
+                    files_to_unlink.append(Path(row["sprite_path"]))
                 for col in ("source_path", "original_path"):
                     raw_path = row[col]
                     if not raw_path:
@@ -235,10 +244,44 @@ def resolve_item_thumbnail(dataset_id: str, item_id: str) -> tuple[Path, str | N
     source = Path(item.source_path)
     if not thumb_path.is_file():
         if not source.is_file():
-            raise FileNotFoundError("Source image missing")
-        if not generate_thumbnail(source, thumb_path):
+            raise FileNotFoundError("Source media missing")
+        if item.media_type == "video":
+            if not generate_video_poster(source, thumb_path, item.duration_sec):
+                raise FileNotFoundError("Failed to generate video poster thumbnail")
+        elif not generate_thumbnail(source, thumb_path):
             return source, None
     return thumb_path, "image/webp"
+
+
+def resolve_item_sprite(dataset_id: str, item_id: str) -> tuple[Path, str]:
+    """Return (sprite_path, media_type) for a video item's hover-scrubbing sprite."""
+    item = get_item(dataset_id, item_id)
+    if item is None:
+        raise LookupError("Dataset item not found")
+    if item.media_type != "video":
+        raise FileNotFoundError("Sprite sheet is only available for video clips")
+    sprite_path = get_sprite_path(item.dataset_id, item.id)
+    if not sprite_path.is_file():
+        source = Path(item.source_path)
+        if not source.is_file():
+            raise FileNotFoundError("Source video missing")
+        if not generate_video_sprite(source, sprite_path, item.duration_sec):
+            raise FileNotFoundError("Failed to generate video sprite sheet")
+    return sprite_path, "image/webp"
+
+
+def resolve_item_media(dataset_id: str, item_id: str) -> tuple[Path, str]:
+    """Return the verified on-disk media path and MIME type for streaming."""
+    item = get_item(dataset_id, item_id)
+    if item is None:
+        raise LookupError("Dataset item not found")
+    source = Path(item.source_path)
+    if not source.is_file():
+        raise FileNotFoundError("Source media missing")
+    if item.media_type == "video":
+        return source, guess_video_mime_type(source)
+    guessed, _ = mimetypes.guess_type(source.name)
+    return source, guessed or "application/octet-stream"
 
 
 def resolve_item_image(dataset_id: str, item_id: str) -> Path:

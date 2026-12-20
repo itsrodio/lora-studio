@@ -67,6 +67,7 @@ export function DatasetToolbar({
   onTrainDataset,
   onToggleInspector,
 }: DatasetToolbarProps) {
+  const isVideo = activeDataset?.modality === "video";
   const pipeline = useMemo(
     () => buildDatasetPipeline({ activeDataset, analytics, allItems }),
     [activeDataset, analytics, allItems],
@@ -115,7 +116,7 @@ export function DatasetToolbar({
                   <div className="min-w-0">
                     <div className="text-xs font-medium">Files &amp; Archives</div>
                     <div className="text-[11px] text-muted-foreground">
-                      Photos, .zip, .tar.gz, .txt
+                      {isVideo ? "Video clips, .zip, .tar.gz, .txt" : "Photos, .zip, .tar.gz, .txt"}
                     </div>
                   </div>
                 </DropdownMenuItem>
@@ -124,7 +125,7 @@ export function DatasetToolbar({
                   <div className="min-w-0">
                     <div className="text-xs font-medium">Folder</div>
                     <div className="text-[11px] text-muted-foreground">
-                      All images &amp; subfolders
+                      {isVideo ? "All videos & subfolders" : "All images & subfolders"}
                     </div>
                   </div>
                 </DropdownMenuItem>
@@ -144,26 +145,28 @@ export function DatasetToolbar({
               <span className="hidden @[1080px]:inline">Export</span>
             </Button>
 
-            <DatasetPipelineStrip
-              pipeline={pipeline}
-              disabled={activeDataset.item_count === 0}
-              onRunStep={(stepId) => {
-                if (stepId === "clean") {
-                  if (pipeline.duplicateGroupsCount > 0) onOpenDuplicates();
-                  else if (pipeline.blurryCount > 0) onFilterGallery("blurry");
-                  else onOpenDuplicates();
-                } else if (stepId === "crop") {
-                  onOpenAutoCrop();
-                } else if (stepId === "upscale") {
-                  onOpenUpscale();
-                } else {
-                  onOpenAutotag();
-                }
-              }}
-              onOpenDuplicates={onOpenDuplicates}
-              onFilterGallery={onFilterGallery}
-              onRescanQuality={onRescanQuality}
-            />
+            {!isVideo && (
+              <DatasetPipelineStrip
+                pipeline={pipeline}
+                disabled={activeDataset.item_count === 0}
+                onRunStep={(stepId) => {
+                  if (stepId === "clean") {
+                    if (pipeline.duplicateGroupsCount > 0) onOpenDuplicates();
+                    else if (pipeline.blurryCount > 0) onFilterGallery("blurry");
+                    else onOpenDuplicates();
+                  } else if (stepId === "crop") {
+                    onOpenAutoCrop();
+                  } else if (stepId === "upscale") {
+                    onOpenUpscale();
+                  } else {
+                    onOpenAutotag();
+                  }
+                }}
+                onOpenDuplicates={onOpenDuplicates}
+                onFilterGallery={onFilterGallery}
+                onRescanQuality={onRescanQuality}
+              />
+            )}
 
             <Button
               type="button"

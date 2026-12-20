@@ -79,6 +79,8 @@ class EnvironmentInfo(BaseModel):
     mflux_installed: bool = False
     mflux_ready: bool = False
     mflux_path: str | None = None
+    ffmpeg_available: bool = False
+    ffmpeg_source: Literal["system", "bundled"] | None = None
 
 
 class RuntimeInstallStatus(BaseModel):

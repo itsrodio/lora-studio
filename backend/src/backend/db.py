@@ -39,6 +39,13 @@ CREATE TABLE IF NOT EXISTS dataset_items (
     sha256 TEXT,
     dhash TEXT,
     blur_score REAL,
+    media_type TEXT NOT NULL DEFAULT 'image',
+    duration_sec REAL,
+    fps REAL,
+    frame_count INTEGER,
+    trim_start_sec REAL,
+    trim_end_sec REAL,
+    sprite_path TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -123,6 +130,13 @@ _DATASET_ITEM_MIGRATIONS: tuple[tuple[str, str], ...] = (
     ("sha256", "TEXT"),
     ("dhash", "TEXT"),
     ("blur_score", "REAL"),
+    ("media_type", "TEXT NOT NULL DEFAULT 'image'"),
+    ("duration_sec", "REAL"),
+    ("fps", "REAL"),
+    ("frame_count", "INTEGER"),
+    ("trim_start_sec", "REAL"),
+    ("trim_end_sec", "REAL"),
+    ("sprite_path", "TEXT"),
 )
 
 

@@ -100,6 +100,9 @@ def analyze_dataset_items(dataset_id: str, force: bool = False) -> AnalyzeDatase
     skipped = 0
 
     for item in items:
+        if item.media_type == "video":
+            skipped += 1
+            continue
         if not force and item.dhash and item.sha256 and item.blur_score is not None:
             skipped += 1
             continue

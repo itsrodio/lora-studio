@@ -3,6 +3,7 @@ import {
   CheckSquare,
   Download,
   FileArchive,
+  Film,
   FolderOpen,
   ImagePlus,
   RefreshCw,
@@ -28,6 +29,7 @@ import {
 } from "@/components/ui/empty";
 
 interface GalleryBackgroundMenuProps {
+  modality?: "image" | "video";
   itemsCount: number;
   selectedCount: number;
   importing: boolean;
@@ -42,6 +44,7 @@ interface GalleryBackgroundMenuProps {
 }
 
 export function GalleryBackgroundMenuContent({
+  modality = "image",
   itemsCount,
   selectedCount,
   importing,
@@ -69,7 +72,7 @@ export function GalleryBackgroundMenuContent({
         </ContextMenuItem>
       )}
       {(onPickFiles || onPickFolder) && <ContextMenuSeparator />}
-      {onAutotagItems && (
+      {onAutotagItems && modality !== "video" && (
         <ContextMenuItem disabled={itemsCount === 0} onClick={() => onAutotagItems([])}>
           <Sparkles />
           VLM Auto-Tag Dataset...
@@ -114,18 +117,31 @@ export function GalleryBackgroundMenuContent({
 }
 
 export function GalleryEmptyState(props: GalleryBackgroundMenuProps) {
+  const isVideo = props.modality === "video";
   return (
     <ContextMenu>
       <ContextMenuTrigger className="block h-full p-3 sm:p-4">
         <Empty className="h-full min-h-72 border border-dashed border-border bg-card/30">
           <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ImagePlus />
-            </EmptyMedia>
-            <EmptyTitle>Drop photos, folders, or archives here</EmptyTitle>
+            <EmptyMedia variant="icon">{isVideo ? <Film /> : <ImagePlus />}</EmptyMedia>
+            <EmptyTitle>
+              {isVideo
+                ? "Drop video clips, folders, or archives here"
+                : "Drop photos, folders, or archives here"}
+            </EmptyTitle>
             <EmptyDescription>
-              Supports images, entire folders, and <code>.zip</code> / <code>.tar.gz</code>{" "}
-              archives. Sidecar <code>.txt</code> captions are matched automatically.
+              {isVideo ? (
+                <>
+                  Supports <code>.mp4</code>, <code>.mov</code>, <code>.mkv</code>,{" "}
+                  <code>.webm</code>, folders, and <code>.zip</code> / <code>.tar.gz</code>{" "}
+                  archives. Sidecar <code>.txt</code> captions are matched automatically.
+                </>
+              ) : (
+                <>
+                  Supports images, entire folders, and <code>.zip</code> / <code>.tar.gz</code>{" "}
+                  archives. Sidecar <code>.txt</code> captions are matched automatically.
+                </>
+              )}
             </EmptyDescription>
           </EmptyHeader>
           {(props.onPickFiles || props.onPickFolder) && (
@@ -169,6 +185,7 @@ export function GalleryFilteredEmptyState({
   onClearFilters,
   ...bgProps
 }: GalleryBackgroundMenuProps & { onClearFilters?: () => void }) {
+  const isVideo = bgProps.modality === "video";
   return (
     <ContextMenu>
       <ContextMenuTrigger className="block h-full p-3 sm:p-4">
@@ -177,10 +194,14 @@ export function GalleryFilteredEmptyState({
             <EmptyMedia variant="icon">
               <SearchX />
             </EmptyMedia>
-            <EmptyTitle>No photos match the current filters</EmptyTitle>
+            <EmptyTitle>
+              {isVideo
+                ? "No clips match the current filters"
+                : "No photos match the current filters"}
+            </EmptyTitle>
             <EmptyDescription>
-              Clear the active caption search, tag filter, or quality filter to see all dataset
-              images again.
+              Clear the active caption search, tag filter, or quality filter to see all{" "}
+              {isVideo ? "video clips" : "dataset images"} again.
             </EmptyDescription>
           </EmptyHeader>
           {onClearFilters && (

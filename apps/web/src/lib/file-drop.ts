@@ -6,6 +6,13 @@ export interface UploadFileEntry {
 export const ACCEPTED_MEDIA_TYPES =
   "image/*,.zip,.tar,.gz,.tgz,.bz2,.tbz2,.xz,.txz,.zst,.tzst,.txt";
 
+export const ACCEPTED_VIDEO_MEDIA_TYPES =
+  "video/*,.mp4,.mov,.mkv,.webm,.m4v,.avi,.zip,.tar,.gz,.tgz,.bz2,.tbz2,.xz,.txz,.zst,.tzst,.txt";
+
+export function acceptedMediaTypesForModality(modality?: "image" | "video"): string {
+  return modality === "video" ? ACCEPTED_VIDEO_MEDIA_TYPES : ACCEPTED_MEDIA_TYPES;
+}
+
 export { isTauriRuntime } from "@/lib/backend-lifecycle";
 
 interface WebkitFileSystemEntry {

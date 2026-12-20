@@ -97,6 +97,15 @@ function buildRuntimeEntries(
               ? "Installed · dependencies incomplete"
               : "Not installed · one-click install available",
         },
+    {
+      label: "FFmpeg (Video)",
+      ready: Boolean(env.ffmpeg_available),
+      detail: env.ffmpeg_available
+        ? env.ffmpeg_source === "system"
+          ? "System FFmpeg"
+          : "Bundled FFmpeg (imageio-ffmpeg)"
+        : "Required for Video LoRA projects",
+    },
   ];
 }
 

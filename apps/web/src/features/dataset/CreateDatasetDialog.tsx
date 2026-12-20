@@ -1,6 +1,6 @@
-import { Image } from "lucide-react";
+import { cn } from "cn";
+import { Film, Image } from "lucide-react";
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,10 +22,16 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
-const RESOLUTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+const IMAGE_RESOLUTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "512", label: "512px" },
   { value: "768", label: "768px" },
   { value: "1024", label: "1024px (SDXL / Flux)" },
+];
+
+const VIDEO_RESOLUTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "480", label: "480px (Wan / LTX Fast)" },
+  { value: "720", label: "720px (Wan / Hunyuan HD)" },
+  { value: "1024", label: "1024px" },
 ];
 
 interface CreateDatasetDialogProps {
@@ -36,17 +42,27 @@ interface CreateDatasetDialogProps {
     trigger_word: string;
     target_resolution: number;
     description: string;
+    modality: "image" | "video";
   }) => Promise<void>;
 }
 
 export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateDatasetDialogProps) {
+  const [modality, setModality] = useState<"image" | "video">("image");
   const [name, setName] = useState("");
   const [trigger, setTrigger] = useState("");
   const [resolution, setResolution] = useState(1024);
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const resolutionOptions =
+    modality === "video" ? VIDEO_RESOLUTION_OPTIONS : IMAGE_RESOLUTION_OPTIONS;
   const canSubmit = Boolean(name.trim() && trigger.trim()) && !submitting;
+
+  const handleModalityChange = (next: "image" | "video") => {
+    if (next === modality) return;
+    setModality(next);
+    setResolution(next === "video" ? 720 : 1024);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,7 +74,9 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
         trigger_word: trigger.trim(),
         target_resolution: resolution,
         description: description.trim(),
+        modality,
       });
+      setModality("image");
       setName("");
       setTrigger("");
       setResolution(1024);
@@ -73,19 +91,71 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <div className="flex flex-wrap items-center gap-2 pr-6">
-            <DialogTitle>New LoRA Project</DialogTitle>
-            <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
-              <Image className="size-2.5" aria-hidden="true" />
-              Image LoRA
-            </Badge>
-          </div>
+          <DialogTitle>New LoRA Project</DialogTitle>
           <DialogDescription>
-            Create a workspace to curate images, prepare captions, train weights, and export.
+            {modality === "video"
+              ? "Create a workspace to curate video clips, caption motion, train weights, and export."
+              : "Create a workspace to curate images, prepare captions, train weights, and export."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => void handleSubmit(e)}>
           <FieldGroup>
+            <Field>
+              <FieldLabel className="text-xs">Project Type</FieldLabel>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  aria-pressed={modality === "image"}
+                  onClick={() => handleModalityChange("image")}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    modality === "image"
+                      ? "border-primary bg-primary/10 ring-1 ring-primary"
+                      : "border-border bg-muted/20 hover:border-foreground/25 hover:bg-muted/40",
+                  )}
+                >
+                  <Image
+                    className={cn(
+                      "mt-0.5 size-4 shrink-0",
+                      modality === "image" ? "text-primary" : "text-muted-foreground",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-semibold">Image LoRA</div>
+                    <div className="text-[11px] leading-snug text-muted-foreground">
+                      Photos for SDXL / Flux / SD3.5
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={modality === "video"}
+                  onClick={() => handleModalityChange("video")}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    modality === "video"
+                      ? "border-violet-500 bg-violet-500/10 ring-1 ring-violet-500"
+                      : "border-border bg-muted/20 hover:border-foreground/25 hover:bg-muted/40",
+                  )}
+                >
+                  <Film
+                    className={cn(
+                      "mt-0.5 size-4 shrink-0",
+                      modality === "video" ? "text-violet-500" : "text-muted-foreground",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-semibold">Video LoRA</div>
+                    <div className="text-[11px] leading-snug text-muted-foreground">
+                      Video clips for Wan / LTX / Hunyuan
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </Field>
+
             <Field>
               <FieldLabel htmlFor="new-dataset-name" className="text-xs">
                 Project Name
@@ -99,7 +169,9 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
                 autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Portrait Style v1"
+                placeholder={
+                  modality === "video" ? "e.g. Cinema Pan Motion v1" : "e.g. Portrait Style v1"
+                }
               />
             </Field>
 
@@ -120,7 +192,7 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
                   placeholder="e.g. ohwx person"
                 />
                 <FieldDescription className="text-[11px]">
-                  Default token synced to VLM Auto-Tag, Batch Edit, Export, and Training Studio.
+                  Default token synced to captions, export, and Training Studio.
                 </FieldDescription>
               </Field>
 
@@ -136,12 +208,12 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
                 >
                   <SelectTrigger id="new-dataset-res" className="w-full">
                     <SelectValue>
-                      {RESOLUTION_OPTIONS.find((o) => o.value === String(resolution))?.label ??
+                      {resolutionOptions.find((o) => o.value === String(resolution))?.label ??
                         `${resolution}px`}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    {RESOLUTION_OPTIONS.map((opt) => (
+                    {resolutionOptions.map((opt) => (
                       <SelectItem key={opt.value} value={opt.value}>
                         {opt.label}
                       </SelectItem>

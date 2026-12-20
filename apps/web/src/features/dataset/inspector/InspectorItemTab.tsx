@@ -14,6 +14,7 @@ import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { type DatasetItem, resolveApiUrl } from "@/lib/api";
+import { VideoInspectorSection } from "./VideoInspectorSection";
 
 function ItemCaptionEditor({
   item,
@@ -84,11 +85,29 @@ export function InspectorItemTab({
       <Empty className="border border-dashed border-border/70 p-5">
         <EmptyHeader>
           <EmptyDescription className="text-xs">
-            Click an image to inspect it, or double-click any photo to open the full photo editor.
-            Hold Ctrl/Shift for multi-selection.
+            Click an item to inspect it, or double-click any photo or video clip to open the full
+            viewer. Hold Ctrl/Shift for multi-selection.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
+    );
+  }
+
+  if (activeItem.media_type === "video") {
+    return (
+      <div className="space-y-4">
+        <VideoInspectorSection
+          activeItem={activeItem}
+          imageRevision={imageRevision}
+          onExpandPlayer={(item) => onOpenPhoto(item.id, "view")}
+          onToggleExclude={onToggleExclude}
+        />
+        <ItemCaptionEditor
+          key={`${activeItem.id}:${activeItem.caption}`}
+          item={activeItem}
+          onSaveCaption={onSaveCaption}
+        />
+      </div>
     );
   }
 

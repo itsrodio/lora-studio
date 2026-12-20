@@ -8,6 +8,7 @@ authors = [{ name = "Nikita Rodionov", email = "hey@rodio.sh" }]
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.168.0",
+    "imageio-ffmpeg>=0.6.0",
     "pillow>=13.0.0",
     "psutil>=7.2.2",
     "pydantic>=2.14.4",

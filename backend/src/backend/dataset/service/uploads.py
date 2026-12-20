@@ -19,8 +19,7 @@ from backend.dataset.archives import (
 from backend.dataset.schemas import CollectionImportResult, DatasetItem, ImportResult
 from backend.dataset.service.common import DatasetNotFoundError
 from backend.dataset.service.datasets import get_dataset
-from backend.dataset.service.ingest import ingest_image_file
-from backend.dataset.thumbnails import is_supported_image
+from backend.dataset.service.ingest import _ingest_entry_for_modality
 from backend.db import get_conn
 from backend.path_safety import safe_relpath, safe_subpath
 
@@ -76,8 +75,15 @@ def import_staged_dir(
         if is_ignored_metadata_path(entry.relative_to(batch_dir).parts):
             entry.unlink(missing_ok=True)
             continue
-        if is_supported_image(entry):
-            item, err = ingest_image_file(dataset_id, ds.target_resolution, entry, existing_paths)
+        item, err, handled = _ingest_entry_for_modality(
+            dataset_id,
+            ds.target_resolution,
+            ds.modality,
+            entry,
+            existing_paths,
+            remove_mismatched=True,
+        )
+        if handled:
             if err:
                 entry.unlink(missing_ok=True)
                 errors.append(err)
@@ -217,7 +223,7 @@ async def stage_and_import_dataset_uploads(
         staged_archives, errors, skipped, _ = await stream_uploads_to_dir(
             files,
             batch_dir,
-            default_filename="image.png",
+            default_filename="clip.mp4" if ds.modality == "video" else "image.png",
         )
         return await asyncio.to_thread(
             import_staged_dir,

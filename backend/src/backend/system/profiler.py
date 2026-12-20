@@ -86,11 +86,13 @@ def _collect_environment() -> EnvironmentInfo:
     if not onnxruntime_installed:
         onnxruntime_installed = importlib.util.find_spec("onnxruntime") is not None
 
+    from backend.dataset.video_media import resolve_ffmpeg_binaries
     from backend.runners.engine_installer import inspect_ai_toolkit_engine
     from backend.runners.mflux import inspect_mflux_engine
 
     engine_health = inspect_ai_toolkit_engine()
     mflux_health = inspect_mflux_engine()
+    ffmpeg_exe, _, ffmpeg_source = resolve_ffmpeg_binaries()
 
     env_info = EnvironmentInfo(
         os_name=platform.system(),
@@ -113,6 +115,8 @@ def _collect_environment() -> EnvironmentInfo:
         mflux_installed=mflux_health.installed,
         mflux_ready=mflux_health.ready,
         mflux_path=mflux_health.engine_path,
+        ffmpeg_available=bool(ffmpeg_exe),
+        ffmpeg_source=ffmpeg_source,
     )
     with _ENV_CACHE_LOCK:
         _ENV_CACHE = (now, env_info)

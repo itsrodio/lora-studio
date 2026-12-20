@@ -104,6 +104,7 @@ export function DatasetViewport({
     <div className="min-h-0 flex-1 overflow-hidden">
       {viewMode === "gallery" ? (
         <VirtualGallery
+          modality={activeDataset?.modality ?? "image"}
           items={items}
           selectedIds={selectedIds}
           activeItemId={activeItemId}

@@ -2262,6 +2262,31 @@ export interface components {
             /** Original Url */
             original_url?: string | null;
             /**
+             * Media Type
+             * @default image
+             * @enum {string}
+             */
+            media_type: "image" | "video";
+            /** Duration Sec */
+            duration_sec?: number | null;
+            /** Fps */
+            fps?: number | null;
+            /** Frame Count */
+            frame_count?: number | null;
+            /** Trim Start Sec */
+            trim_start_sec?: number | null;
+            /** Trim End Sec */
+            trim_end_sec?: number | null;
+            /**
+             * Has Sprite
+             * @default false
+             */
+            has_sprite: boolean;
+            /** Sprite Url */
+            sprite_url?: string | null;
+            /** Media Url */
+            media_url?: string | null;
+            /**
              * Status
              * @enum {string}
              */
@@ -2573,6 +2598,13 @@ export interface components {
             mflux_ready: boolean;
             /** Mflux Path */
             mflux_path?: string | null;
+            /**
+             * Ffmpeg Available
+             * @default false
+             */
+            ffmpeg_available: boolean;
+            /** Ffmpeg Source */
+            ffmpeg_source?: ("system" | "bundled") | null;
         };
         /** FramingStat */
         FramingStat: {

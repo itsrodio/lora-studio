@@ -2,6 +2,7 @@ import {
   Copy,
   Download,
   FileArchive,
+  Film,
   Flame,
   FolderOpen,
   Pencil,
@@ -165,12 +166,18 @@ export function DatasetSidebar({
                               onClick={() => onSelectDataset(ds.id)}
                               className="w-full cursor-pointer text-left outline-none focus-visible:underline"
                             >
-                              <ItemTitle className="w-full truncate text-xs font-medium">
-                                {ds.name}
+                              <ItemTitle className="flex w-full items-center gap-1.5 truncate text-xs font-medium">
+                                {ds.modality === "video" && (
+                                  <Film
+                                    className="size-3 shrink-0 text-violet-500"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className="truncate">{ds.name}</span>
                               </ItemTitle>
                               <ItemDescription className="mt-0.5 truncate text-[11px] tabular-nums">
-                                {ds.item_count} img · {ds.tagged_count} tagged ·{" "}
-                                {ds.target_resolution}px
+                                {ds.item_count} {ds.modality === "video" ? "clips" : "img"} ·{" "}
+                                {ds.tagged_count} tagged · {ds.target_resolution}px
                               </ItemDescription>
                               {ds.trigger_word && (
                                 <Badge

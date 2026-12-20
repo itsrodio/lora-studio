@@ -172,6 +172,8 @@ def transform_item_image(
     existing = get_item(dataset_id, item_id)
     if existing is None:
         return None
+    if existing.media_type == "video":
+        raise ValueError("Image transforms are not supported on video clips.")
 
     if payload.operation == "revert_original":
         if not existing.original_path or not Path(existing.original_path).is_file():
