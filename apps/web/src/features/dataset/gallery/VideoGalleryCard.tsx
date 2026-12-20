@@ -1,4 +1,15 @@
-import { Copy, Eye, EyeOff, Film, Images, Play, Scissors, Trash2 } from "lucide-react";
+import {
+  Copy,
+  Eye,
+  EyeOff,
+  Film,
+  Gauge,
+  Images,
+  Play,
+  Scissors,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
@@ -27,6 +38,9 @@ interface VideoGalleryCardProps {
   onSelect: (itemId: string, opts: { multi: boolean; range: boolean }) => void;
   onPlayVideo: (item: DatasetItem) => void;
   onExtractKeyframes?: (item: DatasetItem) => void;
+  onSplitScenes?: (itemIds: string[]) => void;
+  onResampleFps?: (itemIds: string[]) => void;
+  onCaptionVideos?: (itemIds: string[]) => void;
   onToggleExclude?: (item: DatasetItem) => void;
   onDeleteItems?: (itemIds: string[]) => void;
 }
@@ -41,6 +55,9 @@ export function VideoGalleryCard({
   onSelect,
   onPlayVideo,
   onExtractKeyframes,
+  onSplitScenes,
+  onResampleFps,
+  onCaptionVideos,
   onToggleExclude,
   onDeleteItems,
 }: VideoGalleryCardProps) {
@@ -256,6 +273,25 @@ export function VideoGalleryCard({
           <ContextMenuItem onClick={() => onExtractKeyframes(item)}>
             <Images />
             Extract Keyframes...
+          </ContextMenuItem>
+        )}
+        {(onSplitScenes || onResampleFps || onCaptionVideos) && <ContextMenuSeparator />}
+        {onSplitScenes && (
+          <ContextMenuItem onClick={() => onSplitScenes(bulkTargetIds)}>
+            <Scissors />
+            {isMultiSelected ? `Scene Split (${bulkTargetIds.length})...` : "Scene Split..."}
+          </ContextMenuItem>
+        )}
+        {onResampleFps && (
+          <ContextMenuItem onClick={() => onResampleFps(bulkTargetIds)}>
+            <Gauge />
+            {isMultiSelected ? `Resample FPS (${bulkTargetIds.length})...` : "Resample FPS..."}
+          </ContextMenuItem>
+        )}
+        {onCaptionVideos && (
+          <ContextMenuItem onClick={() => onCaptionVideos(bulkTargetIds)}>
+            <Sparkles />
+            {isMultiSelected ? `Video Caption (${bulkTargetIds.length})...` : "Video Caption..."}
           </ContextMenuItem>
         )}
         <ContextMenuItem

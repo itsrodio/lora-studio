@@ -4,10 +4,13 @@ import {
   Clock,
   Eraser,
   Film,
+  Gauge,
   Info,
   Play,
   Scissors,
+  Sparkles,
 } from "lucide-react";
+import { useMemo } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,29 +29,43 @@ import type {
   DatasetSummary,
 } from "@/lib/api";
 import { formatDurationSec, formatFps } from "@/lib/format";
+import { VideoGuidedPipelineCard } from "./VideoGuidedPipelineCard";
+import { buildVideoPipeline } from "./videoPipeline";
 
 interface VideoHealthViewProps {
   activeDataset: DatasetSummary | null;
+  allItems: DatasetItem[];
   distribution: BucketDistributionResponse | null;
   analytics: DatasetAnalyticsResponse | null;
   itemsById: Map<string, DatasetItem>;
   onTrainDataset?: (datasetId: string) => void;
   onPlayVideo: (item: DatasetItem) => void;
+  onOpenVideoSplit: () => void;
+  onOpenVideoFps: () => void;
+  onOpenVideoCaption: () => void;
   onCleanVlmFiller: () => void;
   onFilterGallery: (qualityFilter: string) => void;
 }
 
 export function VideoHealthView({
   activeDataset,
+  allItems,
   distribution,
   analytics,
   itemsById,
   onTrainDataset,
   onPlayVideo,
+  onOpenVideoSplit,
+  onOpenVideoFps,
+  onOpenVideoCaption,
   onCleanVlmFiller,
   onFilterGallery,
 }: VideoHealthViewProps) {
   const video = analytics?.video ?? null;
+  const pipeline = useMemo(
+    () => buildVideoPipeline({ activeDataset, analytics, allItems }),
+    [activeDataset, analytics, allItems],
+  );
 
   if (!analytics || analytics.total_items === 0 || !video) {
     return (
@@ -84,6 +101,18 @@ export function VideoHealthView({
 
   return (
     <div className="space-y-5">
+      <VideoGuidedPipelineCard
+        pipeline={pipeline}
+        onRunStep={(stepId) => {
+          if (stepId === "split") onOpenVideoSplit();
+          else if (stepId === "fps") onOpenVideoFps();
+          else onOpenVideoCaption();
+        }}
+        onTrainDataset={
+          activeDataset && onTrainDataset ? () => onTrainDataset(activeDataset.id) : undefined
+        }
+      />
+
       {/* Top KPI Summary */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card size="sm">
@@ -202,6 +231,29 @@ export function VideoHealthView({
                   <p className="text-[11px] text-muted-foreground">{w.detail}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {w.code === "too_long" && (
+                    <Button type="button" size="xs" variant="secondary" onClick={onOpenVideoSplit}>
+                      <Scissors className="size-3" />
+                      Scene Split
+                    </Button>
+                  )}
+                  {w.code === "fps_mismatch" && (
+                    <Button type="button" size="xs" variant="secondary" onClick={onOpenVideoFps}>
+                      <Gauge className="size-3" />
+                      Resample FPS
+                    </Button>
+                  )}
+                  {w.code === "uncaptioned" && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="secondary"
+                      onClick={onOpenVideoCaption}
+                    >
+                      <Sparkles className="size-3" />
+                      Video Caption
+                    </Button>
+                  )}
                   {w.code === "vlm_filler" && (
                     <Button type="button" size="xs" variant="secondary" onClick={onCleanVlmFiller}>
                       <Eraser className="size-3" />

@@ -5,7 +5,14 @@ import type { PhotoOpenMode } from "@/features/dataset/VirtualGallery";
 import type { DatasetItem, DatasetSummary } from "@/lib/api";
 import type { DatasetViewMode } from "@/lib/router";
 
-export type PendingDatasetModalKind = "autotag" | "autocrop" | "upscale" | "export";
+export type PendingDatasetModalKind =
+  | "autotag"
+  | "autocrop"
+  | "upscale"
+  | "video_split"
+  | "video_fps"
+  | "video_caption"
+  | "export";
 
 export interface PendingDatasetModalRequest {
   datasetId: string;
@@ -62,6 +69,12 @@ export function useDatasetModalState({
   const [autoCropOverrideIds, setAutoCropOverrideIds] = useState<string[] | null>(null);
   const [upscaleOpen, setUpscaleOpen] = useState(false);
   const [upscaleOverrideIds, setUpscaleOverrideIds] = useState<string[] | null>(null);
+  const [videoSplitOpen, setVideoSplitOpen] = useState(false);
+  const [videoSplitOverrideIds, setVideoSplitOverrideIds] = useState<string[] | null>(null);
+  const [videoFpsOpen, setVideoFpsOpen] = useState(false);
+  const [videoFpsOverrideIds, setVideoFpsOverrideIds] = useState<string[] | null>(null);
+  const [videoCaptionOpen, setVideoCaptionOpen] = useState(false);
+  const [videoCaptionOverrideIds, setVideoCaptionOverrideIds] = useState<string[] | null>(null);
 
   // Reset initial tool mode when leaving photo detail route (e.g., via browser Back)
   const [prevRouteItemId, setPrevRouteItemId] = useState<string | null>(routeItemId);
@@ -81,6 +94,9 @@ export function useDatasetModalState({
     duplicatesOpen ||
     autoCropOpen ||
     upscaleOpen ||
+    videoSplitOpen ||
+    videoFpsOpen ||
+    videoCaptionOpen ||
     deleteDatasetTarget ||
     deleteItemTargets,
   );
@@ -113,6 +129,36 @@ export function useDatasetModalState({
   const closeUpscale = useCallback(() => {
     setUpscaleOpen(false);
     setUpscaleOverrideIds(null);
+  }, []);
+
+  const openVideoSplit = useCallback((overrideIds: string[] | null = null) => {
+    setVideoSplitOverrideIds(overrideIds);
+    setVideoSplitOpen(true);
+  }, []);
+
+  const closeVideoSplit = useCallback(() => {
+    setVideoSplitOpen(false);
+    setVideoSplitOverrideIds(null);
+  }, []);
+
+  const openVideoFps = useCallback((overrideIds: string[] | null = null) => {
+    setVideoFpsOverrideIds(overrideIds);
+    setVideoFpsOpen(true);
+  }, []);
+
+  const closeVideoFps = useCallback(() => {
+    setVideoFpsOpen(false);
+    setVideoFpsOverrideIds(null);
+  }, []);
+
+  const openVideoCaption = useCallback((overrideIds: string[] | null = null) => {
+    setVideoCaptionOverrideIds(overrideIds);
+    setVideoCaptionOpen(true);
+  }, []);
+
+  const closeVideoCaption = useCallback(() => {
+    setVideoCaptionOpen(false);
+    setVideoCaptionOverrideIds(null);
   }, []);
 
   const requestDatasetModal = useCallback((req: PendingDatasetModalRequest) => {
@@ -158,6 +204,12 @@ export function useDatasetModalState({
         openAutoCrop(null);
       } else if (modalKind === "upscale") {
         openUpscale(null);
+      } else if (modalKind === "video_split") {
+        openVideoSplit(null);
+      } else if (modalKind === "video_fps") {
+        openVideoFps(null);
+      } else if (modalKind === "video_caption") {
+        openVideoCaption(null);
       }
     }, 0);
     return () => window.clearTimeout(timer);
@@ -169,6 +221,9 @@ export function useDatasetModalState({
     openAutoCrop,
     openAutotag,
     openUpscale,
+    openVideoCaption,
+    openVideoFps,
+    openVideoSplit,
     pendingDatasetModal,
   ]);
 
@@ -236,6 +291,18 @@ export function useDatasetModalState({
     upscaleOverrideIds,
     openUpscale,
     closeUpscale,
+    videoSplitOpen,
+    videoSplitOverrideIds,
+    openVideoSplit,
+    closeVideoSplit,
+    videoFpsOpen,
+    videoFpsOverrideIds,
+    openVideoFps,
+    closeVideoFps,
+    videoCaptionOpen,
+    videoCaptionOverrideIds,
+    openVideoCaption,
+    closeVideoCaption,
     hasBlockingModal,
     handleModalItemUpdated,
     handleUpscaleModalItemUpdated,
