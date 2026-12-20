@@ -5,7 +5,7 @@ export interface DatasetTaskAction {
   nonce: number;
   datasetId: string;
   itemId?: string | null;
-  modal: "autotag" | "autocrop" | "upscale";
+  modal: "autotag" | "autocrop" | "upscale" | "video_split" | "video_fps" | "video_caption";
 }
 
 export function taskKey(task: ActiveTaskInfo): string {
@@ -37,7 +37,14 @@ export function taskToDatasetAction(task: ActiveTaskInfo): Omit<DatasetTaskActio
       modal: "upscale",
     };
   }
-  if (task.kind === "autotag" || task.kind === "autocrop" || task.kind === "upscale") {
+  if (
+    task.kind === "autotag" ||
+    task.kind === "autocrop" ||
+    task.kind === "upscale" ||
+    task.kind === "video_split" ||
+    task.kind === "video_fps" ||
+    task.kind === "video_caption"
+  ) {
     return {
       datasetId: task.dataset_id ?? task.id,
       itemId: null,
@@ -58,6 +65,12 @@ export function taskDestinationLabel(task: ActiveTaskInfo): string {
       return "Open Auto-Crop";
     case "upscale":
       return "Open Upscaler";
+    case "video_split":
+      return "Open Scene Split";
+    case "video_fps":
+      return "Open Resample FPS";
+    case "video_caption":
+      return "Open Video Caption";
     case "training":
     case "engine_install":
       return "Go to Training";
@@ -67,8 +80,11 @@ export function taskDestinationLabel(task: ActiveTaskInfo): string {
 }
 
 export function taskStopTooltip(kind: ActiveTaskInfo["kind"]): string {
-  if (kind === "autotag" || kind === "autocrop" || kind === "upscale") {
+  if (kind === "autotag" || kind === "upscale" || kind === "video_caption") {
     return "Stop & release VRAM";
+  }
+  if (kind === "autocrop" || kind === "video_split" || kind === "video_fps") {
+    return "Stop worker";
   }
   if (kind === "training") {
     return "Stop training job";
@@ -87,6 +103,12 @@ export function progressBarClass(kind: ActiveTaskInfo["kind"], indeterminate: bo
       return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-emerald-500${pulse}`;
     case "upscale":
       return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-violet-500${pulse}`;
+    case "video_split":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-emerald-500${pulse}`;
+    case "video_fps":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-violet-500${pulse}`;
+    case "video_caption":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-sky-500${pulse}`;
     case "runtime_install":
       return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-amber-500${pulse}`;
     case "engine_install":
@@ -99,7 +121,14 @@ export function taskToStudioRoute(task: ActiveTaskInfo): StudioRoute | null {
   if (preview) {
     return projectRoute(preview.datasetId, "data", { itemId: preview.itemId });
   }
-  if (task.kind === "autotag" || task.kind === "autocrop" || task.kind === "upscale") {
+  if (
+    task.kind === "autotag" ||
+    task.kind === "autocrop" ||
+    task.kind === "upscale" ||
+    task.kind === "video_split" ||
+    task.kind === "video_fps" ||
+    task.kind === "video_caption"
+  ) {
     return projectRoute(task.dataset_id ?? task.id, "data");
   }
   if (task.kind === "training") {
@@ -199,6 +228,30 @@ export async function resolveEndedTaskOutcome(
       } else if (st.status === "cancelled") {
         status = "stopped";
       }
+    } else if (task.kind === "video_split") {
+      const st = await api.getVideoSplitStatus(task.id);
+      if (st.status === "failed") {
+        status = "failed";
+        errorDetail = st.message ?? null;
+      } else if (st.status === "cancelled") {
+        status = "stopped";
+      }
+    } else if (task.kind === "video_fps") {
+      const st = await api.getVideoFpsStatus(task.id);
+      if (st.status === "failed") {
+        status = "failed";
+        errorDetail = st.message ?? null;
+      } else if (st.status === "cancelled") {
+        status = "stopped";
+      }
+    } else if (task.kind === "video_caption") {
+      const st = await api.getVideoCaptionStatus(task.id);
+      if (st.status === "failed") {
+        status = "failed";
+        errorDetail = st.message ?? null;
+      } else if (st.status === "cancelled") {
+        status = "stopped";
+      }
     }
   } catch {
     // Fall back to generic notification if status lookup fails
@@ -224,6 +277,18 @@ export async function stopTaskByKind(task: ActiveTaskInfo): Promise<string> {
     }
     await api.stopUpscale(task.id);
     return `Upscaling stopped for "${task.label}" & VRAM released`;
+  }
+  if (task.kind === "video_split") {
+    await api.stopVideoSplit(task.id);
+    return `Scene Split stopped for "${task.label}"`;
+  }
+  if (task.kind === "video_fps") {
+    await api.stopVideoFps(task.id);
+    return `FPS Resampling stopped for "${task.label}"`;
+  }
+  if (task.kind === "video_caption") {
+    await api.stopVideoCaption(task.id);
+    return `Video captioning stopped for "${task.label}" & VRAM released`;
   }
   if (task.kind === "training") {
     await api.stopTrainingJob(task.id);

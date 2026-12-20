@@ -139,6 +139,7 @@ export function DatasetStudio({
 
   useDatasetLiveStreams({
     activeDatasetId,
+    modality: data.activeDataset?.modality,
     isActiveTab,
     applyLiveItemUpdate: data.applyLiveItemUpdate,
     bumpImageRevision: data.bumpImageRevision,
@@ -273,14 +274,23 @@ export function DatasetStudio({
       autotagOpen={modalState.autotagOpen}
       autoCropOpen={modalState.autoCropOpen}
       upscaleOpen={modalState.upscaleOpen}
+      videoSplitOpen={modalState.videoSplitOpen}
+      videoFpsOpen={modalState.videoFpsOpen}
+      videoCaptionOpen={modalState.videoCaptionOpen}
       autotagOverrideIds={modalState.autotagOverrideIds}
       autoCropOverrideIds={modalState.autoCropOverrideIds}
       upscaleOverrideIds={modalState.upscaleOverrideIds}
+      videoSplitOverrideIds={modalState.videoSplitOverrideIds}
+      videoFpsOverrideIds={modalState.videoFpsOverrideIds}
+      videoCaptionOverrideIds={modalState.videoCaptionOverrideIds}
       onCloseExport={() => modalState.setExportOpen(false)}
       onCloseDuplicates={() => modalState.setDuplicatesOpen(false)}
       onCloseAutotag={modalState.closeAutotag}
       onCloseAutoCrop={modalState.closeAutoCrop}
       onCloseUpscale={modalState.closeUpscale}
+      onCloseVideoSplit={modalState.closeVideoSplit}
+      onCloseVideoFps={modalState.closeVideoFps}
+      onCloseVideoCaption={modalState.closeVideoCaption}
       onOpenSettings={onOpenSettings}
       onSwitchToSingleUpscale={(itemId) => modalState.openUpscale([itemId])}
       onItemUpdated={modalState.handleModalItemUpdated}
@@ -443,6 +453,9 @@ export function DatasetStudio({
         onOpenAutoCrop={() => modalState.openAutoCrop(null)}
         onOpenUpscale={() => modalState.openUpscale(null)}
         onOpenAutotag={() => modalState.openAutotag(null)}
+        onOpenVideoSplit={() => modalState.openVideoSplit(null)}
+        onOpenVideoFps={() => modalState.openVideoFps(null)}
+        onOpenVideoCaption={() => modalState.openVideoCaption(null)}
         onOpenDuplicates={() => modalState.setDuplicatesOpen(true)}
         onFilterGallery={handleFilterGallery}
         onRescanQuality={() => void mutations.handleRescanQuality()}
@@ -535,6 +548,9 @@ export function DatasetStudio({
               }
             }}
             onExtractKeyframes={(item) => setKeyframesItem(item)}
+            onSplitScenes={(ids) => modalState.openVideoSplit(ids.length > 0 ? ids : null)}
+            onResampleFps={(ids) => modalState.openVideoFps(ids.length > 0 ? ids : null)}
+            onCaptionVideos={(ids) => modalState.openVideoCaption(ids.length > 0 ? ids : null)}
             onToggleExclude={(item) => void mutations.handleToggleExclude(item)}
             onTransformImage={(id, req) => void mutations.handleTransformImage(id, req)}
             onAutotagItems={(ids) => modalState.openAutotag(ids.length > 0 ? ids : null)}

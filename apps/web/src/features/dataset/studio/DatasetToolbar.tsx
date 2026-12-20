@@ -21,6 +21,8 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { DatasetAnalyticsResponse, DatasetItem, DatasetSummary } from "@/lib/api";
+import { buildVideoPipeline } from "../video/videoPipeline";
+import { VideoPipelineStrip } from "../video/VideoPipelineStrip";
 import { buildDatasetPipeline } from "./datasetPipeline";
 import { DatasetPipelineStrip } from "./DatasetPipelineStrip";
 
@@ -39,6 +41,9 @@ interface DatasetToolbarProps {
   onOpenAutoCrop: () => void;
   onOpenUpscale: () => void;
   onOpenAutotag: () => void;
+  onOpenVideoSplit: () => void;
+  onOpenVideoFps: () => void;
+  onOpenVideoCaption: () => void;
   onOpenDuplicates: () => void;
   onFilterGallery: (filter: string) => void;
   onRescanQuality: () => void;
@@ -61,6 +66,9 @@ export function DatasetToolbar({
   onOpenAutoCrop,
   onOpenUpscale,
   onOpenAutotag,
+  onOpenVideoSplit,
+  onOpenVideoFps,
+  onOpenVideoCaption,
   onOpenDuplicates,
   onFilterGallery,
   onRescanQuality,
@@ -72,6 +80,11 @@ export function DatasetToolbar({
     () => buildDatasetPipeline({ activeDataset, analytics, allItems }),
     [activeDataset, analytics, allItems],
   );
+  const videoPipeline = useMemo(
+    () => buildVideoPipeline({ activeDataset, analytics, allItems }),
+    [activeDataset, analytics, allItems],
+  );
+  const allPrepared = isVideo ? videoPipeline.allDone : pipeline.allDone;
 
   return (
     <div className="@container flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/80 px-3 sm:px-4">
@@ -145,7 +158,17 @@ export function DatasetToolbar({
               <span className="hidden @[1080px]:inline">Export</span>
             </Button>
 
-            {!isVideo && (
+            {isVideo ? (
+              <VideoPipelineStrip
+                pipeline={videoPipeline}
+                disabled={activeDataset.item_count === 0}
+                onRunStep={(stepId) => {
+                  if (stepId === "split") onOpenVideoSplit();
+                  else if (stepId === "fps") onOpenVideoFps();
+                  else onOpenVideoCaption();
+                }}
+              />
+            ) : (
               <DatasetPipelineStrip
                 pipeline={pipeline}
                 disabled={activeDataset.item_count === 0}
@@ -171,7 +194,7 @@ export function DatasetToolbar({
             <Button
               type="button"
               size="sm"
-              variant={pipeline.allDone ? "default" : "secondary"}
+              variant={allPrepared ? "default" : "secondary"}
               onClick={() => onTrainDataset(activeDataset.id)}
               disabled={activeDataset.item_count === 0}
             >

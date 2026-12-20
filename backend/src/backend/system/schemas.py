@@ -181,7 +181,15 @@ class AppSettingsUpdate(BaseModel):
 
 
 ActiveTaskKind = Literal[
-    "training", "autotag", "autocrop", "upscale", "runtime_install", "engine_install"
+    "training",
+    "autotag",
+    "autocrop",
+    "upscale",
+    "video_split",
+    "video_fps",
+    "video_caption",
+    "runtime_install",
+    "engine_install",
 ]
 
 

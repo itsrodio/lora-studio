@@ -22,6 +22,21 @@ const UpscaleCompareModal = lazy(() =>
     default: m.UpscaleCompareModal,
   })),
 );
+const VideoSceneSplitModal = lazy(() =>
+  import("@/features/dataset/video/VideoSceneSplitModal").then((m) => ({
+    default: m.VideoSceneSplitModal,
+  })),
+);
+const VideoResampleFpsModal = lazy(() =>
+  import("@/features/dataset/video/VideoResampleFpsModal").then((m) => ({
+    default: m.VideoResampleFpsModal,
+  })),
+);
+const VideoCaptionModal = lazy(() =>
+  import("@/features/dataset/video/VideoCaptionModal").then((m) => ({
+    default: m.VideoCaptionModal,
+  })),
+);
 
 interface DatasetModalsHostProps {
   dataset: DatasetSummary;
@@ -35,14 +50,23 @@ interface DatasetModalsHostProps {
   autotagOpen: boolean;
   autoCropOpen: boolean;
   upscaleOpen: boolean;
+  videoSplitOpen: boolean;
+  videoFpsOpen: boolean;
+  videoCaptionOpen: boolean;
   autotagOverrideIds: string[] | null;
   autoCropOverrideIds: string[] | null;
   upscaleOverrideIds: string[] | null;
+  videoSplitOverrideIds: string[] | null;
+  videoFpsOverrideIds: string[] | null;
+  videoCaptionOverrideIds: string[] | null;
   onCloseExport: () => void;
   onCloseDuplicates: () => void;
   onCloseAutotag: () => void;
   onCloseAutoCrop: () => void;
   onCloseUpscale: () => void;
+  onCloseVideoSplit: () => void;
+  onCloseVideoFps: () => void;
+  onCloseVideoCaption: () => void;
   onOpenSettings?: (scope?: SettingsScope) => void;
   onSwitchToSingleUpscale?: (itemId: string) => void;
   onItemUpdated: (item: DatasetItem) => void;
@@ -63,14 +87,23 @@ export function DatasetModalsHost({
   autotagOpen,
   autoCropOpen,
   upscaleOpen,
+  videoSplitOpen,
+  videoFpsOpen,
+  videoCaptionOpen,
   autotagOverrideIds,
   autoCropOverrideIds,
   upscaleOverrideIds,
+  videoSplitOverrideIds,
+  videoFpsOverrideIds,
+  videoCaptionOverrideIds,
   onCloseExport,
   onCloseDuplicates,
   onCloseAutotag,
   onCloseAutoCrop,
   onCloseUpscale,
+  onCloseVideoSplit,
+  onCloseVideoFps,
+  onCloseVideoCaption,
   onOpenSettings,
   onSwitchToSingleUpscale,
   onItemUpdated,
@@ -175,6 +208,52 @@ export function DatasetModalsHost({
           selectedIds={autotagOverrideIds ?? selectedIds}
           defaultOnlySelected={Boolean(autotagOverrideIds && autotagOverrideIds.length > 0)}
           onClose={onCloseAutotag}
+          onOpenSettings={onOpenSettings}
+          onItemUpdated={onItemUpdated}
+          onCompleted={onCompletedWithDatasets}
+        />
+      )}
+
+      {dataset.modality === "video" && videoSplitOpen && (
+        <VideoSceneSplitModal
+          key={`vsplit-${dataset.id}`}
+          open={videoSplitOpen}
+          datasetId={dataset.id}
+          items={items}
+          selectedIds={videoSplitOverrideIds ?? selectedIds}
+          defaultOnlySelected={Boolean(videoSplitOverrideIds && videoSplitOverrideIds.length > 0)}
+          onClose={onCloseVideoSplit}
+          onItemUpdated={onItemUpdated}
+          onCompleted={onCompletedWithDatasets}
+        />
+      )}
+
+      {dataset.modality === "video" && videoFpsOpen && (
+        <VideoResampleFpsModal
+          key={`vfps-${dataset.id}`}
+          open={videoFpsOpen}
+          datasetId={dataset.id}
+          items={items}
+          selectedIds={videoFpsOverrideIds ?? selectedIds}
+          defaultOnlySelected={Boolean(videoFpsOverrideIds && videoFpsOverrideIds.length > 0)}
+          onClose={onCloseVideoFps}
+          onItemUpdated={onUpscaleItemUpdated}
+          onCompleted={onCompletedWithDatasets}
+        />
+      )}
+
+      {dataset.modality === "video" && videoCaptionOpen && (
+        <VideoCaptionModal
+          key={`vcap-${dataset.id}`}
+          open={videoCaptionOpen}
+          datasetId={dataset.id}
+          items={items}
+          defaultTriggerWord={dataset.trigger_word}
+          selectedIds={videoCaptionOverrideIds ?? selectedIds}
+          defaultOnlySelected={Boolean(
+            videoCaptionOverrideIds && videoCaptionOverrideIds.length > 0,
+          )}
+          onClose={onCloseVideoCaption}
           onOpenSettings={onOpenSettings}
           onItemUpdated={onItemUpdated}
           onCompleted={onCompletedWithDatasets}

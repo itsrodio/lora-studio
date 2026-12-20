@@ -21,6 +21,9 @@ interface VirtualGalleryProps {
   onSelect: (itemId: string, opts: { multi: boolean; range: boolean }) => void;
   onOpenPhoto: (item: DatasetItem, mode?: PhotoOpenMode) => void;
   onExtractKeyframes?: (item: DatasetItem) => void;
+  onSplitScenes?: (itemIds: string[]) => void;
+  onResampleFps?: (itemIds: string[]) => void;
+  onCaptionVideos?: (itemIds: string[]) => void;
   onToggleExclude?: (item: DatasetItem) => void;
   onTransformImage?: (itemId: string, req: ImageTransformRequest) => void;
   onAutotagItems?: (itemIds: string[]) => void;
@@ -64,6 +67,9 @@ export function VirtualGallery({
   onSelect,
   onOpenPhoto,
   onExtractKeyframes,
+  onSplitScenes,
+  onResampleFps,
+  onCaptionVideos,
   onToggleExclude,
   onTransformImage,
   onAutotagItems,
@@ -188,6 +194,9 @@ export function VirtualGallery({
                       onSelect={onSelect}
                       onPlayVideo={(clip) => onOpenPhoto(clip, "view")}
                       onExtractKeyframes={onExtractKeyframes}
+                      onSplitScenes={onSplitScenes}
+                      onResampleFps={onResampleFps}
+                      onCaptionVideos={onCaptionVideos}
                       onToggleExclude={onToggleExclude}
                       onDeleteItems={onDeleteItems}
                     />

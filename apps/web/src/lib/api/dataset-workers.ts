@@ -11,6 +11,12 @@ import type {
   UpscalePreviewSessionStatus,
   UpscalePreviewStartRequest,
   UpscaleStartRequest,
+  VideoCaptionJobStatus,
+  VideoCaptionStartRequest,
+  VideoResampleFpsJobStatus,
+  VideoResampleFpsStartRequest,
+  VideoSceneSplitJobStatus,
+  VideoSceneSplitStartRequest,
 } from "./types";
 
 export const datasetWorkersApi = {
@@ -126,5 +132,80 @@ export const datasetWorkersApi = {
       method: "DELETE",
     });
     notifyActiveJobsChanged();
+  },
+
+  // Video Scene Split
+  startVideoSplit: async (datasetId: string, body: VideoSceneSplitStartRequest) => {
+    const res = await request<VideoSceneSplitJobStatus>(
+      `/api/datasets/${datasetId}/video-split/start`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    );
+    notifyActiveJobsChanged();
+    return res;
+  },
+  getVideoSplitStatus: (datasetId: string) =>
+    request<VideoSceneSplitJobStatus>(`/api/datasets/${datasetId}/video-split/status`),
+  stopVideoSplit: async (datasetId: string) => {
+    const res = await request<VideoSceneSplitJobStatus>(
+      `/api/datasets/${datasetId}/video-split/stop`,
+      {
+        method: "POST",
+      },
+    );
+    notifyActiveJobsChanged();
+    return res;
+  },
+
+  // Video Resample FPS
+  startVideoFps: async (datasetId: string, body: VideoResampleFpsStartRequest) => {
+    const res = await request<VideoResampleFpsJobStatus>(
+      `/api/datasets/${datasetId}/video-fps/start`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    );
+    notifyActiveJobsChanged();
+    return res;
+  },
+  getVideoFpsStatus: (datasetId: string) =>
+    request<VideoResampleFpsJobStatus>(`/api/datasets/${datasetId}/video-fps/status`),
+  stopVideoFps: async (datasetId: string) => {
+    const res = await request<VideoResampleFpsJobStatus>(
+      `/api/datasets/${datasetId}/video-fps/stop`,
+      {
+        method: "POST",
+      },
+    );
+    notifyActiveJobsChanged();
+    return res;
+  },
+
+  // Video Multi-Frame Captioning
+  startVideoCaption: async (datasetId: string, body: VideoCaptionStartRequest) => {
+    const res = await request<VideoCaptionJobStatus>(
+      `/api/datasets/${datasetId}/video-caption/start`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    );
+    notifyActiveJobsChanged();
+    return res;
+  },
+  getVideoCaptionStatus: (datasetId: string) =>
+    request<VideoCaptionJobStatus>(`/api/datasets/${datasetId}/video-caption/status`),
+  stopVideoCaption: async (datasetId: string) => {
+    const res = await request<VideoCaptionJobStatus>(
+      `/api/datasets/${datasetId}/video-caption/stop`,
+      {
+        method: "POST",
+      },
+    );
+    notifyActiveJobsChanged();
+    return res;
   },
 };

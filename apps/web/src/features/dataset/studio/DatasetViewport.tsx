@@ -37,6 +37,9 @@ interface DatasetViewportProps {
   onSelect: (itemId: string, opts: { multi: boolean; range: boolean }) => void;
   onOpenPhoto: (item: DatasetItem, mode?: PhotoOpenMode) => void;
   onExtractKeyframes?: (item: DatasetItem) => void;
+  onSplitScenes?: (itemIds: string[]) => void;
+  onResampleFps?: (itemIds: string[]) => void;
+  onCaptionVideos?: (itemIds: string[]) => void;
   onToggleExclude: (item: DatasetItem) => void;
   onTransformImage: (id: string, req: ImageTransformRequest) => void;
   onAutotagItems: (ids: string[]) => void;
@@ -77,6 +80,9 @@ export function DatasetViewport({
   onSelect,
   onOpenPhoto,
   onExtractKeyframes,
+  onSplitScenes,
+  onResampleFps,
+  onCaptionVideos,
   onToggleExclude,
   onTransformImage,
   onAutotagItems,
@@ -117,6 +123,9 @@ export function DatasetViewport({
           onSelect={onSelect}
           onOpenPhoto={onOpenPhoto}
           onExtractKeyframes={onExtractKeyframes}
+          onSplitScenes={onSplitScenes}
+          onResampleFps={onResampleFps}
+          onCaptionVideos={onCaptionVideos}
           onToggleExclude={onToggleExclude}
           onTransformImage={onTransformImage}
           onAutotagItems={onAutotagItems}
@@ -147,11 +156,15 @@ export function DatasetViewport({
               {activeDataset?.modality === "video" ? (
                 <VideoHealthView
                   activeDataset={activeDataset}
+                  allItems={allItems}
                   distribution={buckets}
                   analytics={analytics}
                   itemsById={allItemsById}
                   onTrainDataset={onTrainDataset}
                   onPlayVideo={(item) => onOpenPhoto(item, "view")}
+                  onOpenVideoSplit={() => onSplitScenes?.([])}
+                  onOpenVideoFps={() => onResampleFps?.([])}
+                  onOpenVideoCaption={() => onCaptionVideos?.([])}
                   onCleanVlmFiller={onCleanVlmFiller}
                   onFilterGallery={onFilterGallery}
                 />

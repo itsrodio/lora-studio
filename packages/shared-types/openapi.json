@@ -3212,6 +3212,414 @@
         }
       }
     },
+    "/api/datasets/{dataset_id}/video-split/start": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Start Video Split",
+        "operationId": "startVideoSplit",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoSceneSplitStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoSceneSplitJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/video-split/status": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Video Split Status",
+        "operationId": "getVideoSplitStatus",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoSceneSplitJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/video-split/stop": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Stop Video Split",
+        "operationId": "stopVideoSplit",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoSceneSplitJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/video-fps/start": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Start Video Fps",
+        "operationId": "startVideoFps",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoResampleFpsStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoResampleFpsJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/video-fps/status": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Video Fps Status",
+        "operationId": "getVideoFpsStatus",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoResampleFpsJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/video-fps/stop": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Stop Video Fps",
+        "operationId": "stopVideoFps",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoResampleFpsJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/video-caption/start": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Start Video Caption",
+        "operationId": "startVideoCaption",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoCaptionStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoCaptionJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/video-caption/status": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Get Video Caption Status",
+        "operationId": "getVideoCaptionStatus",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoCaptionJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{dataset_id}/video-caption/stop": {
+      "post": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "Stop Video Caption",
+        "operationId": "stopVideoCaption",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoCaptionJobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/start": {
       "post": {
         "tags": [
@@ -4052,6 +4460,9 @@
               "autotag",
               "autocrop",
               "upscale",
+              "video_split",
+              "video_fps",
+              "video_caption",
               "runtime_install",
               "engine_install"
             ],
@@ -10796,6 +11207,204 @@
         ],
         "title": "ValidationError"
       },
+      "VideoCaptionJobStatus": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "default": "idle"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "processed": {
+            "type": "integer",
+            "title": "Processed",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id"
+        ],
+        "title": "VideoCaptionJobStatus"
+      },
+      "VideoCaptionStartRequest": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "qwen25vl3b",
+              "qwen25vl",
+              "florence2",
+              "heuristic"
+            ],
+            "title": "Model",
+            "default": "qwen25vl3b"
+          },
+          "quantization": {
+            "type": "string",
+            "enum": [
+              "4bit",
+              "bf16",
+              "fp16",
+              "none"
+            ],
+            "title": "Quantization",
+            "default": "4bit"
+          },
+          "prompt_style": {
+            "type": "string",
+            "enum": [
+              "detailed",
+              "concise",
+              "motion_focus"
+            ],
+            "title": "Prompt Style",
+            "default": "detailed"
+          },
+          "frame_count": {
+            "type": "integer",
+            "maximum": 12,
+            "minimum": 2,
+            "title": "Frame Count",
+            "default": 6
+          },
+          "sampling_strategy": {
+            "type": "string",
+            "enum": [
+              "uniform",
+              "scene"
+            ],
+            "title": "Sampling Strategy",
+            "default": "uniform"
+          },
+          "use_trim_range": {
+            "type": "boolean",
+            "title": "Use Trim Range",
+            "default": true
+          },
+          "overwrite_existing": {
+            "type": "boolean",
+            "title": "Overwrite Existing",
+            "default": false
+          },
+          "trigger_word": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Word"
+          },
+          "clean_vlm_filler": {
+            "type": "boolean",
+            "title": "Clean Vlm Filler",
+            "default": true
+          },
+          "custom_prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Prompt"
+          },
+          "ignore_traits": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ignore Traits"
+          },
+          "strip_phrases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strip Phrases"
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "title": "VideoCaptionStartRequest"
+      },
       "VideoHealthStats": {
         "properties": {
           "total_duration_sec": {
@@ -10887,6 +11496,264 @@
           "too_long_count"
         ],
         "title": "VideoHealthStats"
+      },
+      "VideoResampleFpsJobStatus": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "default": "idle"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "processed": {
+            "type": "integer",
+            "title": "Processed",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id"
+        ],
+        "title": "VideoResampleFpsJobStatus"
+      },
+      "VideoResampleFpsStartRequest": {
+        "properties": {
+          "target_fps": {
+            "type": "number",
+            "maximum": 60,
+            "minimum": 4,
+            "title": "Target Fps",
+            "default": 16
+          },
+          "only_mismatched": {
+            "type": "boolean",
+            "title": "Only Mismatched",
+            "default": true
+          },
+          "apply_trim": {
+            "type": "boolean",
+            "title": "Apply Trim",
+            "default": true
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "title": "VideoResampleFpsStartRequest"
+      },
+      "VideoSceneSplitJobStatus": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "default": "idle"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "processed": {
+            "type": "integer",
+            "title": "Processed",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id"
+        ],
+        "title": "VideoSceneSplitJobStatus"
+      },
+      "VideoSceneSplitStartRequest": {
+        "properties": {
+          "threshold": {
+            "type": "number",
+            "maximum": 0.95,
+            "minimum": 0.05,
+            "title": "Threshold",
+            "default": 0.3
+          },
+          "min_clip_sec": {
+            "type": "number",
+            "maximum": 10,
+            "minimum": 0.5,
+            "title": "Min Clip Sec",
+            "default": 1.5
+          },
+          "max_clip_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60,
+                "minimum": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Clip Sec",
+            "default": 8
+          },
+          "only_long_clips": {
+            "type": "boolean",
+            "title": "Only Long Clips",
+            "default": true
+          },
+          "min_source_duration_sec": {
+            "type": "number",
+            "maximum": 300,
+            "minimum": 2,
+            "title": "Min Source Duration Sec",
+            "default": 10
+          },
+          "source_action": {
+            "type": "string",
+            "enum": [
+              "exclude",
+              "keep",
+              "delete"
+            ],
+            "title": "Source Action",
+            "default": "exclude"
+          },
+          "copy_caption": {
+            "type": "boolean",
+            "title": "Copy Caption",
+            "default": false
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "title": "VideoSceneSplitStartRequest"
       },
       "VideoTrimApplyRequest": {
         "properties": {

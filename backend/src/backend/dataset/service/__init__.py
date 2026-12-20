@@ -60,6 +60,7 @@ from backend.dataset.service.uploads import (
 from backend.dataset.service.video_edit import (
     apply_video_trim,
     commit_keyframes_to_dataset,
+    commit_modified_video_item,
     create_keyframe_preview,
     export_keyframes_to_folder,
     export_keyframes_to_zip,
@@ -84,6 +85,7 @@ __all__ = [
     "clear_batch_undo_store",
     "commit_keyframes_to_dataset",
     "commit_modified_item_image",
+    "commit_modified_video_item",
     "create_dataset",
     "create_keyframe_preview",
     "delete_dataset",

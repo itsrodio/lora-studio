@@ -135,7 +135,7 @@ def _select_session_frames(
     return chosen
 
 
-def _commit_modified_video_item(
+def commit_modified_video_item(
     dataset_id: str,
     item_id: str,
     new_source_path: Path,
@@ -227,7 +227,7 @@ def apply_video_trim(
 
     target_path, backup_path = prepare_managed_edit_target(existing.dataset_id, existing)
     trim_video_file(source, target_path, start_sec, end_sec)
-    return _commit_modified_video_item(existing.dataset_id, existing.id, target_path, backup_path)
+    return commit_modified_video_item(existing.dataset_id, existing.id, target_path, backup_path)
 
 
 def revert_video_original(dataset_id: str, item_id: str) -> DatasetItem | None:
@@ -261,7 +261,7 @@ def revert_video_original(dataset_id: str, item_id: str) -> DatasetItem | None:
         if cur.is_relative_to(uploads_root) and cur != orig:
             cleanup_after_commit = cur
 
-    result = _commit_modified_video_item(existing.dataset_id, existing.id, restored_path, None)
+    result = commit_modified_video_item(existing.dataset_id, existing.id, restored_path, None)
     if cleanup_after_commit is not None:
         cleanup_after_commit.unlink(missing_ok=True)
     return result

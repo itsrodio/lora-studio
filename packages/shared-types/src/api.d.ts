@@ -1188,6 +1188,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/datasets/{dataset_id}/video-split/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Video Split */
+        post: operations["startVideoSplit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/video-split/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Video Split Status */
+        get: operations["getVideoSplitStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/video-split/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Video Split */
+        post: operations["stopVideoSplit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/video-fps/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Video Fps */
+        post: operations["startVideoFps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/video-fps/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Video Fps Status */
+        get: operations["getVideoFpsStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/video-fps/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Video Fps */
+        post: operations["stopVideoFps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/video-caption/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Video Caption */
+        post: operations["startVideoCaption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/video-caption/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Video Caption Status */
+        get: operations["getVideoCaptionStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/datasets/{dataset_id}/video-caption/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Video Caption */
+        post: operations["stopVideoCaption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/datasets/{dataset_id}/items/{item_id}/upscale-preview/start": {
         parameters: {
             query?: never;
@@ -1472,7 +1625,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "training" | "autotag" | "autocrop" | "upscale" | "runtime_install" | "engine_install";
+            kind: "training" | "autotag" | "autocrop" | "upscale" | "video_split" | "video_fps" | "video_caption" | "runtime_install" | "engine_install";
             /** Id */
             id: string;
             /** Label */
@@ -4278,6 +4431,95 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** VideoCaptionJobStatus */
+        VideoCaptionJobStatus: {
+            /** Job Id */
+            job_id?: string | null;
+            /** Dataset Id */
+            dataset_id: string;
+            /**
+             * Status
+             * @default idle
+             * @enum {string}
+             */
+            status: "idle" | "running" | "completed" | "cancelled" | "failed";
+            /** Model */
+            model?: string | null;
+            /**
+             * Processed
+             * @default 0
+             */
+            processed: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Error */
+            error?: string | null;
+        };
+        /** VideoCaptionStartRequest */
+        VideoCaptionStartRequest: {
+            /**
+             * Model
+             * @default qwen25vl3b
+             * @enum {string}
+             */
+            model: "qwen25vl3b" | "qwen25vl" | "florence2" | "heuristic";
+            /**
+             * Quantization
+             * @default 4bit
+             * @enum {string}
+             */
+            quantization: "4bit" | "bf16" | "fp16" | "none";
+            /**
+             * Prompt Style
+             * @default detailed
+             * @enum {string}
+             */
+            prompt_style: "detailed" | "concise" | "motion_focus";
+            /**
+             * Frame Count
+             * @default 6
+             */
+            frame_count: number;
+            /**
+             * Sampling Strategy
+             * @default uniform
+             * @enum {string}
+             */
+            sampling_strategy: "uniform" | "scene";
+            /**
+             * Use Trim Range
+             * @default true
+             */
+            use_trim_range: boolean;
+            /**
+             * Overwrite Existing
+             * @default false
+             */
+            overwrite_existing: boolean;
+            /** Trigger Word */
+            trigger_word?: string | null;
+            /**
+             * Clean Vlm Filler
+             * @default true
+             */
+            clean_vlm_filler: boolean;
+            /** Custom Prompt */
+            custom_prompt?: string | null;
+            /** Ignore Traits */
+            ignore_traits?: string | null;
+            /** Strip Phrases */
+            strip_phrases?: string[];
+            /** Item Ids */
+            item_ids?: string[] | null;
+        };
         /** VideoHealthStats */
         VideoHealthStats: {
             /** Total Duration Sec */
@@ -4311,6 +4553,131 @@ export interface components {
             fps_mismatch_item_ids?: string[];
             /** Fps Distribution */
             fps_distribution?: components["schemas"]["FpsBucketStat"][];
+        };
+        /** VideoResampleFpsJobStatus */
+        VideoResampleFpsJobStatus: {
+            /** Job Id */
+            job_id?: string | null;
+            /** Dataset Id */
+            dataset_id: string;
+            /**
+             * Status
+             * @default idle
+             * @enum {string}
+             */
+            status: "idle" | "running" | "completed" | "cancelled" | "failed";
+            /** Model */
+            model?: string | null;
+            /**
+             * Processed
+             * @default 0
+             */
+            processed: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Error */
+            error?: string | null;
+        };
+        /** VideoResampleFpsStartRequest */
+        VideoResampleFpsStartRequest: {
+            /**
+             * Target Fps
+             * @default 16
+             */
+            target_fps: number;
+            /**
+             * Only Mismatched
+             * @default true
+             */
+            only_mismatched: boolean;
+            /**
+             * Apply Trim
+             * @default true
+             */
+            apply_trim: boolean;
+            /** Item Ids */
+            item_ids?: string[] | null;
+        };
+        /** VideoSceneSplitJobStatus */
+        VideoSceneSplitJobStatus: {
+            /** Job Id */
+            job_id?: string | null;
+            /** Dataset Id */
+            dataset_id: string;
+            /**
+             * Status
+             * @default idle
+             * @enum {string}
+             */
+            status: "idle" | "running" | "completed" | "cancelled" | "failed";
+            /** Model */
+            model?: string | null;
+            /**
+             * Processed
+             * @default 0
+             */
+            processed: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Error */
+            error?: string | null;
+        };
+        /** VideoSceneSplitStartRequest */
+        VideoSceneSplitStartRequest: {
+            /**
+             * Threshold
+             * @default 0.3
+             */
+            threshold: number;
+            /**
+             * Min Clip Sec
+             * @default 1.5
+             */
+            min_clip_sec: number;
+            /**
+             * Max Clip Sec
+             * @default 8
+             */
+            max_clip_sec: number | null;
+            /**
+             * Only Long Clips
+             * @default true
+             */
+            only_long_clips: boolean;
+            /**
+             * Min Source Duration Sec
+             * @default 10
+             */
+            min_source_duration_sec: number;
+            /**
+             * Source Action
+             * @default exclude
+             * @enum {string}
+             */
+            source_action: "exclude" | "keep" | "delete";
+            /**
+             * Copy Caption
+             * @default false
+             */
+            copy_caption: boolean;
+            /** Item Ids */
+            item_ids?: string[] | null;
         };
         /** VideoTrimApplyRequest */
         VideoTrimApplyRequest: {
@@ -6681,6 +7048,297 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpscaleJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    startVideoSplit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoSceneSplitStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoSceneSplitJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getVideoSplitStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoSceneSplitJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stopVideoSplit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoSceneSplitJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    startVideoFps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoResampleFpsStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoResampleFpsJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getVideoFpsStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoResampleFpsJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stopVideoFps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoResampleFpsJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    startVideoCaption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoCaptionStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoCaptionJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getVideoCaptionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoCaptionJobStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stopVideoCaption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoCaptionJobStatus"];
                 };
             };
             /** @description Validation Error */

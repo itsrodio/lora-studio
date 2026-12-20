@@ -169,6 +169,9 @@ async def delete_dataset_with_workers(dataset_id: str) -> None:
     from backend.dataset.autotag_manager import autotag_manager
     from backend.dataset.upscale_manager import upscale_manager
     from backend.dataset.upscale_preview_manager import upscale_preview_manager
+    from backend.dataset.video_caption_manager import video_caption_manager
+    from backend.dataset.video_fps_manager import video_fps_manager
+    from backend.dataset.video_split_manager import video_split_manager
 
     if await asyncio.to_thread(get_dataset, dataset_id) is None:
         raise DatasetNotFoundError("Dataset not found")
@@ -177,6 +180,9 @@ async def delete_dataset_with_workers(dataset_id: str) -> None:
         autocrop_manager.stop_and_clear(dataset_id),
         upscale_manager.stop_and_clear(dataset_id),
         upscale_preview_manager.discard_for_dataset(dataset_id),
+        video_split_manager.stop_and_clear(dataset_id),
+        video_fps_manager.stop_and_clear(dataset_id),
+        video_caption_manager.stop_and_clear(dataset_id),
         return_exceptions=True,
     )
     if not await asyncio.to_thread(delete_dataset, dataset_id):

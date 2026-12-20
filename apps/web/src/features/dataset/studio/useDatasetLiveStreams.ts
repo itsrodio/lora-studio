@@ -1,9 +1,18 @@
 import { useEffect } from "react";
-import { api, type DatasetItem, resolveApiUrl } from "@/lib/api";
+import { api, type DatasetItem, type ProjectModality, resolveApiUrl } from "@/lib/api";
 import { ACTIVE_JOBS_CHANGED_EVENT, notifyActiveJobsChanged } from "@/lib/jobs-events";
+
+type StreamKind =
+  | "autotag"
+  | "autocrop"
+  | "upscale"
+  | "video-split"
+  | "video-fps"
+  | "video-caption";
 
 interface UseDatasetLiveStreamsParams {
   activeDatasetId: string | null;
+  modality?: ProjectModality;
   isActiveTab: boolean;
   applyLiveItemUpdate: (datasetId: string, updated: DatasetItem) => void;
   bumpImageRevision: (itemId: string) => void;
@@ -12,10 +21,11 @@ interface UseDatasetLiveStreamsParams {
 }
 
 /**
- * Keep background auto-tag, auto-crop, and upscale SSE streams synchronized with the active dataset.
+ * Keep background dataset worker SSE streams synchronized with the active project.
  */
 export function useDatasetLiveStreams({
   activeDatasetId,
+  modality = "image",
   isActiveTab,
   applyLiveItemUpdate,
   bumpImageRevision,
@@ -25,13 +35,9 @@ export function useDatasetLiveStreams({
   useEffect(() => {
     if (!activeDatasetId || !isActiveTab) return;
     let active = true;
-    const streams: Record<"autotag" | "autocrop" | "upscale", EventSource | null> = {
-      autotag: null,
-      autocrop: null,
-      upscale: null,
-    };
+    const streams: Partial<Record<StreamKind, EventSource | null>> = {};
 
-    const attachKind = (kind: "autotag" | "autocrop" | "upscale", st: { status?: string }) => {
+    const attachKind = (kind: StreamKind, st: { status?: string }) => {
       if (!active || st.status !== "running" || streams[kind]) return;
       const es = new EventSource(resolveApiUrl(`/api/datasets/${activeDatasetId}/${kind}/stream`));
       streams[kind] = es;
@@ -45,7 +51,7 @@ export function useDatasetLiveStreams({
           };
           if (parsed.type === "item" && parsed.item) {
             applyLiveItemUpdate(activeDatasetId, parsed.item);
-            if (kind === "upscale") {
+            if (kind === "upscale" || kind === "video-fps") {
               bumpImageRevision(parsed.item.id);
             }
           }
@@ -73,6 +79,28 @@ export function useDatasetLiveStreams({
     };
 
     const pollRunning = () => {
+      if (modality === "video") {
+        if (!streams["video-split"]) {
+          void api
+            .getVideoSplitStatus(activeDatasetId)
+            .then((st) => attachKind("video-split", st))
+            .catch(() => {});
+        }
+        if (!streams["video-fps"]) {
+          void api
+            .getVideoFpsStatus(activeDatasetId)
+            .then((st) => attachKind("video-fps", st))
+            .catch(() => {});
+        }
+        if (!streams["video-caption"]) {
+          void api
+            .getVideoCaptionStatus(activeDatasetId)
+            .then((st) => attachKind("video-caption", st))
+            .catch(() => {});
+        }
+        return;
+      }
+
       if (!streams.autotag) {
         void api
           .getAutotagStatus(activeDatasetId)
@@ -99,9 +127,9 @@ export function useDatasetLiveStreams({
 
     return () => {
       active = false;
-      streams.autotag?.close();
-      streams.autocrop?.close();
-      streams.upscale?.close();
+      for (const es of Object.values(streams)) {
+        es?.close();
+      }
       window.clearInterval(timer);
       window.removeEventListener(ACTIVE_JOBS_CHANGED_EVENT, pollRunning);
     };
@@ -112,5 +140,6 @@ export function useDatasetLiveStreams({
     isActiveTab,
     loadDatasetContents,
     loadDatasets,
+    modality,
   ]);
 }
