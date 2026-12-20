@@ -23,6 +23,7 @@ import { applyProfileToConfig, DTYPE_OPTIONS, OPTIMIZER_OPTIONS } from "./traini
 
 interface UseTrainingCapabilitiesParams {
   isActiveTab: boolean;
+  modality: "image" | "video";
   presetsData: TrainingPresetsResponse | null;
   config: TrainingConfig;
   setConfig: Dispatch<SetStateAction<TrainingConfig>>;
@@ -32,6 +33,7 @@ interface UseTrainingCapabilitiesParams {
 
 export function useTrainingCapabilities({
   isActiveTab,
+  modality,
   presetsData,
   config,
   setConfig,
@@ -52,9 +54,9 @@ export function useTrainingCapabilities({
   const applyTrainingProfile = useCallback(
     (profile: TrainingProfilePreset) => {
       setActivePresetId(profile.preset_id);
-      setConfig((prev) => applyProfileToConfig(prev, profile));
+      setConfig((prev) => applyProfileToConfig(prev, profile, modality));
     },
-    [setActivePresetId, setConfig],
+    [modality, setActivePresetId, setConfig],
   );
 
   const handleQualityTierChange = useCallback(
@@ -98,9 +100,13 @@ export function useTrainingCapabilities({
   );
 
   const filteredModels = useMemo(() => {
-    const wrapped = (presetsData?.models ?? []).map((m) => ({ ...m, value: m.id }));
+    const modalityModels = (presetsData?.models ?? []).filter((m) => {
+      const mMod = m.modality ?? "image";
+      return mMod === modality || mMod === "both";
+    });
+    const wrapped = modalityModels.map((m) => ({ ...m, value: m.id }));
     return filterOptionsByCapability(wrapped, baseModelCapMap, effectiveHideUnsupported);
-  }, [baseModelCapMap, effectiveHideUnsupported, presetsData?.models]);
+  }, [baseModelCapMap, effectiveHideUnsupported, modality, presetsData?.models]);
 
   const filteredPresets = useMemo(() => {
     const wrapped = (presetsData?.presets ?? []).map((p) => ({ ...p, value: p.id }));

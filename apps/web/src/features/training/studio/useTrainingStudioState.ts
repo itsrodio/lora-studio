@@ -18,7 +18,11 @@ import {
   UI_STORAGE_KEYS,
   writeStoredString,
 } from "@/lib/ui-state";
-import { buildDefaultPromptsText, createInitialTrainingConfig } from "./trainingConfigHelpers";
+import {
+  applyBaseModelSelection,
+  buildDefaultPromptsText,
+  createInitialTrainingConfig,
+} from "./trainingConfigHelpers";
 import { useTrainingJobActions } from "./useTrainingJobActions";
 
 interface UseTrainingStudioStateParams {
@@ -105,11 +109,29 @@ export function useTrainingStudioState({
   if (projectId !== prevProjectId) {
     setPrevProjectId(projectId);
     const ds = datasets.find((d) => d.id === projectId);
-    setConfig((prev) => ({
-      ...prev,
-      dataset_id: projectId,
-      trigger_word: ds?.trigger_word ?? "",
-    }));
+    const targetModality = ds?.modality ?? "image";
+    const curModel = presetsData?.models.find((m) => m.id === config.base_model);
+    const needsModelSwitch =
+      Boolean(curModel) &&
+      curModel?.modality !== "both" &&
+      (curModel?.modality ?? "image") !== targetModality;
+    const fallbackModel = needsModelSwitch
+      ? targetModality === "video"
+        ? (presetsData?.models.find((m) => m.id === "wan21-1.3b") ??
+          presetsData?.models.find((m) => m.modality === "video"))
+        : (presetsData?.models.find((m) => m.id === "sdxl") ??
+          presetsData?.models.find((m) => (m.modality ?? "image") === "image"))
+      : undefined;
+    setConfig((prev) => {
+      const next = fallbackModel
+        ? applyBaseModelSelection(prev, fallbackModel, fallbackModel.id)
+        : prev;
+      return {
+        ...next,
+        dataset_id: projectId,
+        trigger_word: ds?.trigger_word ?? "",
+      };
+    });
     if (!routeJobId) {
       setMode("configure");
       setSelectedJobId(null);
@@ -183,8 +205,29 @@ export function useTrainingStudioState({
 
       setConfig((prev) => {
         const chosenDs = dsList.find((d) => d.id === projectId);
+        const targetModality = chosenDs?.modality ?? "image";
+        const curModel = presetRes.models.find((m) => m.id === prev.base_model);
+        const needsModelSwitch =
+          Boolean(curModel) &&
+          curModel?.modality !== "both" &&
+          (curModel?.modality ?? "image") !== targetModality;
+        const nextBase = needsModelSwitch
+          ? targetModality === "video"
+            ? (presetRes.models.find((m) => m.id === "wan21-1.3b") ??
+              presetRes.models.find((m) => m.modality === "video"))
+            : (presetRes.models.find((m) => m.id === "sdxl") ??
+              presetRes.models.find((m) => (m.modality ?? "image") === "image"))
+          : undefined;
+        const updated = nextBase ? applyBaseModelSelection(prev, nextBase, nextBase.id) : prev;
+        const defaultName =
+          targetModality === "video" && prev.name === "my-photo-lora-v1"
+            ? "my-video-lora-v1"
+            : targetModality === "image" && prev.name === "my-video-lora-v1"
+              ? "my-photo-lora-v1"
+              : prev.name;
         return {
-          ...prev,
+          ...updated,
+          name: defaultName,
           dataset_id: projectId,
           trigger_word: prev.trigger_word || chosenDs?.trigger_word || "",
         };

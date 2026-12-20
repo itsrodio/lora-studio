@@ -48,16 +48,22 @@ export function estimateTrainingForecast({
     };
   }
 
+  const isVideo = selectedBaseModel?.modality === "video";
+  const numFrames = isVideo ? Math.max(1, config.video_num_frames ?? 49) : 1;
   const base = selectedBaseModel?.min_vram_gb ?? 8;
   let est = base;
 
   if (!config.quantize) est += base * 0.45;
   if (!config.low_vram && base >= 12) est += 2.5;
   if (!config.gradient_checkpointing) est += 2.5;
+  if (isVideo && numFrames > 49) {
+    est += ((numFrames - 49) / 16) * 1.4;
+  }
 
   const resolutions = config.resolution && config.resolution.length > 0 ? config.resolution : [512];
   const maxRes = Math.max(...resolutions);
   if (maxRes >= 1024) est += 1.2;
+  else if (maxRes >= 720 && isVideo) est += 2.0;
   else if (maxRes <= 512) est -= 0.8;
 
   const batchSize = Math.max(1, config.batch_size ?? 1);
@@ -82,13 +88,22 @@ export function estimateTrainingForecast({
   const steps = Math.max(10, config.steps ?? 1000);
   const group = selectedBaseModel?.group ?? "sdxl";
   const baseSecPerStep =
-    group === "flux" || group === "sd35"
-      ? 3.2
-      : group === "sdxl"
-        ? 1.4
-        : group === "sd15"
-          ? 0.55
-          : 1.8;
+    group === "hunyuan"
+      ? 9.5
+      : group === "wan"
+        ? selectedBaseModel?.id === "wan21-14b"
+          ? 8.5
+          : 4.5
+        : group === "ltx"
+          ? 4.0
+          : group === "flux" || group === "sd35"
+            ? 3.2
+            : group === "sdxl"
+              ? 1.4
+              : group === "sd15"
+                ? 0.55
+                : 1.8;
+  const frameFactor = isVideo ? Math.max(0.5, numFrames / 49) : 1.0;
   const resFactor = maxRes <= 512 ? 0.55 : maxRes <= 768 ? 0.8 : 1.0;
   const offloadFactor = config.low_vram ? 1.25 : 1.0;
   const hwFactor =
@@ -103,7 +118,8 @@ export function estimateTrainingForecast({
             : 1.45;
   const batchFactor = 1 + (batchSize - 1) * 0.65;
 
-  const midSec = steps * baseSecPerStep * resFactor * offloadFactor * hwFactor * batchFactor;
+  const midSec =
+    steps * baseSecPerStep * frameFactor * resFactor * offloadFactor * hwFactor * batchFactor;
 
   return {
     estVramGb,

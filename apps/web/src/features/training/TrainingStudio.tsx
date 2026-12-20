@@ -10,7 +10,7 @@ import { TrainingMonitor } from "@/features/training/TrainingMonitor";
 import type { RemoteServerStatusState } from "@/hooks/useRemoteServerStatus";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import { isHeadlessWebRuntime } from "@/lib/backend-lifecycle";
-import type { StudioRoute } from "@/lib/router";
+import { projectRoute, type StudioRoute } from "@/lib/router";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 import { recommendStepsForDataset } from "./studio/trainingConfigHelpers";
 import { ExecutionTargetCard } from "./studio/ExecutionTargetCard";
@@ -25,6 +25,7 @@ import { TrainingStudioDialogs } from "./studio/TrainingStudioDialogs";
 import { TrainingWorkspaceToolbar } from "./studio/TrainingWorkspaceToolbar";
 import { useTrainingCapabilities } from "./studio/useTrainingCapabilities";
 import { useTrainingStudioState } from "./studio/useTrainingStudioState";
+import { VideoTrainingParamsCard } from "./studio/VideoTrainingParamsCard";
 
 interface TrainingStudioProps {
   projectId: string;
@@ -68,8 +69,13 @@ export function TrainingStudio({
     onCloseMobileSidebar,
   });
 
+  const selectedDataset = studio.datasets.find((d) => d.id === studio.config.dataset_id);
+  const activeModality: "image" | "video" =
+    selectedDataset?.modality === "video" ? "video" : "image";
+
   const caps = useTrainingCapabilities({
     isActiveTab,
+    modality: activeModality,
     presetsData: studio.presetsData,
     config: studio.config,
     setConfig: studio.setConfig,
@@ -78,9 +84,19 @@ export function TrainingStudio({
   });
 
   const selectedJob = studio.jobs.find((j) => j.id === studio.selectedJobId) ?? null;
-  const selectedDataset = studio.datasets.find((d) => d.id === studio.config.dataset_id);
   const selectedBaseModel = (studio.presetsData?.models ?? []).find(
     (m) => m.id === caps.effectiveBaseModel,
+  );
+
+  const handleModalityChange = useCallback(
+    (nextModality: "image" | "video") => {
+      if (nextModality === activeModality) return;
+      const targetDs = studio.datasets.find((d) => (d.modality ?? "image") === nextModality);
+      if (targetDs) {
+        onNavigateRoute(projectRoute(targetDs.id, "train"));
+      }
+    },
+    [activeModality, onNavigateRoute, studio.datasets],
   );
   const recommendedSteps = recommendStepsForDataset(
     selectedDataset?.item_count,
@@ -216,6 +232,8 @@ export function TrainingStudio({
                 />
 
                 <TrainingIdentityCard
+                  modality={activeModality}
+                  onModalityChange={handleModalityChange}
                   config={studio.config}
                   setConfig={studio.setConfig}
                   datasets={studio.datasets}
@@ -229,6 +247,14 @@ export function TrainingStudio({
                   selectedModelCap={caps.selectedModelCap}
                   onOpenSettings={onOpenSettings}
                 />
+
+                {activeModality === "video" && (
+                  <VideoTrainingParamsCard
+                    config={studio.config}
+                    setConfig={studio.setConfig}
+                    selectedBaseModel={selectedBaseModel}
+                  />
+                )}
 
                 <TrainingAdvancedSection
                   open={advancedOpen}
