@@ -10506,7 +10506,7 @@
           "learning_rate": {
             "type": "number",
             "maximum": 1,
-            "exclusiveMinimum": 0,
+            "minimum": 1e-05,
             "title": "Learning Rate",
             "default": 0.0001
           },

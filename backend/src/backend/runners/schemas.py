@@ -91,7 +91,7 @@ class TrainingConfig(BaseModel):
     lora_rank: int = Field(default=16, ge=4, le=128)
     lora_alpha: int = Field(default=16, ge=4, le=128)
     steps: int = Field(default=1000, ge=10, le=50000)
-    learning_rate: float = Field(default=1e-4, gt=0.0, le=1.0)
+    learning_rate: float = Field(default=1e-4, ge=1e-5, le=1.0)
     batch_size: int = Field(default=1, ge=1, le=16)
     gradient_accumulation: int = Field(default=1, ge=1, le=32)
     resolution: list[int] = Field(default_factory=lambda: [512, 768, 1024])

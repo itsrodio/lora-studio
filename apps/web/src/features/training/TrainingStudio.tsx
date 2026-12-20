@@ -277,6 +277,8 @@ export function TrainingStudio({
                     recommendedSteps={recommendedSteps}
                     hideUnsupported={caps.effectiveHideUnsupported}
                     hardware={caps.capabilities?.hardware}
+                    loraRankMax={caps.loraRankMax}
+                    loraAlphaMax={caps.loraAlphaMax}
                     effectiveOptimizer={caps.effectiveOptimizer}
                     effectiveDtype={caps.effectiveDtype}
                     visibleOptimizers={caps.filteredOptimizers.visible}

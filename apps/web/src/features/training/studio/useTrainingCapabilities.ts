@@ -26,6 +26,12 @@ import {
   PREVIEW_MODE_OPTIONS,
   resolveCustomModelArch,
 } from "./trainingConfigHelpers";
+import {
+  clampLearningRate,
+  clampLoraDimension,
+  DEFAULT_LEARNING_RATE,
+  resolveLoraDimensionLimits,
+} from "./trainingParamLimits";
 
 interface UseTrainingCapabilitiesParams {
   isActiveTab: boolean;
@@ -55,6 +61,15 @@ export function useTrainingCapabilities({
   const activeTrainingProfile = useMemo(
     () => capabilities?.training.profiles?.find((p) => p.tier === qualityTier) ?? null,
     [capabilities, qualityTier],
+  );
+
+  const loraLimits = useMemo(
+    () =>
+      resolveLoraDimensionLimits(
+        Boolean(capabilities) && effectiveHideUnsupported,
+        activeTrainingProfile,
+      ),
+    [activeTrainingProfile, capabilities, effectiveHideUnsupported],
   );
 
   const applyTrainingProfile = useCallback(
@@ -173,6 +188,33 @@ export function useTrainingCapabilities({
       ? resolveCustomModelArch(config.custom_model_arch, modality)
       : config.custom_model_arch;
 
+  const effectiveLoraRank = clampLoraDimension(config.lora_rank ?? 16, loraLimits.rankMax);
+  const effectiveLoraAlpha = clampLoraDimension(config.lora_alpha ?? 16, loraLimits.alphaMax);
+  const effectiveLearningRate = clampLearningRate(config.learning_rate ?? DEFAULT_LEARNING_RATE);
+
+  useEffect(() => {
+    setConfig((prev) => {
+      const lora_rank = clampLoraDimension(prev.lora_rank ?? 16, loraLimits.rankMax);
+      const lora_alpha = clampLoraDimension(prev.lora_alpha ?? 16, loraLimits.alphaMax);
+      const learning_rate = clampLearningRate(prev.learning_rate ?? DEFAULT_LEARNING_RATE);
+      if (
+        prev.lora_rank === lora_rank &&
+        prev.lora_alpha === lora_alpha &&
+        prev.learning_rate === learning_rate
+      ) {
+        return prev;
+      }
+      return { ...prev, lora_rank, lora_alpha, learning_rate };
+    });
+  }, [
+    config.lora_alpha,
+    config.lora_rank,
+    config.learning_rate,
+    loraLimits.alphaMax,
+    loraLimits.rankMax,
+    setConfig,
+  ]);
+
   const effectiveConfig = useMemo<TrainingConfig>(
     () => ({
       ...config,
@@ -181,6 +223,9 @@ export function useTrainingCapabilities({
       dtype: effectiveDtype,
       optimizer: effectiveOptimizer,
       preview_mode: effectivePreviewMode,
+      lora_rank: effectiveLoraRank,
+      lora_alpha: effectiveLoraAlpha,
+      learning_rate: effectiveLearningRate,
     }),
     [
       config,
@@ -189,6 +234,9 @@ export function useTrainingCapabilities({
       effectiveDtype,
       effectiveOptimizer,
       effectivePreviewMode,
+      effectiveLoraRank,
+      effectiveLoraAlpha,
+      effectiveLearningRate,
     ],
   );
 
@@ -231,6 +279,8 @@ export function useTrainingCapabilities({
     effectiveDtype,
     effectiveOptimizer,
     effectivePreviewMode,
+    loraRankMax: loraLimits.rankMax,
+    loraAlphaMax: loraLimits.alphaMax,
     effectiveConfig,
     selectedModelCap,
     selectedDtypeCap,

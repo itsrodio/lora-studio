@@ -20,6 +20,18 @@ import {
 import { Switch } from "@/components/ui/switch";
 import type { HardwareProfile, OptionCapability, TrainingConfig } from "@/lib/api";
 import { DTYPE_OPTIONS, OPTIMIZER_OPTIONS, STEP_PRESETS } from "./trainingConfigHelpers";
+import {
+  clampLearningRate,
+  clampLoraDimension,
+  DEFAULT_LEARNING_RATE,
+  LEARNING_RATE_STEP,
+  LORA_DIMENSION_STEP,
+  MAX_LORA_DIMENSION,
+  MAX_LEARNING_RATE,
+  MIN_LORA_DIMENSION,
+  MIN_LEARNING_RATE,
+} from "./trainingParamLimits";
+import { TrainingNumberInput } from "./TrainingNumberInput";
 
 interface CapabilitySelectFieldProps<T extends string> {
   id: string;
@@ -94,6 +106,8 @@ interface TrainingHyperparamsCardProps {
   recommendedSteps: number;
   hideUnsupported: boolean;
   hardware?: HardwareProfile;
+  loraRankMax: number;
+  loraAlphaMax: number;
   effectiveOptimizer: NonNullable<TrainingConfig["optimizer"]>;
   effectiveDtype: NonNullable<TrainingConfig["dtype"]>;
   visibleOptimizers: Array<{ value: NonNullable<TrainingConfig["optimizer"]>; label: string }>;
@@ -111,6 +125,8 @@ export function TrainingHyperparamsCard({
   recommendedSteps,
   hideUnsupported,
   hardware,
+  loraRankMax,
+  loraAlphaMax,
   effectiveOptimizer,
   effectiveDtype,
   visibleOptimizers,
@@ -121,8 +137,7 @@ export function TrainingHyperparamsCard({
   selectedDtypeCap,
   headerNotice,
 }: TrainingHyperparamsCardProps) {
-  const autoManageMemory =
-    hideUnsupported &&
+  const lowVramRig =
     Boolean(hardware) &&
     (hardware?.gpu_vendor === "cpu" ||
       (hardware?.gpu_vendor !== "apple" &&
@@ -131,6 +146,10 @@ export function TrainingHyperparamsCard({
       (hardware?.gpu_vendor === "apple" &&
         (hardware?.ram_total_mb ?? 0) > 0 &&
         (hardware?.ram_total_mb ?? 0) < 32 * 1024));
+  const autoManageMemory = hideUnsupported && lowVramRig;
+  const clampedRank = clampLoraDimension(config.lora_rank ?? 16, loraRankMax);
+  const clampedAlpha = clampLoraDimension(config.lora_alpha ?? 16, loraAlphaMax);
+  const clampedLearningRate = clampLearningRate(config.learning_rate ?? DEFAULT_LEARNING_RATE);
 
   const dryRunToggle = {
     id: "opt-dry-run",
@@ -189,16 +208,21 @@ export function TrainingHyperparamsCard({
               <FieldLabel htmlFor="train-rank" className="text-xs">
                 LoRA Rank (linear)
               </FieldLabel>
-              <Input
+              <TrainingNumberInput
                 id="train-rank"
-                type="number"
-                min={4}
-                max={128}
-                step={4}
-                value={config.lora_rank ?? 16}
-                onChange={(e) => setConfig((c) => ({ ...c, lora_rank: Number(e.target.value) }))}
+                min={MIN_LORA_DIMENSION}
+                max={loraRankMax}
+                step={LORA_DIMENSION_STEP}
+                integer
+                value={clampedRank}
+                onCommit={(lora_rank) => setConfig((c) => ({ ...c, lora_rank }))}
               />
-              {autoManageMemory && (config.lora_rank ?? 16) > 32 && (
+              {hideUnsupported && loraRankMax < MAX_LORA_DIMENSION && (
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  Smart Filter caps Rank at {loraRankMax} for this Speed / Quality preset.
+                </p>
+              )}
+              {lowVramRig && clampedRank > 32 && (
                 <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400">
                   Rank &gt;32 increases VRAM usage on ≤12 GB rigs.
                 </p>
@@ -209,15 +233,20 @@ export function TrainingHyperparamsCard({
               <FieldLabel htmlFor="train-alpha" className="text-xs">
                 LoRA Alpha
               </FieldLabel>
-              <Input
+              <TrainingNumberInput
                 id="train-alpha"
-                type="number"
-                min={4}
-                max={128}
-                step={4}
-                value={config.lora_alpha ?? 16}
-                onChange={(e) => setConfig((c) => ({ ...c, lora_alpha: Number(e.target.value) }))}
+                min={MIN_LORA_DIMENSION}
+                max={loraAlphaMax}
+                step={LORA_DIMENSION_STEP}
+                integer
+                value={clampedAlpha}
+                onCommit={(lora_alpha) => setConfig((c) => ({ ...c, lora_alpha }))}
               />
+              {hideUnsupported && loraAlphaMax < MAX_LORA_DIMENSION && (
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  Smart Filter caps Alpha at {loraAlphaMax} for this Speed / Quality preset.
+                </p>
+              )}
             </Field>
 
             <Field>
@@ -273,17 +302,15 @@ export function TrainingHyperparamsCard({
               <FieldLabel htmlFor="train-lr" className="text-xs">
                 Learning Rate
               </FieldLabel>
-              <Input
+              <TrainingNumberInput
                 id="train-lr"
-                type="number"
-                min={0.0000001}
-                max={1}
-                step="any"
-                value={config.learning_rate ?? 0.0001}
-                onChange={(e) =>
-                  setConfig((c) => ({ ...c, learning_rate: Number(e.target.value) }))
-                }
+                min={MIN_LEARNING_RATE}
+                max={MAX_LEARNING_RATE}
+                step={LEARNING_RATE_STEP}
+                value={clampedLearningRate}
+                onCommit={(learning_rate) => setConfig((c) => ({ ...c, learning_rate }))}
               />
+              <p className="text-[11px] leading-snug text-muted-foreground">Safe range: 1e-5–1.</p>
             </Field>
 
             <CapabilitySelectField
