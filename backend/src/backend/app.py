@@ -21,7 +21,10 @@ from backend.dataset.service.video_edit import shutdown_keyframe_sessions
 from backend.dataset.thumbnails import shutdown_thumbnail_executor
 from backend.dataset.upscale_manager import upscale_manager
 from backend.dataset.upscale_preview_manager import upscale_preview_manager
+from backend.dataset.video_caption_manager import video_caption_manager
+from backend.dataset.video_fps_manager import video_fps_manager
 from backend.dataset.video_media import shutdown_video_media_executor
+from backend.dataset.video_split_manager import video_split_manager
 from backend.db import init_db
 from backend.runners.ai_toolkit import training_manager
 from backend.runners.engine_installer import training_engine_manager
@@ -64,6 +67,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             autocrop_manager.stop_all_active(),
             upscale_manager.stop_all_active(),
             upscale_preview_manager.stop_all_active(),
+            video_split_manager.stop_all_active(),
+            video_fps_manager.stop_all_active(),
+            video_caption_manager.stop_all_active(),
             ml_runtime_manager.stop_install(reason="Installation cancelled on app exit."),
             training_engine_manager.stop_install(reason="Installation cancelled on app exit."),
             return_exceptions=True,

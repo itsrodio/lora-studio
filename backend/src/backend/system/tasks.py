@@ -16,6 +16,9 @@ def collect_active_tasks() -> ActiveTasksResponse:
     from backend.dataset.autotag_manager import autotag_manager
     from backend.dataset.upscale_manager import upscale_manager
     from backend.dataset.upscale_preview_manager import upscale_preview_manager
+    from backend.dataset.video_caption_manager import video_caption_manager
+    from backend.dataset.video_fps_manager import video_fps_manager
+    from backend.dataset.video_split_manager import video_split_manager
     from backend.runners.ai_toolkit import training_manager
     from backend.runners.engine_installer import training_engine_manager
 
@@ -161,6 +164,72 @@ def collect_active_tasks() -> ActiveTasksResponse:
             )
         )
 
+    for session in video_split_manager.list_active_sessions():
+        ds = dataset_service.get_dataset(session.dataset_id)
+        ds_label = ds.name if ds is not None else session.dataset_id
+        progress = (
+            max(0, min(100, round((session.processed / session.total) * 100)))
+            if session.total > 0 and session.processed > 0
+            else None
+        )
+        tasks.append(
+            ActiveTaskInfo(
+                kind="video_split",
+                id=session.dataset_id,
+                label=ds_label,
+                subtitle="Scene Split",
+                detail=session.message or f"{session.processed}/{session.total} clips",
+                progress=progress,
+                current=session.processed if session.total > 0 else None,
+                total=session.total if session.total > 0 else None,
+                dataset_id=session.dataset_id,
+            )
+        )
+
+    for session in video_fps_manager.list_active_sessions():
+        ds = dataset_service.get_dataset(session.dataset_id)
+        ds_label = ds.name if ds is not None else session.dataset_id
+        progress = (
+            max(0, min(100, round((session.processed / session.total) * 100)))
+            if session.total > 0 and session.processed > 0
+            else None
+        )
+        tasks.append(
+            ActiveTaskInfo(
+                kind="video_fps",
+                id=session.dataset_id,
+                label=ds_label,
+                subtitle="Resample FPS",
+                detail=session.message or f"{session.processed}/{session.total} clips",
+                progress=progress,
+                current=session.processed if session.total > 0 else None,
+                total=session.total if session.total > 0 else None,
+                dataset_id=session.dataset_id,
+            )
+        )
+
+    for session in video_caption_manager.list_active_sessions():
+        ds = dataset_service.get_dataset(session.dataset_id)
+        ds_label = ds.name if ds is not None else session.dataset_id
+        progress = (
+            max(0, min(100, round((session.processed / session.total) * 100)))
+            if session.total > 0 and session.processed > 0
+            else None
+        )
+        tasks.append(
+            ActiveTaskInfo(
+                kind="video_caption",
+                id=session.dataset_id,
+                label=ds_label,
+                subtitle=session.model or "Video VLM",
+                detail=session.message or f"{session.processed}/{session.total} clips",
+                progress=progress,
+                current=session.processed if session.total > 0 else None,
+                total=session.total if session.total > 0 else None,
+                dataset_id=session.dataset_id,
+            )
+        )
+
     if ml_runtime_manager.is_installing():
         runtime_status = ml_runtime_manager.get_status()
         tasks.append(
@@ -196,6 +265,9 @@ async def stop_all_active_tasks() -> ActiveTasksResponse:
     from backend.dataset.autotag_manager import autotag_manager
     from backend.dataset.upscale_manager import upscale_manager
     from backend.dataset.upscale_preview_manager import upscale_preview_manager
+    from backend.dataset.video_caption_manager import video_caption_manager
+    from backend.dataset.video_fps_manager import video_fps_manager
+    from backend.dataset.video_split_manager import video_split_manager
     from backend.runners.ai_toolkit import training_manager
     from backend.runners.engine_installer import training_engine_manager
 
@@ -205,6 +277,9 @@ async def stop_all_active_tasks() -> ActiveTasksResponse:
         autocrop_manager.stop_all_active(),
         upscale_manager.stop_all_active(),
         upscale_preview_manager.stop_all_active(),
+        video_split_manager.stop_all_active(),
+        video_fps_manager.stop_all_active(),
+        video_caption_manager.stop_all_active(),
         ml_runtime_manager.stop_install(),
         training_engine_manager.stop_install(),
         return_exceptions=True,
