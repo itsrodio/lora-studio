@@ -1,12 +1,4 @@
-import {
-  Check,
-  CheckSquare,
-  Download,
-  FolderOutput,
-  Images,
-  RefreshCw,
-  Square,
-} from "lucide-react";
+import { Check, CheckSquare, Images, RefreshCw, Square } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
@@ -21,8 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -31,7 +21,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   api,
   type DatasetItem,
@@ -41,9 +30,9 @@ import {
   resolveApiUrl,
 } from "@/lib/api";
 import { formatDurationSec } from "@/lib/format";
+import { KeyframeDestinationTabs } from "./KeyframeDestinationTabs";
 
 const FRAME_COUNT_OPTIONS = [4, 6, 8, 12, 16] as const;
-const RESOLUTION_OPTIONS = [512, 768, 1024] as const;
 
 function defaultProjectName(filename: string): string {
   const dot = filename.lastIndexOf(".");
@@ -230,6 +219,8 @@ export function ExtractKeyframesDialog({
     }
   };
 
+  const canExport = !submitting && !loading && Boolean(preview) && selectedList.length > 0;
+
   return (
     <Dialog
       open={Boolean(item)}
@@ -250,7 +241,6 @@ export function ExtractKeyframesDialog({
 
         {item && (
           <div className="space-y-4">
-            {/* Sampling controls */}
             <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border/70 bg-muted/20 p-3">
               <div className="space-y-1">
                 <span className="text-[11px] font-medium text-muted-foreground">Frames</span>
@@ -317,7 +307,6 @@ export function ExtractKeyframesDialog({
               </Button>
             </div>
 
-            {/* Frame preview grid */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="tabular-nums">
@@ -400,183 +389,31 @@ export function ExtractKeyframesDialog({
               )}
             </div>
 
-            {/* Destination tabs */}
-            <Tabs
-              value={destTab}
-              onValueChange={(v) => setDestTab(v === "export" ? "export" : "project")}
-            >
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="project" className="text-xs">
-                  <Images className="size-3.5" />
-                  Image LoRA Project
-                </TabsTrigger>
-                <TabsTrigger value="export" className="text-xs">
-                  <FolderOutput className="size-3.5" />
-                  Local Folder / ZIP
-                </TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="project" className="space-y-3 pt-3">
-                <div className="flex gap-1.5">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant={projectMode === "new" ? "secondary" : "outline"}
-                    onClick={() => setProjectMode("new")}
-                  >
-                    New Image project
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant={projectMode === "existing" ? "secondary" : "outline"}
-                    disabled={imageDatasets.length === 0}
-                    onClick={() => setProjectMode("existing")}
-                  >
-                    Existing Image project ({imageDatasets.length})
-                  </Button>
-                </div>
-
-                {projectMode === "new" ? (
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <Field className="sm:col-span-2">
-                      <FieldLabel htmlFor="kf-proj-name" className="text-xs">
-                        Project Name
-                      </FieldLabel>
-                      <Input
-                        id="kf-proj-name"
-                        value={newName}
-                        onChange={(e) => setNewName(e.target.value)}
-                        className="h-8 text-xs"
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="kf-proj-res" className="text-xs">
-                        Target Resolution
-                      </FieldLabel>
-                      <Select
-                        value={String(targetResolution)}
-                        onValueChange={(v) => {
-                          if (v) setTargetResolution(Number(v));
-                        }}
-                      >
-                        <SelectTrigger id="kf-proj-res" className="h-8 text-xs">
-                          <SelectValue>{targetResolution}px</SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {RESOLUTION_OPTIONS.map((r) => (
-                            <SelectItem key={r} value={String(r)} className="text-xs">
-                              {r}px
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                    <Field className="sm:col-span-3">
-                      <FieldLabel htmlFor="kf-proj-trigger" className="text-xs">
-                        Trigger Word (optional)
-                      </FieldLabel>
-                      <Input
-                        id="kf-proj-trigger"
-                        value={triggerWord}
-                        onChange={(e) => setTriggerWord(e.target.value)}
-                        placeholder="ohwx person"
-                        className="h-8 text-xs"
-                      />
-                    </Field>
-                  </div>
-                ) : (
-                  <Field>
-                    <FieldLabel htmlFor="kf-existing-proj" className="text-xs">
-                      Destination Image LoRA Project
-                    </FieldLabel>
-                    <Select
-                      value={existingDatasetId}
-                      onValueChange={(v) => {
-                        if (v) setExistingDatasetId(v);
-                      }}
-                    >
-                      <SelectTrigger id="kf-existing-proj" className="h-8 text-xs">
-                        <SelectValue>
-                          {imageDatasets.find((d) => d.id === existingDatasetId)?.name ??
-                            "Select project..."}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {imageDatasets.map((ds) => (
-                          <SelectItem key={ds.id} value={ds.id} className="text-xs">
-                            {ds.name} ({ds.item_count} imgs)
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                )}
-
-                {item.caption.trim() && (
-                  <label className="flex cursor-pointer items-center gap-2 text-xs">
-                    <Checkbox
-                      checked={copyCaption}
-                      onCheckedChange={(checked) => setCopyCaption(Boolean(checked))}
-                    />
-                    <span>Copy clip caption to extracted frames</span>
-                  </label>
-                )}
-              </TabsContent>
-
-              <TabsContent value="export" className="space-y-3 pt-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/20 p-3">
-                  <div className="text-xs text-muted-foreground">
-                    Download selected PNG keyframes as a ZIP archive.
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={submitting || loading || !preview || selectedList.length === 0}
-                    onClick={() => void handleExportZip()}
-                  >
-                    {submitting ? (
-                      <Spinner className="size-3.5" />
-                    ) : (
-                      <Download className="size-3.5" />
-                    )}
-                    Download ZIP ({selectedList.length})
-                  </Button>
-                </div>
-
-                <Field>
-                  <FieldLabel htmlFor="kf-export-folder" className="text-xs">
-                    Or save PNGs to a local folder
-                  </FieldLabel>
-                  <div className="flex gap-2">
-                    <Input
-                      id="kf-export-folder"
-                      value={folderPath}
-                      onChange={(e) => setFolderPath(e.target.value)}
-                      placeholder="C:\Users\...\keyframes"
-                      className="h-8 flex-1 text-xs"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={
-                        submitting ||
-                        loading ||
-                        !preview ||
-                        selectedList.length === 0 ||
-                        !folderPath.trim()
-                      }
-                      onClick={() => void handleExportFolder()}
-                    >
-                      <FolderOutput className="size-3.5" />
-                      Export Folder
-                    </Button>
-                  </div>
-                </Field>
-              </TabsContent>
-            </Tabs>
+            <KeyframeDestinationTabs
+              destTab={destTab}
+              onDestTabChange={setDestTab}
+              projectMode={projectMode}
+              onProjectModeChange={setProjectMode}
+              imageDatasets={imageDatasets}
+              newName={newName}
+              onNewNameChange={setNewName}
+              triggerWord={triggerWord}
+              onTriggerWordChange={setTriggerWord}
+              targetResolution={targetResolution}
+              onTargetResolutionChange={setTargetResolution}
+              existingDatasetId={existingDatasetId}
+              onExistingDatasetIdChange={setExistingDatasetId}
+              hasClipCaption={Boolean(item.caption.trim())}
+              copyCaption={copyCaption}
+              onCopyCaptionChange={setCopyCaption}
+              folderPath={folderPath}
+              onFolderPathChange={setFolderPath}
+              selectedCount={selectedList.length}
+              canExport={canExport}
+              submitting={submitting}
+              onExportZip={() => void handleExportZip()}
+              onExportFolder={() => void handleExportFolder()}
+            />
           </div>
         )}
 
@@ -587,7 +424,7 @@ export function ExtractKeyframesDialog({
           {destTab === "project" && (
             <Button
               type="button"
-              disabled={submitting || loading || !preview || selectedList.length === 0}
+              disabled={!canExport}
               onClick={() => void handleCommitToProject()}
             >
               {submitting ? <Spinner className="size-3.5" /> : <Images className="size-3.5" />}
