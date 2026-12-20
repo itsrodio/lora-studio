@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -328,6 +329,12 @@ async def execute_remote_job(
         active.remote_url = base_url
         active.remote_token = token
         active.remote_job_id = remote_job_id
+    with contextlib.suppress(OSError):
+        meta_path = output_dir.parent / "remote_meta.json"
+        meta_path.write_text(
+            json.dumps({"remote_job_id": remote_job_id, "base_url": base_url}),
+            encoding="utf-8",
+        )
     manager._emit_log(
         job_id,
         f"[Remote] Job {remote_job_id} started on {base_url} "
@@ -394,20 +401,51 @@ async def execute_remote_job(
                 )
 
     local_artifact: Path | None = None
-    if remote_job and remote_job.get("has_artifact"):
-        manager._set_phase(job_id, "saving", "Downloading trained LoRA artifact...")
-        artifact_name = _safe_artifact_filename(config.name, remote_job.get("artifact_filename"))
-        dest_path = safe_subpath(output_dir, artifact_name)
-        with contextlib.suppress(RemoteApiError):
-            local_artifact = await asyncio.to_thread(
-                download_remote_file,
-                base_url,
-                token,
-                f"/api/training/jobs/{remote_job_id}/export",
-                dest_path,
-                timeout=600.0,
+    if remote_job:
+        remote_checkpoints = [
+            cp
+            for cp in (remote_job.get("checkpoints") or ())
+            if isinstance(cp, dict) and cp.get("filename")
+        ]
+        if remote_checkpoints:
+            manager._set_phase(job_id, "saving", "Downloading trained LoRA checkpoints...")
+            for cp in remote_checkpoints:
+                raw_name = str(cp["filename"]).strip()
+                try:
+                    safe_name = validate_safe_segment(raw_name, label="checkpoint filename")
+                    dest_path = safe_subpath(output_dir, safe_name)
+                except ValueError:
+                    continue
+                if not safe_name.lower().endswith(".safetensors"):
+                    continue
+                with contextlib.suppress(RemoteApiError):
+                    downloaded = await asyncio.to_thread(
+                        download_remote_file,
+                        base_url,
+                        token,
+                        f"/api/training/jobs/{remote_job_id}/checkpoints/{safe_name}",
+                        dest_path,
+                        timeout=600.0,
+                    )
+                    if cp.get("is_final") or local_artifact is None:
+                        local_artifact = downloaded
+                    manager._emit_log(job_id, f"[Remote] Downloaded checkpoint to {dest_path.name}")
+        if local_artifact is None and remote_job.get("has_artifact"):
+            manager._set_phase(job_id, "saving", "Downloading trained LoRA artifact...")
+            artifact_name = _safe_artifact_filename(
+                config.name, remote_job.get("artifact_filename")
             )
-            manager._emit_log(job_id, f"[Remote] Downloaded LoRA artifact to {dest_path.name}")
+            dest_path = safe_subpath(output_dir, artifact_name)
+            with contextlib.suppress(RemoteApiError):
+                local_artifact = await asyncio.to_thread(
+                    download_remote_file,
+                    base_url,
+                    token,
+                    f"/api/training/jobs/{remote_job_id}/export",
+                    dest_path,
+                    timeout=600.0,
+                )
+                manager._emit_log(job_id, f"[Remote] Downloaded LoRA artifact to {dest_path.name}")
 
     final_step = (
         int(remote_job.get("current_step", active.current_step))

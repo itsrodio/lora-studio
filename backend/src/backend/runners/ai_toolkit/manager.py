@@ -25,6 +25,7 @@ from backend.runners.ai_toolkit.storage import (
     _now_iso,
     delete_job_record,
     get_artifact_path,
+    get_checkpoint_path,
     get_log_path,
     get_sample_path,
     record_metric,
@@ -89,6 +90,9 @@ class TrainingManager:
 
     def get_sample_path(self, job_id: str, filename: str) -> Path | None:
         return get_sample_path(self.get_job(job_id), filename)
+
+    def get_checkpoint_path(self, job_id: str, filename: str) -> Path | None:
+        return get_checkpoint_path(self.get_job(job_id), filename)
 
     def get_artifact_path(self, job_id: str) -> Path | None:
         return get_artifact_path(job_id)
