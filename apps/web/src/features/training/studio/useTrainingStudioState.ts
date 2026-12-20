@@ -22,6 +22,7 @@ import {
   applyBaseModelSelection,
   buildDefaultPromptsText,
   createInitialTrainingConfig,
+  resolveCustomModelArch,
 } from "./trainingConfigHelpers";
 import { useTrainingJobActions } from "./useTrainingJobActions";
 
@@ -124,8 +125,13 @@ export function useTrainingStudioState({
       : undefined;
     setConfig((prev) => {
       const next = fallbackModel
-        ? applyBaseModelSelection(prev, fallbackModel, fallbackModel.id)
-        : prev;
+        ? applyBaseModelSelection(prev, fallbackModel, fallbackModel.id, targetModality)
+        : prev.base_model === "custom"
+          ? {
+              ...prev,
+              custom_model_arch: resolveCustomModelArch(prev.custom_model_arch, targetModality),
+            }
+          : prev;
       return {
         ...next,
         dataset_id: projectId,
@@ -218,7 +224,14 @@ export function useTrainingStudioState({
             : (presetRes.models.find((m) => m.id === "sdxl") ??
               presetRes.models.find((m) => (m.modality ?? "image") === "image"))
           : undefined;
-        const updated = nextBase ? applyBaseModelSelection(prev, nextBase, nextBase.id) : prev;
+        const updated = nextBase
+          ? applyBaseModelSelection(prev, nextBase, nextBase.id, targetModality)
+          : prev.base_model === "custom"
+            ? {
+                ...prev,
+                custom_model_arch: resolveCustomModelArch(prev.custom_model_arch, targetModality),
+              }
+            : prev;
         const defaultName =
           targetModality === "video" && prev.name === "my-photo-lora-v1"
             ? "my-video-lora-v1"

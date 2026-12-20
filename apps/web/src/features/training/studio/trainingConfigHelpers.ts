@@ -14,6 +14,73 @@ export const STEP_PRESETS = [500, 800, 1000, 1200, 1500, 2000] as const;
 export const VIDEO_FRAME_PRESETS = [17, 33, 49, 81] as const;
 export const VIDEO_FPS_PRESETS = [16, 24] as const;
 
+export interface CustomModelArchOption {
+  value: string;
+  label: string;
+  modality: "image" | "video";
+}
+
+export const KNOWN_CUSTOM_ARCHES: readonly CustomModelArchOption[] = [
+  { value: "sdxl", label: "SDXL / Pony / Illustrious", modality: "image" },
+  { value: "flux", label: "FLUX.1", modality: "image" },
+  { value: "sd35", label: "Stable Diffusion 3.5", modality: "image" },
+  { value: "sd15", label: "Stable Diffusion 1.5", modality: "image" },
+  { value: "wan21", label: "Wan 2.1 Video", modality: "video" },
+  { value: "ltx_video", label: "LTX-Video", modality: "video" },
+  { value: "hunyuan_video", label: "HunyuanVideo", modality: "video" },
+];
+
+const KNOWN_ARCH_MODALITY = new Map<string, "image" | "video">([
+  ...KNOWN_CUSTOM_ARCHES.map((a) => [a.value, a.modality] as const),
+  ["ltx2", "video"],
+  ["wan", "video"],
+  ["qwen", "image"],
+]);
+
+export function defaultCustomArchForModality(modality: "image" | "video"): string {
+  return modality === "video" ? "wan21" : "sdxl";
+}
+
+export function isKnownCustomArch(arch: string): boolean {
+  return KNOWN_CUSTOM_ARCHES.some((a) => a.value === arch);
+}
+
+export function resolveCustomModelArch(
+  rawArch: string | null | undefined,
+  modality: "image" | "video",
+): string {
+  const trimmed = (rawArch ?? "").trim();
+  if (!trimmed) return defaultCustomArchForModality(modality);
+  const mappedModality = KNOWN_ARCH_MODALITY.get(trimmed.toLowerCase());
+  if (mappedModality && mappedModality !== modality) {
+    return defaultCustomArchForModality(modality);
+  }
+  return trimmed;
+}
+
+export function isIndexedModelCompatibleWithModality(
+  architecture: string | null | undefined,
+  modality: "image" | "video",
+): boolean {
+  const normalized = (architecture ?? "").trim().toLowerCase();
+  if (!normalized || normalized === "unknown") return true;
+  if (normalized === "vlm") return false;
+  const knownModality = KNOWN_ARCH_MODALITY.get(normalized);
+  return !knownModality || knownModality === modality;
+}
+
+export function normalizeIndexedArchToCustomArch(
+  architecture: string | null | undefined,
+  modality: "image" | "video",
+): string | undefined {
+  const normalized = (architecture ?? "").trim().toLowerCase();
+  if (!normalized) return undefined;
+  const candidate = normalized === "wan" ? "wan21" : normalized;
+  const match = KNOWN_CUSTOM_ARCHES.find((a) => a.value === candidate);
+  if (!match || match.modality !== modality) return undefined;
+  return match.value;
+}
+
 export const DEFAULT_SAMPLE_PROMPTS = [
   "studio portrait photo, natural lighting, sharp focus",
   "candid outdoor photograph, golden hour, 85mm lens",
@@ -125,10 +192,17 @@ export function applyBaseModelSelection(
   prev: TrainingConfig,
   nextModel?: BaseModelOption,
   modelId?: TrainingConfig["base_model"],
+  modality?: "image" | "video",
 ): TrainingConfig {
   const effectiveId = modelId ?? nextModel?.id ?? prev.base_model;
   const tpl = nextModel?.toolkit;
-  const isVideo = nextModel?.modality === "video";
+  const effectiveModality: "image" | "video" =
+    nextModel?.modality === "video"
+      ? "video"
+      : nextModel?.modality === "image"
+        ? "image"
+        : (modality ?? "image");
+  const isVideo = effectiveModality === "video";
   return {
     ...prev,
     base_model: effectiveId,
@@ -146,7 +220,7 @@ export function applyBaseModelSelection(
     custom_model_path: effectiveId === "custom" ? prev.custom_model_path : undefined,
     custom_model_arch:
       effectiveId === "custom"
-        ? (prev.custom_model_arch ?? (isVideo ? "wan21" : "sdxl"))
+        ? resolveCustomModelArch(prev.custom_model_arch, effectiveModality)
         : undefined,
   };
 }
