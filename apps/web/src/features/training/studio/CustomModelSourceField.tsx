@@ -12,22 +12,19 @@ import {
 } from "@/components/ui/select";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import type { BaseModelOption, IndexedModelInfo, TrainingConfig } from "@/lib/api";
+import {
+  KNOWN_CUSTOM_ARCHES,
+  isIndexedModelCompatibleWithModality,
+  isKnownCustomArch,
+  normalizeIndexedArchToCustomArch,
+  resolveCustomModelArch,
+} from "./trainingConfigHelpers";
 
-const KNOWN_CUSTOM_ARCHES = [
-  { value: "sdxl", label: "SDXL / Pony / Illustrious" },
-  { value: "flux", label: "FLUX.1" },
-  { value: "sd35", label: "Stable Diffusion 3.5" },
-  { value: "sd15", label: "Stable Diffusion 1.5" },
-  { value: "wan21", label: "Wan 2.1 Video" },
-  { value: "ltx_video", label: "LTX-Video" },
-  { value: "hunyuan_video", label: "HunyuanVideo" },
-] as const;
-
-const KNOWN_ARCH_SET = new Set<string>(KNOWN_CUSTOM_ARCHES.map((a) => a.value));
 const CUSTOM_DIT_SENTINEL = "__custom_dit__";
 const DEFAULT_OVERRIDE_SENTINEL = "__default__";
 
 interface CustomModelSourceFieldProps {
+  modality: "image" | "video";
   config: TrainingConfig;
   setConfig: Dispatch<SetStateAction<TrainingConfig>>;
   selectedBaseModel?: BaseModelOption;
@@ -47,6 +44,7 @@ function formatIndexedLabel(m: IndexedModelInfo): string {
 }
 
 export function CustomModelSourceField({
+  modality,
   config,
   setConfig,
   selectedBaseModel,
@@ -58,7 +56,12 @@ export function CustomModelSourceField({
   if (!isCustomMode) {
     const targetArch = selectedBaseModel?.arch;
     const matching = indexedModels.filter(
-      (m) => !targetArch || m.architecture === targetArch || m.architecture === "unknown",
+      (m) =>
+        isIndexedModelCompatibleWithModality(m.architecture, modality) &&
+        (!targetArch ||
+          m.architecture === targetArch ||
+          (targetArch === "wan21" && m.architecture === "wan") ||
+          m.architecture === "unknown"),
     );
     const hasOverride = Boolean(config.custom_model_path);
     if (matching.length === 0 && !hasOverride) return null;
@@ -125,10 +128,14 @@ export function CustomModelSourceField({
     );
   }
 
-  const rawArch = (config.custom_model_arch ?? "sdxl").trim();
-  const isCustomDit = rawArch !== "" && !KNOWN_ARCH_SET.has(rawArch);
-  const archSelectValue = isCustomDit ? CUSTOM_DIT_SENTINEL : rawArch || "sdxl";
-  const matchedIndexed = indexedModels.find((m) => m.path === config.custom_model_path);
+  const visibleArches = KNOWN_CUSTOM_ARCHES.filter((a) => a.modality === modality);
+  const modalityIndexedModels = indexedModels.filter((m) =>
+    isIndexedModelCompatibleWithModality(m.architecture, modality),
+  );
+  const rawArch = resolveCustomModelArch(config.custom_model_arch, modality);
+  const isCustomDit = rawArch !== "" && !visibleArches.some((a) => a.value === rawArch);
+  const archSelectValue = isCustomDit ? CUSTOM_DIT_SENTINEL : rawArch;
+  const matchedIndexed = modalityIndexedModels.find((m) => m.path === config.custom_model_path);
 
   return (
     <div className="mt-4 space-y-3 rounded-lg border bg-muted/20 p-3">
@@ -142,11 +149,13 @@ export function CustomModelSourceField({
             onValueChange={(value) => {
               if (!value) return;
               if (value === CUSTOM_DIT_SENTINEL) {
+                const defaultDit = modality === "video" ? "ltx2" : "moss_image";
                 setConfig((c) => ({
                   ...c,
-                  custom_model_arch: KNOWN_ARCH_SET.has(c.custom_model_arch ?? "")
-                    ? "moss_image"
-                    : c.custom_model_arch || "moss_image",
+                  custom_model_arch:
+                    !c.custom_model_arch || isKnownCustomArch(c.custom_model_arch)
+                      ? defaultDit
+                      : c.custom_model_arch,
                 }));
               } else {
                 setConfig((c) => ({ ...c, custom_model_arch: value }));
@@ -157,12 +166,12 @@ export function CustomModelSourceField({
               <SelectValue>
                 {isCustomDit
                   ? `Custom DiT (${rawArch})`
-                  : (KNOWN_CUSTOM_ARCHES.find((a) => a.value === archSelectValue)?.label ??
+                  : (visibleArches.find((a) => a.value === archSelectValue)?.label ??
                     archSelectValue)}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {KNOWN_CUSTOM_ARCHES.map((arch) => (
+              {visibleArches.map((arch) => (
                 <SelectItem key={arch.value} value={arch.value}>
                   {arch.label}
                 </SelectItem>
@@ -194,22 +203,23 @@ export function CustomModelSourceField({
             value={matchedIndexed?.path ?? DEFAULT_OVERRIDE_SENTINEL}
             onValueChange={(value) => {
               if (!value || value === DEFAULT_OVERRIDE_SENTINEL) return;
-              const picked = indexedModels.find((m) => m.path === value);
+              const picked = modalityIndexedModels.find((m) => m.path === value);
               setConfig((c) => ({
                 ...c,
                 custom_model_path: value,
                 custom_model_arch:
-                  picked && KNOWN_ARCH_SET.has(picked.architecture)
-                    ? picked.architecture
-                    : c.custom_model_arch,
+                  normalizeIndexedArchToCustomArch(picked?.architecture, modality) ??
+                  c.custom_model_arch,
               }));
             }}
-            disabled={indexedModels.length === 0}
+            disabled={modalityIndexedModels.length === 0}
           >
             <SelectTrigger id="train-custom-pick" className="w-full">
               <SelectValue>
-                {indexedModels.length === 0
-                  ? "No local checkpoints indexed yet"
+                {modalityIndexedModels.length === 0
+                  ? modality === "video"
+                    ? "No local video checkpoints indexed yet"
+                    : "No local checkpoints indexed yet"
                   : matchedIndexed
                     ? formatIndexedLabel(matchedIndexed)
                     : "Choose local checkpoint..."}
@@ -219,7 +229,7 @@ export function CustomModelSourceField({
               <SelectItem value={DEFAULT_OVERRIDE_SENTINEL}>
                 Enter path or HF repo manually
               </SelectItem>
-              {indexedModels.map((m) => (
+              {modalityIndexedModels.map((m) => (
                 <SelectItem key={m.id} value={m.path}>
                   {formatIndexedLabel(m)}
                 </SelectItem>
@@ -239,7 +249,11 @@ export function CustomModelSourceField({
             type="text"
             value={config.custom_model_arch ?? ""}
             onChange={(e) => setConfig((c) => ({ ...c, custom_model_arch: e.target.value }))}
-            placeholder="e.g. moss_image, lumina2, qwen_image, hidream"
+            placeholder={
+              modality === "video"
+                ? "e.g. ltx2, wan22, cogvideox"
+                : "e.g. moss_image, lumina2, qwen_image, hidream"
+            }
           />
         </Field>
       )}
@@ -253,7 +267,11 @@ export function CustomModelSourceField({
           type="text"
           value={config.custom_model_path ?? ""}
           onChange={(e) => setConfig((c) => ({ ...c, custom_model_path: e.target.value }))}
-          placeholder="e.g. D:/ComfyUI/models/checkpoints/ponyV6.safetensors or org/model-repo"
+          placeholder={
+            modality === "video"
+              ? "e.g. D:/ComfyUI/models/diffusion_models/wan2.1.safetensors or org/model-repo"
+              : "e.g. D:/ComfyUI/models/checkpoints/ponyV6.safetensors or org/model-repo"
+          }
         />
         <FieldDescription className="text-[11px]">
           Point to any single-file <code>.safetensors</code>, Diffusers directory, or Hugging Face{" "}
