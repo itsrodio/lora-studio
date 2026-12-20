@@ -14,6 +14,8 @@ from backend.dataset.video_media import (
     SPRITE_FRAME_COUNT,
     SPRITE_TILE_HEIGHT,
     SPRITE_TILE_WIDTH,
+    generate_video_poster,
+    generate_video_sprite,
     parse_ffmpeg_stderr,
     parse_ffprobe_json,
     resolve_ffmpeg_binaries,
@@ -272,3 +274,64 @@ def test_video_ingest_streaming_sprite_guards_and_cleanup(
     assert r_del.status_code == 200
     assert not thumb_path.exists()
     assert not sprite_path.exists()
+
+
+def test_video_preview_ffmpeg_uses_explicit_shell_false_and_resolved_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    video_file = tmp_path / "-leading-dash.mp4"
+    video_file.write_bytes(b"fake-video")
+    thumb_path = tmp_path / "thumbs" / "poster.webp"
+    sprite_path = tmp_path / "thumbs" / "sprite.webp"
+
+    calls: list[tuple[list[str], dict[str, object]]] = []
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append((cmd, kwargs))
+        out_path = Path(cmd[-1])
+        Image.new("RGB", (32, 32), color=(10, 20, 30)).save(out_path, format="JPEG")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(
+        "backend.dataset.video_media.resolve_ffmpeg_binaries",
+        lambda: ("/usr/bin/ffmpeg", None, "system"),
+    )
+    monkeypatch.setattr("backend.dataset.video_media.subprocess.run", fake_run)
+
+    # Pass a relative path starting with '-' to ensure it is resolved before passing to ffmpeg -i
+    monkeypatch.chdir(tmp_path)
+    rel_video = Path("-leading-dash.mp4")
+
+    assert generate_video_poster(rel_video, thumb_path, duration_sec=2.0) is True
+    assert generate_video_sprite(rel_video, sprite_path, duration_sec=2.0) is True
+    assert len(calls) == 2
+
+    resolved_video_str = str(video_file.resolve())
+    for cmd, kwargs in calls:
+        assert kwargs.get("shell") is False
+        assert cmd[0] == "/usr/bin/ffmpeg"
+        input_idx = cmd.index("-i") + 1
+        assert cmd[input_idx] == resolved_video_str
+        assert not cmd[input_idx].startswith("-")
+
+
+def test_video_preview_rejects_missing_video_without_spawning_ffmpeg(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spawned = False
+
+    def fail_if_called(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        nonlocal spawned
+        spawned = True
+        raise AssertionError("subprocess.run should not be called for missing video")
+
+    monkeypatch.setattr(
+        "backend.dataset.video_media.resolve_ffmpeg_binaries",
+        lambda: ("/usr/bin/ffmpeg", None, "system"),
+    )
+    monkeypatch.setattr("backend.dataset.video_media.subprocess.run", fail_if_called)
+
+    missing = tmp_path / "does-not-exist.mp4"
+    assert generate_video_poster(missing, tmp_path / "poster.webp", duration_sec=1.0) is False
+    assert generate_video_sprite(missing, tmp_path / "sprite.webp", duration_sec=1.0) is False
+    assert spawned is False

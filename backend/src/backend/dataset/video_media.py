@@ -283,9 +283,70 @@ def _convert_image_to_webp(src_img: Path, dst_webp: Path, *, quality: int) -> bo
         return False
 
 
-def _run_ffmpeg_frame_extract(args: list[str], tmp_jpg: Path) -> bool:
-    proc = subprocess.run(args, timeout=30, **_subprocess_kwargs())
-    return proc.returncode == 0 and tmp_jpg.is_file() and tmp_jpg.stat().st_size > 0
+def _run_ffmpeg_frame_extract(
+    ffmpeg_exe: str,
+    *,
+    video_path: Path,
+    tmp_jpg: Path,
+    vf: str,
+    quality: int,
+    seek_sec: float | None = None,
+) -> bool:
+    try:
+        resolved_video = video_path.resolve(strict=True)
+    except OSError:
+        return False
+    if not resolved_video.is_file():
+        return False
+
+    resolved_tmp = tmp_jpg.resolve()
+    if seek_sec is not None and seek_sec > 0.0:
+        proc = subprocess.run(
+            [
+                ffmpeg_exe,
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-ss",
+                f"{seek_sec:.3f}",
+                "-i",
+                str(resolved_video),
+                "-frames:v",
+                "1",
+                "-vf",
+                vf,
+                "-q:v",
+                str(quality),
+                str(resolved_tmp),
+            ],
+            shell=False,
+            timeout=30,
+            **_subprocess_kwargs(),
+        )
+    else:
+        proc = subprocess.run(
+            [
+                ffmpeg_exe,
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-i",
+                str(resolved_video),
+                "-frames:v",
+                "1",
+                "-vf",
+                vf,
+                "-q:v",
+                str(quality),
+                str(resolved_tmp),
+            ],
+            shell=False,
+            timeout=30,
+            **_subprocess_kwargs(),
+        )
+    return proc.returncode == 0 and resolved_tmp.is_file() and resolved_tmp.stat().st_size > 0
 
 
 def generate_video_poster(
@@ -301,44 +362,26 @@ def generate_video_poster(
     thumb_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_jpg = thumb_path.with_name(f".{thumb_path.stem}.{uuid.uuid4().hex[:8]}.tmp.jpg")
     seek = min(1.0, duration_sec * 0.1) if duration_sec and duration_sec > 0.2 else 0.0
+    vf = f"scale='min({POSTER_MAX_WIDTH},iw)':-2"
 
     try:
-        base_cmd = [
+        ok = _run_ffmpeg_frame_extract(
             ffmpeg_exe,
-            "-y",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-        ]
-        seek_cmd = [
-            *base_cmd,
-            *(["-ss", f"{seek:.3f}"] if seek > 0.0 else []),
-            "-i",
-            str(video_path),
-            "-frames:v",
-            "1",
-            "-vf",
-            f"scale='min({POSTER_MAX_WIDTH},iw)':-2",
-            "-q:v",
-            "3",
-            str(tmp_jpg),
-        ]
-        ok = _run_ffmpeg_frame_extract(seek_cmd, tmp_jpg)
+            video_path=video_path,
+            tmp_jpg=tmp_jpg,
+            vf=vf,
+            quality=3,
+            seek_sec=seek if seek > 0.0 else None,
+        )
         if not ok and seek > 0.0:
             tmp_jpg.unlink(missing_ok=True)
-            fallback_cmd = [
-                *base_cmd,
-                "-i",
-                str(video_path),
-                "-frames:v",
-                "1",
-                "-vf",
-                f"scale='min({POSTER_MAX_WIDTH},iw)':-2",
-                "-q:v",
-                "3",
-                str(tmp_jpg),
-            ]
-            ok = _run_ffmpeg_frame_extract(fallback_cmd, tmp_jpg)
+            ok = _run_ffmpeg_frame_extract(
+                ffmpeg_exe,
+                video_path=video_path,
+                tmp_jpg=tmp_jpg,
+                vf=vf,
+                quality=3,
+            )
         if not ok:
             return False
         return _convert_image_to_webp(tmp_jpg, thumb_path, quality=80)
@@ -370,23 +413,13 @@ def generate_video_sprite(
     )
 
     try:
-        cmd = [
+        ok = _run_ffmpeg_frame_extract(
             ffmpeg_exe,
-            "-y",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-i",
-            str(video_path),
-            "-vf",
-            vf,
-            "-frames:v",
-            "1",
-            "-q:v",
-            "4",
-            str(tmp_jpg),
-        ]
-        ok = _run_ffmpeg_frame_extract(cmd, tmp_jpg)
+            video_path=video_path,
+            tmp_jpg=tmp_jpg,
+            vf=vf,
+            quality=4,
+        )
         if not ok:
             return False
         return _convert_image_to_webp(tmp_jpg, sprite_path, quality=75)
