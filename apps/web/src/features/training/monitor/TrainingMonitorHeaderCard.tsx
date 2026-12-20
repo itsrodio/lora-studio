@@ -61,6 +61,7 @@ export function TrainingMonitorHeaderCard({
           Engine: {job.engine} · Base: {job.base_model} · Rank {job.config.lora_rank}/
           {job.config.lora_alpha} · LR {job.config.learning_rate}
           {(job.checkpoints?.length ?? 0) > 1 ? ` · ${job.checkpoints?.length} checkpoints` : ""}
+          {(job.checkpoints?.length ?? 0) > 1 ? ` · ${job.checkpoints?.length} checkpoints` : ""}
         </CardDescription>
         <CardAction>
           <div className="flex flex-wrap items-center gap-2">
