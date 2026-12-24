@@ -28,6 +28,10 @@ export interface AvailableUpdateInfo {
   currentVersion: string;
   date?: string;
   body?: string;
+  downloadSizeBytes?: number | null;
+  releaseUrl?: string;
+  releaseInfoLoading?: boolean;
+  releaseInfoFailed?: boolean;
 }
 
 export interface UpdateDownloadProgress {
@@ -40,6 +44,7 @@ export interface AppUpdaterState {
   mode: UpdaterMode;
   supported: boolean;
   canInstall: boolean;
+  installAutoRestarts: boolean;
   unsupportedReason: string | null;
   statusMessage: string | null;
   appVersion: string;
@@ -75,12 +80,18 @@ function mapHeadlessStatus(res: HeadlessUpdateStatus): UpdateStatus {
   return res.status;
 }
 
+function detectInstallAutoRestarts(isDesktop: boolean): boolean {
+  if (!isDesktop || typeof navigator === "undefined") return false;
+  return /\bWin/i.test(navigator.platform || navigator.userAgent);
+}
+
 export function useAppUpdater({
   fallbackVersion,
   backendReady = true,
   onOpenUpdatesSettings,
 }: UseAppUpdaterOptions = {}): AppUpdaterState {
   const isDesktop = isTauriRuntime();
+  const installAutoRestarts = detectInstallAutoRestarts(isDesktop);
   const [desktopVersion, setDesktopVersion] = useState<string | null>(null);
   const [headlessSupported, setHeadlessSupported] = useState<boolean>(!isDesktop);
   const [headlessCanInstall, setHeadlessCanInstall] = useState<boolean>(false);
@@ -102,6 +113,7 @@ export function useAppUpdater({
   const sseRef = useRef<EventSource | null>(null);
   const inFlightRef = useRef(false);
   const autoCheckedOnBootRef = useRef(false);
+  const fetchedReleaseKeyRef = useRef<string | null>(null);
   const onOpenUpdatesRef = useRef(onOpenUpdatesSettings);
 
   useEffect(() => {
@@ -131,13 +143,24 @@ export function useAppUpdater({
       }
 
       if (snap.available_version) {
-        setAvailableUpdate({
-          version: snap.available_version,
-          currentVersion: snap.current_version || appVersion,
-          date: snap.release_date ?? undefined,
-          body: snap.release_notes ?? undefined,
+        setAvailableUpdate((prev) => {
+          const sameVersion = prev?.version === snap.available_version;
+          const nextBody = snap.release_notes ?? (sameVersion ? prev?.body : undefined);
+          const nextSize =
+            snap.download_size_bytes ?? (sameVersion ? prev?.downloadSizeBytes : null);
+          return {
+            version: snap.available_version!,
+            currentVersion: snap.current_version || appVersion,
+            date: snap.release_date ?? (sameVersion ? prev?.date : undefined),
+            body: nextBody,
+            downloadSizeBytes: nextSize,
+            releaseUrl: sameVersion ? prev?.releaseUrl : undefined,
+            releaseInfoLoading: sameVersion ? prev?.releaseInfoLoading : false,
+            releaseInfoFailed: sameVersion ? prev?.releaseInfoFailed : false,
+          };
         });
       } else if (mapped === "up-to-date") {
+        fetchedReleaseKeyRef.current = null;
         setAvailableUpdate(null);
       }
 
@@ -236,6 +259,7 @@ export function useAppUpdater({
       setError(null);
       setDownloadProgress(null);
       if (!silent) {
+        fetchedReleaseKeyRef.current = null;
         setStatus("checking");
       }
 
@@ -260,12 +284,14 @@ export function useAppUpdater({
               currentVersion: update.currentVersion,
               date: update.date,
               body: update.body,
+              downloadSizeBytes: null,
             });
             setStatus("available");
             if (silent) {
               notifyUpdateAvailable(update.version, false);
             }
           } else {
+            fetchedReleaseKeyRef.current = null;
             setAvailableUpdate(null);
             setStatus("up-to-date");
           }
@@ -450,10 +476,64 @@ export function useAppUpdater({
   const mode: UpdaterMode = isDesktop ? "desktop" : headlessCanInstall ? "headless" : "web";
   const canInstall = isDesktop || headlessCanInstall;
 
+  const availableVersion = availableUpdate?.version ?? null;
+  const needsReleaseInfo =
+    Boolean(availableUpdate) &&
+    (!availableUpdate?.body?.trim() || availableUpdate?.downloadSizeBytes == null);
+
+  // Backfill release notes, HTML URL, and asset size from the backend cache when the manifest omits them.
+  useEffect(() => {
+    if (!backendReady || !availableVersion || !needsReleaseInfo) return;
+    const key = `${availableVersion}:${mode}`;
+    if (fetchedReleaseKeyRef.current === key) return;
+    fetchedReleaseKeyRef.current = key;
+
+    let active = true;
+    setAvailableUpdate((prev) =>
+      prev && prev.version === availableVersion
+        ? { ...prev, releaseInfoLoading: true, releaseInfoFailed: false }
+        : prev,
+    );
+
+    api
+      .getUpdateReleaseInfo(`v${availableVersion}`, mode)
+      .then((info) => {
+        if (!active) return;
+        setAvailableUpdate((prev) => {
+          if (!prev || prev.version !== availableVersion) return prev;
+          return {
+            ...prev,
+            body: prev.body?.trim() ? prev.body : (info.body ?? undefined),
+            date: prev.date ?? info.published_at ?? undefined,
+            downloadSizeBytes:
+              prev.downloadSizeBytes != null
+                ? prev.downloadSizeBytes
+                : (info.asset_size_bytes ?? null),
+            releaseUrl: info.html_url || prev.releaseUrl,
+            releaseInfoLoading: false,
+            releaseInfoFailed: false,
+          };
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setAvailableUpdate((prev) =>
+          prev && prev.version === availableVersion
+            ? { ...prev, releaseInfoLoading: false, releaseInfoFailed: true }
+            : prev,
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [backendReady, availableVersion, needsReleaseInfo, mode]);
+
   return {
     mode,
     supported,
     canInstall,
+    installAutoRestarts,
     unsupportedReason: isDesktop ? null : unsupportedReason,
     statusMessage,
     appVersion,

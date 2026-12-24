@@ -113,12 +113,23 @@ class HeadlessUpdateStatus(BaseModel):
     available_version: str | None = None
     release_date: str | None = None
     release_notes: str | None = None
+    download_size_bytes: int | None = None
     downloaded_bytes: int = 0
     total_bytes: int | None = None
     progress_pct: int | None = None
     message: str = ""
     error: str | None = None
     last_checked_at: str | None = None
+
+
+class ReleaseInfoResponse(BaseModel):
+    tag: str
+    version: str
+    html_url: str
+    published_at: str | None = None
+    body: str | None = None
+    asset_name: str | None = None
+    asset_size_bytes: int | None = None
 
 
 class HeadlessRestartResponse(BaseModel):

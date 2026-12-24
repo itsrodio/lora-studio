@@ -2,8 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import StreamingResponse
 
 from backend.config import APP_VERSION, get_data_dir
@@ -71,6 +80,7 @@ from backend.system.schemas import (
     ModelPathToggleRequest,
     ModelStorageResponse,
     ModelStorageUpdateRequest,
+    ReleaseInfoResponse,
     RuntimeInstallStatus,
     SystemInfoResponse,
 )
@@ -81,7 +91,7 @@ from backend.system.settings import (
     validate_hf_token,
 )
 from backend.system.tasks import collect_active_tasks, stop_all_active_tasks
-from backend.system.updater import headless_update_manager
+from backend.system.updater import fetch_release_info, headless_update_manager
 
 router = APIRouter(tags=["system"])
 
@@ -438,6 +448,23 @@ async def stream_headless_update() -> StreamingResponse:
 )
 def restart_for_headless_update() -> HeadlessRestartResponse:
     return headless_update_manager.request_restart()
+
+
+@router.get(
+    "/api/system/update/release-info",
+    response_model=ReleaseInfoResponse,
+    operation_id="getUpdateReleaseInfo",
+)
+async def get_update_release_info(
+    tag: str = Query(..., min_length=1, max_length=64),
+    mode: Literal["desktop", "headless", "web"] = Query("desktop"),
+) -> ReleaseInfoResponse:
+    try:
+        return await asyncio.to_thread(fetch_release_info, tag=tag, mode=mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @router.get(

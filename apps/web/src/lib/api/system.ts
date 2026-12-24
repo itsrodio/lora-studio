@@ -22,6 +22,7 @@ import type {
   ModelPathToggleRequest,
   ModelStorageResponse,
   ModelStorageUpdateRequest,
+  ReleaseInfoResponse,
   RemoteServerConfigResponse,
   RemoteServerConfigUpdate,
   RemoteServerProbeRequest,
@@ -121,6 +122,10 @@ export const systemApi = {
     request<HeadlessUpdateStatus>("/api/system/update/install", { method: "POST" }),
   restartForHeadlessUpdate: () =>
     request<HeadlessRestartResponse>("/api/system/update/restart", { method: "POST" }),
+  getUpdateReleaseInfo: (tag: string, mode: "desktop" | "headless" | "web" = "desktop") =>
+    request<ReleaseInfoResponse>(
+      `/api/system/update/release-info?tag=${encodeURIComponent(tag)}&mode=${encodeURIComponent(mode)}`,
+    ),
   getRemoteServerConfig: () => request<RemoteServerConfigResponse>("/api/system/remote"),
   updateRemoteServerConfig: (body: RemoteServerConfigUpdate) =>
     request<RemoteServerConfigResponse>("/api/system/remote", {
