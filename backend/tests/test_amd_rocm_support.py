@@ -766,3 +766,388 @@ def test_step2_pins_rocm_torch_with_constraints_and_scoped_prerelease(
     assert "torch==2.13.0a0+rocm7.13.0a20260421" in vlm_constraints
     assert "--prerelease=if-necessary-or-explicit" in vlm_deps_args
     assert "--prerelease=allow" not in vlm_deps_args
+
+
+_ROCM_INVALID_ENTRY_POINT_ERR = (
+    "Command failed with exit code 1 — Resolved 17 packages in 1.37s | "
+    "error: Failed to install: rocm_sdk_core-7.13.0a20260421-py3-none-win_amd64.whl "
+    "(rocm-sdk-core==7.13.0a20260421) | "
+    'cause: The wheel is invalid: Invalid entry point name in [console_scripts]: "amdclang++"'
+)
+
+_FAKE_ROCM_TORCH_PKGS = {
+    "torch": "2.13.0a0+rocm7.13.0a20260421",
+    "torchvision": "0.27.0a0+rocm7.13.0a20260421",
+    "torchaudio": "2.11.0+rocm7.13.0a20260421",
+    "rocm-sdk-core": "7.13.0a20260421",
+    "rocm-sdk-libraries-gfx103x-dgpu": "7.13.0a20260421",
+}
+
+
+def test_rocm_uv_invalid_entry_point_falls_back_to_pip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from backend.runners import engine_installer
+    from backend.runners.engine_installer import steps as engine_steps
+    from backend.system.ml_runtime import installer as ml_installer
+    from backend.system.ml_runtime import manager as ml_manager_mod
+
+    monkeypatch.setenv("LORA_STUDIO_DATA_DIR", str(tmp_path / "app_data"))
+    monkeypatch.delenv("LORA_STUDIO_PYTORCH_INDEX_URL", raising=False)
+    index_url = "https://rocm.nightlies.amd.com/v2-staging/gfx103X-dgpu/"
+
+    # 1. Training engine installer (Step 3 torch + Step 4 deps)
+    engine_dir = tmp_path / "app_data" / "engines" / "ai-toolkit"
+    engine_dir.mkdir(parents=True, exist_ok=True)
+    (engine_dir / "run.py").write_text("print('ok')\n", encoding="utf-8")
+    (engine_dir / "requirements.txt").write_text("diffusers\n", encoding="utf-8")
+    _create_fake_venv(engine_dir / ".venv", {})
+
+    monkeypatch.setattr(engine_installer, "find_uv", lambda: "/fake/uv")
+    monkeypatch.setattr(engine_installer, "find_git", lambda: "/fake/git")
+    monkeypatch.setattr(
+        engine_steps,
+        "select_pytorch_index",
+        lambda *_a, **_kw: (index_url, "ROCm Windows (RDNA 2 preview)", True),
+    )
+
+    mgr_engine = engine_installer.TrainingEngineManager()
+    engine_statuses: list[dict[str, Any]] = []
+    monkeypatch.setattr(mgr_engine, "_append_log", lambda _loop, _msg: None)
+    monkeypatch.setattr(
+        mgr_engine,
+        "_update_status",
+        lambda _loop, **kw: engine_statuses.append(dict(kw)) or dict(kw),
+    )
+    monkeypatch.setattr(mgr_engine, "_emit", lambda _loop, _ev: None)
+
+    seen_engine_cmds: list[tuple[str, list[str], str]] = []
+
+    def _fake_engine_run_cmd(_loop: object, args: list[str], *, stage: str, **_kw: object) -> None:
+        c_txt = ""
+        if "--constraint" in args:
+            c_txt = Path(args[args.index("--constraint") + 1]).read_text(encoding="utf-8")
+        seen_engine_cmds.append((stage, list(args), c_txt))
+        if args[0] == "/fake/uv" and "torch" in args:
+            raise RuntimeError(_ROCM_INVALID_ENTRY_POINT_ERR)
+        if args[:4] == ["/fake/uv", "pip", "install", "--python"] and args[-1] == "pip":
+            _create_fake_venv(engine_dir / ".venv", {"pip": "25.0"})
+        elif len(args) >= 4 and args[1:4] == ["-m", "pip", "install"] and "torch" in args:
+            _create_fake_venv(engine_dir / ".venv", {"pip": "25.0", **_FAKE_ROCM_TORCH_PKGS})
+        elif stage == "installing_deps":
+            _create_fake_venv(
+                engine_dir / ".venv",
+                {"pip": "25.0", **_FAKE_ROCM_TORCH_PKGS, **_BASE_PKGS},
+            )
+
+    monkeypatch.setattr(mgr_engine, "_run_cmd", _fake_engine_run_cmd)
+
+    loop = asyncio.new_event_loop()
+    try:
+        engine_steps.run_engine_install_steps(
+            mgr_engine, loop, "amd", None, None, "7.1", "gfx1031", False
+        )
+    finally:
+        loop.close()
+
+    assert engine_statuses[-1].get("status") == "ready", engine_statuses[-1]
+    assert any(
+        cmd[:4] == ["/fake/uv", "pip", "install", "--python"] and cmd[-1] == "pip"
+        for _, cmd, _ in seen_engine_cmds
+    )
+    pip_torch_cmd = next(
+        cmd
+        for _, cmd, _ in seen_engine_cmds
+        if len(cmd) >= 4 and cmd[1:4] == ["-m", "pip", "install"] and "torch" in cmd
+    )
+    assert "--index-url" in pip_torch_cmd
+    assert index_url in pip_torch_cmd
+    assert "--pre" in pip_torch_cmd
+    deps_stage_cmd, deps_constraints = next(
+        (cmd, c_txt) for stage, cmd, c_txt in seen_engine_cmds if stage == "installing_deps"
+    )
+    assert "--constraint" in deps_stage_cmd
+    assert "torch==2.13.0a0+rocm7.13.0a20260421" in deps_constraints
+    assert "rocm-sdk-core==7.13.0a20260421" in deps_constraints
+
+    # 2. ML Runtime installer (Step 1 torch + Step 2 VLM deps)
+    ml_venv = tmp_path / "app_data" / "ml-venv"
+    _create_fake_venv(ml_venv, {})
+    monkeypatch.setattr(ml_installer, "_find_uv", lambda: "/fake/uv")
+    monkeypatch.setattr(
+        engine_installer,
+        "select_pytorch_index",
+        lambda *_a, **_kw: (index_url, "ROCm Windows (RDNA 2 preview)", True),
+    )
+    seen_vlm_cmds: list[tuple[list[str], str]] = []
+    vlm_statuses: list[dict[str, Any]] = []
+
+    class _FakeMlMgr(ml_manager_mod.MlRuntimeManager):
+        def _run_cmd(
+            self,
+            _loop: object,
+            args: list[str],
+            _msg: str,
+            _start: int,
+            _end: int,
+        ) -> None:
+            c_txt = ""
+            if "--constraint" in args:
+                c_txt = Path(args[args.index("--constraint") + 1]).read_text(encoding="utf-8")
+            seen_vlm_cmds.append((list(args), c_txt))
+            if args[0] == "/fake/uv" and "torch" in args:
+                raise RuntimeError(_ROCM_INVALID_ENTRY_POINT_ERR)
+            if args[:4] == ["/fake/uv", "pip", "install", "--python"] and args[-1] == "pip":
+                _create_fake_venv(ml_venv, {"pip": "25.0"})
+            elif len(args) >= 4 and args[1:4] == ["-m", "pip", "install"] and "torch" in args:
+                _create_fake_venv(ml_venv, {"pip": "25.0", **_FAKE_ROCM_TORCH_PKGS})
+
+    loop2 = asyncio.new_event_loop()
+    try:
+        mgr_vlm = _FakeMlMgr()
+        monkeypatch.setattr(mgr_vlm, "_append_log", lambda _loop, _msg: None)
+        monkeypatch.setattr(
+            mgr_vlm,
+            "_update_status",
+            lambda _loop, **kw: vlm_statuses.append(dict(kw)) or dict(kw),
+        )
+        monkeypatch.setattr(mgr_vlm, "_emit", lambda _loop, _ev: None)
+        ml_installer.run_vlm_install_steps(
+            mgr_vlm, loop2, "amd", rocm_version="7.1", gpu_architecture="gfx1031"
+        )
+    finally:
+        loop2.close()
+
+    assert vlm_statuses[-1].get("status") == "ready", vlm_statuses[-1]
+    assert any(
+        cmd[:4] == ["/fake/uv", "pip", "install", "--python"] and cmd[-1] == "pip"
+        for cmd, _ in seen_vlm_cmds
+    )
+    vlm_pip_cmd = next(
+        cmd
+        for cmd, _ in seen_vlm_cmds
+        if len(cmd) >= 4 and cmd[1:4] == ["-m", "pip", "install"] and "torch" in cmd
+    )
+    assert "--index-url" in vlm_pip_cmd
+    assert index_url in vlm_pip_cmd
+    assert "--pre" in vlm_pip_cmd
+    vlm_deps_cmd, vlm_deps_constraints = seen_vlm_cmds[-1]
+    assert "--constraint" in vlm_deps_cmd
+    assert "torch==2.13.0a0+rocm7.13.0a20260421" in vlm_deps_constraints
+    assert "rocm-sdk-core==7.13.0a20260421" in vlm_deps_constraints
+
+
+def test_pip_fallback_helpers_and_rocm_constraints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.runners.engine_installer import write_torch_constraints_file
+    from backend.system.ml_runtime import pip_fallback
+
+    assert pip_fallback.parse_uv_version("uv 0.14.0 (abc1234 2026-12-01)") == (0, 14, 0)
+    assert pip_fallback.parse_uv_version("uv 0.13.17") == (0, 13, 17)
+    assert pip_fallback.parse_uv_version("not-uv") is None
+    assert pip_fallback.parse_uv_version(None) is None
+
+    assert pip_fallback.is_uv_invalid_entry_point_error(RuntimeError(_ROCM_INVALID_ENTRY_POINT_ERR))
+    assert not pip_fallback.is_uv_invalid_entry_point_error(RuntimeError("ReadTimeout"))
+
+    rocm_idx = "https://rocm.nightlies.amd.com/v2-staging/gfx103X-dgpu/"
+    repo_idx = "https://repo.amd.com/rocm/whl/gfx103x/"
+    cuda_idx = "https://download.pytorch.org/whl/cu124"
+
+    monkeypatch.setattr(pip_fallback, "detect_uv_version", lambda _uv: (0, 14, 0))
+    assert pip_fallback.should_prefer_pip_for_torch_install("/fake/uv", rocm_idx) is True
+    assert pip_fallback.should_prefer_pip_for_torch_install("/fake/uv", repo_idx) is True
+    assert pip_fallback.should_prefer_pip_for_torch_install("/fake/uv", cuda_idx) is False
+    assert pip_fallback.should_prefer_pip_for_torch_install("/fake/uv", None) is False
+
+    monkeypatch.setattr(pip_fallback, "detect_uv_version", lambda _uv: (0, 13, 17))
+    assert pip_fallback.should_prefer_pip_for_torch_install("/fake/uv", rocm_idx) is False
+
+    venv_dir = tmp_path / "venv"
+    _create_fake_venv(
+        venv_dir,
+        {
+            **_FAKE_ROCM_TORCH_PKGS,
+            "rocm": "7.13.0a20260421",
+            "numpy": "2.1.0",
+        },
+    )
+    constraints_path = write_torch_constraints_file(venv_dir)
+    assert constraints_path is not None
+    content = constraints_path.read_text(encoding="utf-8")
+    assert "torch==2.13.0a0+rocm7.13.0a20260421" in content
+    assert "torchvision==0.27.0a0+rocm7.13.0a20260421" in content
+    assert "torchaudio==2.11.0+rocm7.13.0a20260421" in content
+    assert "rocm==7.13.0a20260421" in content
+    assert "rocm-sdk-core==7.13.0a20260421" in content
+    assert "rocm-sdk-libraries-gfx103x-dgpu==7.13.0a20260421" in content
+    assert "numpy" not in content
+
+
+def test_rocm_proactive_pip_step4_fallback_and_unrelated_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from backend.runners import engine_installer
+    from backend.runners.engine_installer import steps as engine_steps
+    from backend.system.ml_runtime import installer as ml_installer
+    from backend.system.ml_runtime import manager as ml_manager_mod
+    from backend.system.ml_runtime import pip_fallback
+
+    monkeypatch.setenv("LORA_STUDIO_DATA_DIR", str(tmp_path / "app_data"))
+    monkeypatch.delenv("LORA_STUDIO_PYTORCH_INDEX_URL", raising=False)
+    index_url = "https://rocm.nightlies.amd.com/v2-staging/gfx103X-dgpu/"
+
+    engine_dir = tmp_path / "app_data" / "engines" / "ai-toolkit"
+    engine_dir.mkdir(parents=True, exist_ok=True)
+    (engine_dir / "run.py").write_text("print('ok')\n", encoding="utf-8")
+    (engine_dir / "requirements.txt").write_text("diffusers\n", encoding="utf-8")
+    _create_fake_venv(engine_dir / ".venv", {})
+
+    monkeypatch.setattr(engine_installer, "find_uv", lambda: "/fake/uv")
+    monkeypatch.setattr(engine_installer, "find_git", lambda: "/fake/git")
+    monkeypatch.setattr(
+        engine_steps,
+        "select_pytorch_index",
+        lambda *_a, **_kw: (index_url, "ROCm Windows (RDNA 2 preview)", True),
+    )
+    monkeypatch.setattr(pip_fallback, "detect_uv_version", lambda _uv: (0, 14, 0))
+
+    # 1. Proactive pip skips uv for torch, and reactive pip catches Step 4 deps failure
+    mgr_engine = engine_installer.TrainingEngineManager()
+    engine_statuses: list[dict[str, Any]] = []
+    monkeypatch.setattr(mgr_engine, "_append_log", lambda _loop, _msg: None)
+    monkeypatch.setattr(
+        mgr_engine,
+        "_update_status",
+        lambda _loop, **kw: engine_statuses.append(dict(kw)) or dict(kw),
+    )
+    monkeypatch.setattr(mgr_engine, "_emit", lambda _loop, _ev: None)
+
+    seen_engine: list[tuple[str, list[str]]] = []
+
+    def _fake_proactive_engine(
+        _loop: object, args: list[str], *, stage: str, **_kw: object
+    ) -> None:
+        seen_engine.append((stage, list(args)))
+        if args[:4] == ["/fake/uv", "pip", "install", "--python"] and args[-1] == "pip":
+            _create_fake_venv(engine_dir / ".venv", {"pip": "25.0"})
+        elif stage == "installing_torch" and args[1:4] == ["-m", "pip", "install"]:
+            _create_fake_venv(engine_dir / ".venv", {"pip": "25.0", **_FAKE_ROCM_TORCH_PKGS})
+        elif stage == "installing_deps" and args[0] == "/fake/uv":
+            raise RuntimeError(_ROCM_INVALID_ENTRY_POINT_ERR)
+        elif stage == "installing_deps" and args[1:4] == ["-m", "pip", "install"]:
+            _create_fake_venv(
+                engine_dir / ".venv",
+                {"pip": "25.0", **_FAKE_ROCM_TORCH_PKGS, **_BASE_PKGS},
+            )
+
+    monkeypatch.setattr(mgr_engine, "_run_cmd", _fake_proactive_engine)
+
+    loop = asyncio.new_event_loop()
+    try:
+        engine_steps.run_engine_install_steps(
+            mgr_engine, loop, "amd", None, None, "7.1", "gfx1031", False
+        )
+    finally:
+        loop.close()
+
+    assert engine_statuses[-1].get("status") == "ready", engine_statuses[-1]
+    assert not any(
+        stage == "installing_torch" and cmd[0] == "/fake/uv" and "torch" in cmd
+        for stage, cmd in seen_engine
+    )
+    assert any(
+        stage == "installing_torch"
+        and cmd[1:4] == ["-m", "pip", "install"]
+        and "--index-url" in cmd
+        and "--pre" in cmd
+        for stage, cmd in seen_engine
+    )
+    assert any(
+        stage == "installing_deps" and cmd[1:4] == ["-m", "pip", "install"] and "--pre" not in cmd
+        for stage, cmd in seen_engine
+    )
+
+    # 2. Proactive pip in ML Runtime installer skips uv for torch
+    ml_venv = tmp_path / "app_data" / "ml-venv"
+    _create_fake_venv(ml_venv, {})
+    monkeypatch.setattr(ml_installer, "_find_uv", lambda: "/fake/uv")
+    monkeypatch.setattr(
+        engine_installer,
+        "select_pytorch_index",
+        lambda *_a, **_kw: (index_url, "ROCm Windows (RDNA 2 preview)", True),
+    )
+    seen_vlm: list[list[str]] = []
+    vlm_statuses: list[dict[str, Any]] = []
+
+    class _FakeProactiveMlMgr(ml_manager_mod.MlRuntimeManager):
+        def _run_cmd(
+            self,
+            _loop: object,
+            args: list[str],
+            _msg: str,
+            _start: int,
+            _end: int,
+        ) -> None:
+            seen_vlm.append(list(args))
+            if args[:4] == ["/fake/uv", "pip", "install", "--python"] and args[-1] == "pip":
+                _create_fake_venv(ml_venv, {"pip": "25.0"})
+            elif args[1:4] == ["-m", "pip", "install"] and "torch" in args:
+                _create_fake_venv(ml_venv, {"pip": "25.0", **_FAKE_ROCM_TORCH_PKGS})
+
+    loop2 = asyncio.new_event_loop()
+    try:
+        mgr_vlm = _FakeProactiveMlMgr()
+        monkeypatch.setattr(mgr_vlm, "_append_log", lambda _loop, _msg: None)
+        monkeypatch.setattr(
+            mgr_vlm,
+            "_update_status",
+            lambda _loop, **kw: vlm_statuses.append(dict(kw)) or dict(kw),
+        )
+        monkeypatch.setattr(mgr_vlm, "_emit", lambda _loop, _ev: None)
+        ml_installer.run_vlm_install_steps(
+            mgr_vlm, loop2, "amd", rocm_version="7.1", gpu_architecture="gfx1031"
+        )
+    finally:
+        loop2.close()
+
+    assert vlm_statuses[-1].get("status") == "ready", vlm_statuses[-1]
+    assert not any(cmd[0] == "/fake/uv" and "torch" in cmd for cmd in seen_vlm)
+    assert any(
+        cmd[1:4] == ["-m", "pip", "install"] and "--index-url" in cmd and "--pre" in cmd
+        for cmd in seen_vlm
+    )
+
+    # 3. Unrelated RuntimeError is NOT retried via pip
+    monkeypatch.setattr(pip_fallback, "detect_uv_version", lambda _uv: (0, 13, 17))
+    _create_fake_venv(engine_dir / ".venv", {})
+    seen_fail: list[list[str]] = []
+    fail_statuses: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        mgr_engine,
+        "_update_status",
+        lambda _loop, **kw: fail_statuses.append(dict(kw)) or dict(kw),
+    )
+
+    def _fake_network_fail(_loop: object, args: list[str], **_kw: object) -> None:
+        seen_fail.append(list(args))
+        if args[0] == "/fake/uv" and "torch" in args:
+            raise RuntimeError("Command failed with exit code 1 — ReadTimeout downloading torch")
+
+    monkeypatch.setattr(mgr_engine, "_run_cmd", _fake_network_fail)
+
+    loop3 = asyncio.new_event_loop()
+    try:
+        engine_steps.run_engine_install_steps(
+            mgr_engine, loop3, "amd", None, None, "7.1", "gfx1031", False
+        )
+    finally:
+        loop3.close()
+
+    assert fail_statuses[-1].get("status") == "failed"
+    assert not any(len(cmd) >= 4 and cmd[1:4] == ["-m", "pip", "install"] for cmd in seen_fail)

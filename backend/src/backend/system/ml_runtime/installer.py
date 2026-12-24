@@ -3,9 +3,18 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from backend.config import get_ml_python, get_ml_venv_dir
+from backend.system.ml_runtime.pip_fallback import (
+    build_pip_bootstrap_cmd,
+    build_pip_deps_install_cmd,
+    build_pip_torch_install_cmd,
+    is_uv_invalid_entry_point_error,
+    should_prefer_pip_for_torch_install,
+    venv_has_pip,
+)
 from backend.system.ml_runtime.venv import (
     _find_uv,
     _resolve_python_312_arg,
@@ -19,6 +28,26 @@ if TYPE_CHECKING:
 
 class _InstallCancelledError(RuntimeError):
     pass
+
+
+def _ensure_venv_pip(
+    manager: MlRuntimeManager,
+    loop: asyncio.AbstractEventLoop,
+    uv_bin: str,
+    venv_dir: Path,
+    py_path: Path,
+    start_pct: int,
+    end_pct: int,
+) -> None:
+    if venv_has_pip(venv_dir):
+        return
+    manager._run_cmd(
+        loop,
+        build_pip_bootstrap_cmd(uv_bin, py_path),
+        "Bootstrapping pip inside ml-venv...",
+        start_pct,
+        end_pct,
+    )
 
 
 def run_vlm_install_steps(
@@ -66,27 +95,67 @@ def run_vlm_install_steps(
             rocm_version=rocm_version,
             gpu_architecture=gpu_architecture,
         )
+        torch_pkgs = ("torch", "torchvision")
         torch_cmd = [
             uv_bin,
             "pip",
             "install",
             "--python",
             str(py_path),
-            "torch",
-            "torchvision",
+            *torch_pkgs,
         ]
         if torch_index:
             torch_cmd.extend(["--index-url", torch_index])
             if allow_prerelease:
                 torch_cmd.append("--prerelease=allow")
 
-        manager._run_cmd(
-            loop,
-            torch_cmd,
-            f"Installing PyTorch ({torch_label})...",
-            25,
-            65,
+        pip_torch_cmd = build_pip_torch_install_cmd(
+            py_path,
+            torch_pkgs,
+            torch_index=torch_index,
+            allow_prerelease=allow_prerelease,
         )
+        if should_prefer_pip_for_torch_install(uv_bin, torch_index):
+            manager._append_log(
+                loop,
+                "[LoRA Studio] Using pip for PyTorch ROCm wheels "
+                "(uv >= 0.14 rejects rocm-sdk-core entry point 'amdclang++').",
+            )
+            _ensure_venv_pip(manager, loop, uv_bin, venv_dir, py_path, 25, 29)
+            manager._run_cmd(
+                loop,
+                pip_torch_cmd,
+                f"Installing PyTorch ({torch_label}) via pip...",
+                29,
+                65,
+            )
+        else:
+            try:
+                manager._run_cmd(
+                    loop,
+                    torch_cmd,
+                    f"Installing PyTorch ({torch_label})...",
+                    25,
+                    65,
+                )
+            except _InstallCancelledError:
+                raise
+            except RuntimeError as exc:
+                if not is_uv_invalid_entry_point_error(exc):
+                    raise
+                manager._append_log(
+                    loop,
+                    "[LoRA Studio] uv rejected a wheel entry point name; "
+                    "retrying PyTorch install with pip...",
+                )
+                _ensure_venv_pip(manager, loop, uv_bin, venv_dir, py_path, 29, 33)
+                manager._run_cmd(
+                    loop,
+                    pip_torch_cmd,
+                    f"Installing PyTorch ({torch_label}) via pip fallback...",
+                    33,
+                    65,
+                )
 
         # 2. Install VLM stack (keep GPU index so uv does not replace torch with CPU wheel)
         vlm_pkgs = [
@@ -136,13 +205,39 @@ def run_vlm_install_steps(
             else (", mlx-vlm (4-bit MLX)" if install_mlx_vlm else "")
         )
         try:
-            manager._run_cmd(
-                loop,
-                vlm_cmd,
-                f"Installing Transformers, Accelerate{extra_label}, and VLM helpers...",
-                65,
-                98,
-            )
+            try:
+                manager._run_cmd(
+                    loop,
+                    vlm_cmd,
+                    f"Installing Transformers, Accelerate{extra_label}, and VLM helpers...",
+                    65,
+                    98,
+                )
+            except _InstallCancelledError:
+                raise
+            except RuntimeError as exc:
+                if not is_uv_invalid_entry_point_error(exc):
+                    raise
+                manager._append_log(
+                    loop,
+                    "[LoRA Studio] uv rejected a wheel entry point name; "
+                    "retrying VLM dependencies install with pip...",
+                )
+                _ensure_venv_pip(manager, loop, uv_bin, venv_dir, py_path, 67, 71)
+                pip_vlm_cmd = build_pip_deps_install_cmd(
+                    py_path,
+                    packages=vlm_pkgs,
+                    torch_index=torch_index,
+                    constraints_file=constraints_file,
+                )
+                manager._run_cmd(
+                    loop,
+                    pip_vlm_cmd,
+                    f"Installing Transformers, Accelerate{extra_label}, "
+                    "and VLM helpers via pip fallback...",
+                    71,
+                    98,
+                )
         finally:
             if constraints_file is not None:
                 with contextlib.suppress(OSError):
