@@ -12,7 +12,7 @@ from backend.runners.schemas import TrainingJob
 from backend.system.diagnostics.sanitizer import sanitize_diagnostic_text
 from backend.system.schemas import SystemInfoResponse
 
-GITHUB_REPO_URL = "https://github.com/itsrodio/lora-studio"
+GITHUB_REPO_URL = "https://github.com/lora-studio/lora-studio"
 GITHUB_NEW_ISSUE_URL = f"{GITHUB_REPO_URL}/issues/new"
 BUG_REPORT_TEMPLATE = "bug_report.yml"
 _MAX_ISSUE_URL_LEN = 6200

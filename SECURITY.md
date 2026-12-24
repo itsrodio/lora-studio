@@ -10,7 +10,7 @@ Please do not report security vulnerabilities in public issues, pull requests, o
 
 Report them privately through GitHub's private vulnerability reporting:
 
-https://github.com/itsrodio/lora-studio/security/advisories/new
+https://github.com/lora-studio/lora-studio/security/advisories/new
 
 Include:
 
