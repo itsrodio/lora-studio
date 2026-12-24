@@ -33,6 +33,7 @@ export type ModelDiscoveryResponse = components["schemas"]["ModelDiscoveryRespon
 export type RuntimeInstallStatus = components["schemas"]["RuntimeInstallStatus"];
 export type HeadlessUpdateStatus = components["schemas"]["HeadlessUpdateStatus"];
 export type HeadlessRestartResponse = components["schemas"]["HeadlessRestartResponse"];
+export type ReleaseInfoResponse = components["schemas"]["ReleaseInfoResponse"];
 export type RemoteServerConfigResponse = components["schemas"]["RemoteServerConfigResponse"];
 export type RemoteServerConfigUpdate = components["schemas"]["RemoteServerConfigUpdate"];
 export type RemoteServerProbeRequest = components["schemas"]["RemoteServerProbeRequest"];

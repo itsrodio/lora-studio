@@ -1,12 +1,5 @@
-import {
-  AlertCircle,
-  CheckCircle2,
-  Download,
-  ExternalLink,
-  RefreshCw,
-  Sparkles,
-} from "lucide-react";
-import { useState } from "react";
+import { AlertCircle, CheckCircle2, ExternalLink, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -28,26 +21,70 @@ import {
   FieldLabel,
   FieldSeparator,
 } from "@/components/ui/field";
-import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { api } from "@/lib/api";
-import { formatFileSize } from "@/lib/format";
+import { type ActiveTaskInfo, api } from "@/lib/api";
 import type { AppUpdaterState } from "@/lib/updater";
-import { formatLastChecked, formatReleaseDate, GITHUB_RELEASES_URL } from "./settings-helpers";
+import { getReleaseTagUrl } from "./release-notes";
+import { formatLastChecked, GITHUB_RELEASES_URL } from "./settings-helpers";
+import { UpdateReleaseCard } from "./UpdateReleaseCard";
 
 interface UpdatesSettingsSectionProps {
   updater: AppUpdaterState;
 }
 
+type ConfirmAction = "install" | "restart" | null;
+
+const ACTIVE_TASKS_POLL_MS = 5_000;
+
 export function UpdatesSettingsSection({ updater }: UpdatesSettingsSectionProps) {
-  const [confirmRestartOpen, setConfirmRestartOpen] = useState(false);
+  const [activeTasks, setActiveTasks] = useState<ActiveTaskInfo[]>([]);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
+
+  useEffect(() => {
+    let active = true;
+    const poll = () => {
+      api
+        .getActiveTasks()
+        .then((res) => {
+          if (active) {
+            setActiveTasks(res.tasks ?? []);
+          }
+        })
+        .catch(() => {
+          // Ignore when backend is temporarily unreachable
+        });
+    };
+    poll();
+    const timer = window.setInterval(poll, ACTIVE_TASKS_POLL_MS);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const handleInstallForUpdate = async () => {
+    if (updater.installAutoRestarts) {
+      try {
+        const active = await api.getActiveTasks();
+        setActiveTasks(active.tasks ?? []);
+        if (active.has_active_tasks) {
+          setConfirmAction("install");
+          return;
+        }
+      } catch {
+        // Proceed with install if active-tasks endpoint is unavailable
+      }
+    }
+    await updater.installUpdate();
+  };
 
   const handleRestartForUpdate = async () => {
     try {
       const active = await api.getActiveTasks();
+      setActiveTasks(active.tasks ?? []);
       if (active.has_active_tasks) {
-        setConfirmRestartOpen(true);
+        setConfirmAction("restart");
         return;
       }
     } catch {
@@ -56,10 +93,15 @@ export function UpdatesSettingsSection({ updater }: UpdatesSettingsSectionProps)
     await updater.restartToApply();
   };
 
-  const handleForceRestartForUpdate = async () => {
-    setConfirmRestartOpen(false);
+  const handleForceConfirm = async () => {
+    const action = confirmAction;
+    setConfirmAction(null);
     await api.stopActiveTasks().catch(() => {});
-    await updater.restartToApply();
+    if (action === "install") {
+      await updater.installUpdate();
+    } else if (action === "restart") {
+      await updater.restartToApply();
+    }
   };
 
   return (
@@ -132,90 +174,29 @@ export function UpdatesSettingsSection({ updater }: UpdatesSettingsSectionProps)
             (updater.status === "available" ||
               updater.status === "downloading" ||
               updater.status === "ready-to-restart") && (
-              <div className="space-y-2.5 rounded-md border bg-background p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-medium">
-                    <Sparkles className="size-3.5 text-primary" />
-                    <span>
-                      v{updater.availableUpdate.currentVersion} → v{updater.availableUpdate.version}
-                    </span>
-                  </div>
-                  {formatReleaseDate(updater.availableUpdate.date) && (
-                    <span className="text-[11px] text-muted-foreground">
-                      {formatReleaseDate(updater.availableUpdate.date)}
-                    </span>
-                  )}
-                </div>
-
-                {updater.availableUpdate.body && (
-                  <div className="max-h-28 overflow-y-auto rounded bg-muted/40 p-2 font-mono text-[11px] whitespace-pre-wrap text-muted-foreground">
-                    {updater.availableUpdate.body}
-                  </div>
-                )}
-
-                {updater.status === "downloading" && updater.downloadProgress && (
-                  <div className="space-y-1">
-                    <Progress value={updater.downloadProgress.percent ?? 0} />
-                    <div className="flex items-center justify-between text-[11px] tabular-nums text-muted-foreground">
-                      <span>
-                        {formatFileSize(updater.downloadProgress.downloaded)}
-                        {updater.downloadProgress.total
-                          ? ` / ${formatFileSize(updater.downloadProgress.total)}`
-                          : ""}
-                      </span>
-                      {updater.downloadProgress.percent !== null && (
-                        <span>{updater.downloadProgress.percent}%</span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  {!updater.canInstall && updater.unsupportedReason && (
-                    <span className="text-[11px] text-muted-foreground">
-                      {updater.unsupportedReason}
-                    </span>
-                  )}
-                  <div className="ml-auto flex justify-end gap-2">
-                    {updater.status === "ready-to-restart" ? (
-                      <Button type="button" size="sm" onClick={() => void handleRestartForUpdate()}>
-                        <RefreshCw className="size-3.5" />
-                        Restart to Apply
-                      </Button>
-                    ) : updater.canInstall ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={updater.status === "downloading"}
-                        onClick={() => void updater.installUpdate()}
-                      >
-                        {updater.status === "downloading" ? (
-                          <Spinner className="size-3.5" />
-                        ) : (
-                          <Download className="size-3.5" />
-                        )}
-                        {updater.status === "downloading" ? "Installing..." : "Download & Install"}
-                      </Button>
-                    ) : (
-                      <a
-                        href={GITHUB_RELEASES_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={buttonVariants({ variant: "outline", size: "sm" })}
-                      >
-                        GitHub Releases
-                        <ExternalLink className="size-3.5" />
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <UpdateReleaseCard
+                updater={updater}
+                activeTasks={activeTasks}
+                onInstallClick={() => void handleInstallForUpdate()}
+                onRestartClick={() => void handleRestartForUpdate()}
+              />
             )}
 
           {updater.status === "up-to-date" && (
-            <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="size-3.5 shrink-0" />
-              <span>LoRA Studio is up to date.</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="size-3.5 shrink-0" />
+                <span>LoRA Studio is up to date.</span>
+              </div>
+              <a
+                href={getReleaseTagUrl(updater.appVersion)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+              >
+                What&apos;s new in v{updater.appVersion}
+                <ExternalLink className="size-3" />
+              </a>
             </div>
           )}
 
@@ -249,13 +230,17 @@ export function UpdatesSettingsSection({ updater }: UpdatesSettingsSectionProps)
         </Field>
       </FieldGroup>
 
-      <AlertDialog open={confirmRestartOpen} onOpenChange={setConfirmRestartOpen}>
+      <AlertDialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => !open && setConfirmAction(null)}
+      >
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>Active tasks are still running</AlertDialogTitle>
             <AlertDialogDescription>
-              Restarting now to apply the update will stop active training, auto-tagging, or runtime
-              installation tasks.
+              {confirmAction === "install"
+                ? "Installing this update will stop active training, video processing, auto-tagging, or runtime installation tasks and restart LoRA Studio."
+                : "Restarting now to apply the update will stop active training, video processing, auto-tagging, or runtime installation tasks."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -263,9 +248,9 @@ export function UpdatesSettingsSection({ updater }: UpdatesSettingsSectionProps)
             <AlertDialogAction
               variant="destructive"
               size="sm"
-              onClick={() => void handleForceRestartForUpdate()}
+              onClick={() => void handleForceConfirm()}
             >
-              Stop Tasks &amp; Restart
+              {confirmAction === "install" ? "Stop Tasks & Install" : "Stop Tasks & Restart"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
