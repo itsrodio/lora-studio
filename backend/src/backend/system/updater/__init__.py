@@ -26,6 +26,11 @@ from backend.system.updater.manager import (
     reset_restart_requested_for_tests,
     run_cli_update,
 )
+from backend.system.updater.release_info import (
+    clear_release_info_cache,
+    fetch_release_info,
+    select_release_asset,
+)
 
 __all__ = [
     "CliUpdateResult",
@@ -33,9 +38,11 @@ __all__ = [
     "HeadlessUpdateManager",
     "RESTART_EXIT_CODE",
     "atomic_switch_current",
+    "clear_release_info_cache",
     "detect_platform_key",
     "download_archive_with_progress",
     "fetch_headless_manifest",
+    "fetch_release_info",
     "headless_update_manager",
     "is_newer_version",
     "is_restart_requested",
@@ -47,6 +54,7 @@ __all__ = [
     "run_cli_update",
     "run_uv_sync_for_release",
     "safe_extract_tar_gz",
+    "select_release_asset",
     "stage_and_install_release",
     "validate_download_url",
     "verify_sha256",

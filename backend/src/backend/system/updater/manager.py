@@ -174,10 +174,19 @@ class HeadlessUpdateManager:
                     self._state.status.release_notes = str(notes) if notes else None
                     self._state.status.message = f"Version v{remote_ver} is available."
                     if isinstance(platform_entry, dict):
+                        raw_size = platform_entry.get("size_bytes")
+                        self._state.status.download_size_bytes = (
+                            raw_size
+                            if isinstance(raw_size, int)
+                            and not isinstance(raw_size, bool)
+                            and raw_size > 0
+                            else None
+                        )
                         self._state.pending_tag = tag
                         self._state.pending_url = str(platform_entry.get("url") or "")
                         self._state.pending_sha256 = str(platform_entry.get("sha256") or "")
                     else:
+                        self._state.status.download_size_bytes = None
                         self._state.pending_tag = None
                         self._state.pending_url = None
                         self._state.pending_sha256 = None
@@ -186,6 +195,7 @@ class HeadlessUpdateManager:
                     self._state.status.available_version = None
                     self._state.status.release_date = None
                     self._state.status.release_notes = None
+                    self._state.status.download_size_bytes = None
                     self._state.status.message = "LoRA Studio is up to date."
                     self._state.pending_tag = None
                     self._state.pending_url = None

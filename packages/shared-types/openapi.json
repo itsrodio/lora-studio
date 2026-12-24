@@ -749,6 +749,65 @@
         }
       }
     },
+    "/api/system/update/release-info": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Update Release Info",
+        "operationId": "getUpdateReleaseInfo",
+        "parameters": [
+          {
+            "name": "tag",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Tag"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "desktop",
+                "headless",
+                "web"
+              ],
+              "type": "string",
+              "default": "desktop",
+              "title": "Mode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system/remote": {
       "get": {
         "tags": [
@@ -8222,6 +8281,17 @@
             ],
             "title": "Release Notes"
           },
+          "download_size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Download Size Bytes"
+          },
           "downloaded_bytes": {
             "type": "integer",
             "title": "Downloaded Bytes",
@@ -9368,6 +9438,73 @@
           "percentage"
         ],
         "title": "OrientationStat"
+      },
+      "ReleaseInfoResponse": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "html_url": {
+            "type": "string",
+            "title": "Html Url"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "asset_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Name"
+          },
+          "asset_size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag",
+          "version",
+          "html_url"
+        ],
+        "title": "ReleaseInfoResponse"
       },
       "RemoteServerConfigResponse": {
         "properties": {

@@ -383,6 +383,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/update/release-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Update Release Info */
+        get: operations["getUpdateReleaseInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/remote": {
         parameters: {
             query?: never;
@@ -3187,6 +3204,8 @@ export interface components {
             release_date?: string | null;
             /** Release Notes */
             release_notes?: string | null;
+            /** Download Size Bytes */
+            download_size_bytes?: number | null;
             /**
              * Downloaded Bytes
              * @default 0
@@ -3656,6 +3675,23 @@ export interface components {
             count: number;
             /** Percentage */
             percentage: number;
+        };
+        /** ReleaseInfoResponse */
+        ReleaseInfoResponse: {
+            /** Tag */
+            tag: string;
+            /** Version */
+            version: string;
+            /** Html Url */
+            html_url: string;
+            /** Published At */
+            published_at?: string | null;
+            /** Body */
+            body?: string | null;
+            /** Asset Name */
+            asset_name?: string | null;
+            /** Asset Size Bytes */
+            asset_size_bytes?: number | null;
         };
         /** RemoteServerConfigResponse */
         RemoteServerConfigResponse: {
@@ -5679,6 +5715,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HeadlessRestartResponse"];
+                };
+            };
+        };
+    };
+    getUpdateReleaseInfo: {
+        parameters: {
+            query: {
+                tag: string;
+                mode?: "desktop" | "headless" | "web";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseInfoResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

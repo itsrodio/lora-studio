@@ -26,12 +26,14 @@ from backend.system.auth import (
 )
 from backend.system.updater import (
     RESTART_EXIT_CODE,
+    clear_release_info_cache,
     detect_platform_key,
     headless_update_manager,
     is_newer_version,
     is_restart_requested,
     reset_restart_requested_for_tests,
     safe_extract_tar_gz,
+    select_release_asset,
     stage_and_install_release,
     validate_download_url,
     verify_sha256,
@@ -209,6 +211,7 @@ def test_headless_update_api_endpoints_and_restart_flag(
             "linux-x86_64": {
                 "url": "https://github.com/itsrodio/lora-studio/releases/download/v9.9.0/lora-studio-headless-linux-x86_64.tar.gz",
                 "sha256": "a" * 64,
+                "size_bytes": 18_326_306,
             }
         },
     }
@@ -224,6 +227,7 @@ def test_headless_update_api_endpoints_and_restart_flag(
     check_body = check_resp.json()
     assert check_body["status"] == "available"
     assert check_body["available_version"] == "9.9.0"
+    assert check_body["download_size_bytes"] == 18_326_306
 
     def _fake_stage(**_kwargs: object) -> Path:
         target = install_dir / "releases" / "v9.9.0"
@@ -454,3 +458,110 @@ def test_cli_main_suppresses_no_token_warning_when_db_token_configured(
     backend.main(["--host", "0.0.0.0", "--port", "8420"])
     assert "without --token" in capsys.readouterr().err
     invalidate_host_api_token_cache()
+
+
+def test_select_release_asset_by_mode_and_platform() -> None:
+    assets = [
+        {"name": "latest.json", "size": 5369},
+        {"name": "LoRA.Studio_1.7.0_x64-setup.exe.sig", "size": 440},
+        {"name": "LoRA.Studio_1.7.0_x64-setup.exe", "size": 15_432_891},
+        {"name": "LoRA.Studio_1.7.0_x64_en-US.msi", "size": 21_368_127},
+        {"name": "LoRA.Studio_1.7.0_aarch64.app.tar.gz", "size": 21_114_054},
+        {"name": "LoRA.Studio_1.7.0_aarch64.dmg", "size": 20_537_833},
+        {"name": "LoRA.Studio_1.7.0_amd64.AppImage", "size": 101_108_216},
+        {"name": "LoRA.Studio_1.7.0_amd64.deb", "size": 24_982_956},
+        {"name": "lora-studio-headless-linux-x86_64.tar.gz", "size": 18_326_306},
+        {"name": "lora-studio-headless-linux-aarch64.tar.gz", "size": 17_410_881},
+    ]
+
+    assert select_release_asset(assets, mode="desktop", platform_name="win32", machine="AMD64") == (
+        "LoRA.Studio_1.7.0_x64-setup.exe",
+        15_432_891,
+    )
+    assert select_release_asset(
+        assets, mode="desktop", platform_name="darwin", machine="arm64"
+    ) == ("LoRA.Studio_1.7.0_aarch64.app.tar.gz", 21_114_054)
+    assert select_release_asset(
+        assets, mode="desktop", platform_name="linux", machine="x86_64"
+    ) == ("LoRA.Studio_1.7.0_amd64.AppImage", 101_108_216)
+    assert select_release_asset(
+        assets, mode="headless", platform_name="linux", machine="x86_64"
+    ) == ("lora-studio-headless-linux-x86_64.tar.gz", 18_326_306)
+    assert select_release_asset(
+        assets, mode="headless", platform_name="linux", machine="aarch64"
+    ) == ("lora-studio-headless-linux-aarch64.tar.gz", 17_410_881)
+
+
+def test_release_info_endpoint_caches_validates_and_handles_errors(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json as json_mod
+    import urllib.error
+    import urllib.request
+
+    clear_release_info_cache()
+    calls: list[str] = []
+
+    class _FakeResponse:
+        def __init__(self, payload: dict[str, object]) -> None:
+            self._data = json_mod.dumps(payload).encode("utf-8")
+
+        def read(self) -> bytes:
+            return self._data
+
+        def __enter__(self) -> _FakeResponse:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    def _fake_urlopen(req: urllib.request.Request, timeout: int = 10) -> _FakeResponse:
+        _ = timeout
+        calls.append(req.full_url)
+        return _FakeResponse(
+            {
+                "html_url": "https://github.com/itsrodio/lora-studio/releases/tag/v1.7.0",
+                "published_at": "2026-12-20T20:36:32Z",
+                "body": "### 🚀 Features\n\n* **video:** add Video LoRA support",
+                "assets": [
+                    {"name": "LoRA.Studio_1.7.0_x64-setup.exe", "size": 15_432_891},
+                    {"name": "LoRA.Studio_1.7.0_x64-setup.exe.sig", "size": 440},
+                ],
+            }
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+
+    resp1 = client.get("/api/system/update/release-info?tag=v1.7.0&mode=desktop")
+    assert resp1.status_code == 200
+    body1 = resp1.json()
+    assert body1["tag"] == "v1.7.0"
+    assert body1["version"] == "1.7.0"
+    assert body1["html_url"] == "https://github.com/itsrodio/lora-studio/releases/tag/v1.7.0"
+    assert "Video LoRA support" in body1["body"]
+    if sys.platform.startswith("win"):
+        assert body1["asset_name"] == "LoRA.Studio_1.7.0_x64-setup.exe"
+        assert body1["asset_size_bytes"] == 15_432_891
+
+    # Second call should be served from TTL cache without a second network request
+    resp2 = client.get("/api/system/update/release-info?tag=1.7.0&mode=desktop")
+    assert resp2.status_code == 200
+    assert len(calls) == 1
+
+    # Invalid tags must return 400
+    for bad_tag in ("../etc/passwd", "bad/tag", "v1.2"):
+        bad_resp = client.get("/api/system/update/release-info", params={"tag": bad_tag})
+        assert bad_resp.status_code == 400
+
+    # Upstream network errors must return 502
+    clear_release_info_cache()
+
+    def _failing_urlopen(_req: object, timeout: int = 10) -> object:
+        _ = timeout
+        raise urllib.error.URLError("network down")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _failing_urlopen)
+    err_resp = client.get("/api/system/update/release-info?tag=v1.7.0&mode=desktop")
+    assert err_resp.status_code == 502
+    clear_release_info_cache()
