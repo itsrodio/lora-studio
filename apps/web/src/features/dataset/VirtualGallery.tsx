@@ -14,6 +14,8 @@ import {
   type GalleryDisplayMode,
   getGalleryFooterHeight,
 } from "./gallery/galleryTypes";
+import { useGalleryKeyboardNav } from "./gallery/useGalleryKeyboardNav";
+import { useRubberBandSelection } from "./gallery/useRubberBandSelection";
 import { VideoGalleryCard } from "./gallery/VideoGalleryCard";
 
 export type PhotoOpenMode = "view" | "crop";
@@ -31,6 +33,7 @@ interface VirtualGalleryProps {
   onResampleFps?: (itemIds: string[]) => void;
   onCaptionVideos?: (itemIds: string[]) => void;
   onToggleExclude?: (item: DatasetItem) => void;
+  onToggleExcludeItems?: (itemIds: string[]) => void;
   onTransformImage?: (itemId: string, req: ImageTransformRequest) => void;
   onAutotagItems?: (itemIds: string[]) => void;
   onAutoCropItems?: (itemIds: string[]) => void;
@@ -39,6 +42,8 @@ interface VirtualGalleryProps {
   onDeleteItems?: (itemIds: string[]) => void;
   onSelectAll?: () => void;
   onClearSelection?: () => void;
+  onSetSelection?: (ids: Set<string>, activeId: string | null) => void;
+  keyboardEnabled?: boolean;
   onRefresh?: () => void;
   onSwitchToBuckets?: () => void;
   onPickFiles?: () => void;
@@ -74,6 +79,7 @@ export function VirtualGallery({
   onResampleFps,
   onCaptionVideos,
   onToggleExclude,
+  onToggleExcludeItems,
   onTransformImage,
   onAutotagItems,
   onAutoCropItems,
@@ -82,6 +88,8 @@ export function VirtualGallery({
   onDeleteItems,
   onSelectAll,
   onClearSelection,
+  onSetSelection,
+  keyboardEnabled = true,
   onRefresh,
   onSwitchToBuckets,
   onPickFiles,
@@ -155,6 +163,37 @@ export function VirtualGallery({
     virtualizer.measure();
   }, [columns, estimatedRowHeight, displayMode, aspectMode, virtualizer]);
 
+  useGalleryKeyboardNav({
+    enabled: keyboardEnabled,
+    modality,
+    items,
+    columns,
+    selectedIds,
+    activeItemId,
+    scrollRef,
+    scrollToRow: (rowIndex) => virtualizer.scrollToIndex(rowIndex, { align: "auto" }),
+    onSelect,
+    onOpenPhoto,
+    onToggleExclude,
+    onToggleExcludeItems,
+    onDeleteItems,
+  });
+
+  const { marqueeRect, onCanvasPointerDown } = useRubberBandSelection({
+    scrollRef,
+    contentRef,
+    items,
+    columns,
+    contentWidth,
+    rowHeight: estimatedRowHeight,
+    gridGap: GRID_GAP,
+    selectedIds,
+    onSetSelection: (ids, activeId) => {
+      onSetSelection?.(ids, activeId);
+    },
+    onClearSelection,
+  });
+
   const bgMenuProps = {
     modality,
     itemsCount: items.length,
@@ -183,12 +222,18 @@ export function VirtualGallery({
         render={
           <div
             ref={scrollRef}
+            onPointerDown={onCanvasPointerDown}
             className="h-full overflow-y-auto overscroll-contain p-3 sm:p-4 [scrollbar-gutter:stable]"
           />
         }
       >
         <div
           ref={contentRef}
+          role="grid"
+          aria-label={modality === "video" ? "Video clips gallery" : "Dataset images gallery"}
+          aria-multiselectable="true"
+          aria-rowcount={rowCount}
+          aria-colcount={columns}
           className="relative w-full"
           style={{ height: `${virtualizer.getTotalSize()}px` }}
         >
@@ -198,6 +243,8 @@ export function VirtualGallery({
             return (
               <div
                 key={virtualRow.key}
+                role="row"
+                aria-rowindex={virtualRow.index + 1}
                 data-index={virtualRow.index}
                 ref={virtualizer.measureElement}
                 className="absolute top-0 left-0 grid w-full gap-3.5 pb-3.5"
@@ -233,6 +280,7 @@ export function VirtualGallery({
                       onResampleFps={onResampleFps}
                       onCaptionVideos={onCaptionVideos}
                       onToggleExclude={onToggleExclude}
+                      onToggleExcludeItems={onToggleExcludeItems}
                       onDeleteItems={onDeleteItems}
                     />
                   ) : (
@@ -252,6 +300,7 @@ export function VirtualGallery({
                       onSelect={onSelect}
                       onOpenPhoto={onOpenPhoto}
                       onToggleExclude={onToggleExclude}
+                      onToggleExcludeItems={onToggleExcludeItems}
                       onTransformImage={onTransformImage}
                       onAutotagItems={onAutotagItems}
                       onAutoCropItems={onAutoCropItems}
@@ -263,6 +312,18 @@ export function VirtualGallery({
               </div>
             );
           })}
+          {marqueeRect && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute z-20 rounded-xs border border-primary/80 bg-primary/15"
+              style={{
+                left: `${marqueeRect.left}px`,
+                top: `${marqueeRect.top}px`,
+                width: `${marqueeRect.width}px`,
+                height: `${marqueeRect.height}px`,
+              }}
+            />
+          )}
         </div>
       </ContextMenuTrigger>
       <GalleryBackgroundMenuContent {...bgMenuProps} />

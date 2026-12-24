@@ -195,6 +195,48 @@ export function useDatasetMutations({
     }
   };
 
+  const handleToggleExcludeItems = async (targetIds: string[]) => {
+    if (!activeDatasetId || targetIds.length === 0) return;
+    const targets = targetIds
+      .map((id) => items.find((it) => it.id === id))
+      .filter((it): it is DatasetItem => Boolean(it));
+    if (targets.length === 0) return;
+    if (targets.length === 1) {
+      await handleToggleExclude(targets[0]);
+      return;
+    }
+
+    const allExcluded = targets.every((it) => it.status === "excluded");
+    try {
+      if (!allExcluded) {
+        await api.batchSetItemStatus(activeDatasetId, {
+          item_ids: targets.map((it) => it.id),
+          status: "excluded",
+        });
+        toast.success(`Excluded ${targets.length} item(s)`);
+      } else {
+        const taggedIds = targets.filter((it) => Boolean(it.caption)).map((it) => it.id);
+        const readyIds = targets.filter((it) => !it.caption).map((it) => it.id);
+        const calls: Promise<unknown>[] = [];
+        if (taggedIds.length > 0) {
+          calls.push(
+            api.batchSetItemStatus(activeDatasetId, { item_ids: taggedIds, status: "tagged" }),
+          );
+        }
+        if (readyIds.length > 0) {
+          calls.push(
+            api.batchSetItemStatus(activeDatasetId, { item_ids: readyIds, status: "ready" }),
+          );
+        }
+        await Promise.all(calls);
+        toast.success(`Included ${targets.length} item(s)`);
+      }
+      await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update item status");
+    }
+  };
+
   const handleSaveCrop = async (itemId: string, crop: CropBox | null) => {
     if (!activeDatasetId) return;
     try {
@@ -455,6 +497,7 @@ export function useDatasetMutations({
     handleConfirmDeleteDataset,
     handleSaveItemCaption,
     handleToggleExclude,
+    handleToggleExcludeItems,
     handleSaveCrop,
     handleSaveVideoTrim,
     handleResetVideoTrim,

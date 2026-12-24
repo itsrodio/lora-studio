@@ -154,13 +154,16 @@ export function DatasetStudio({
 
   const { requestDatasetModal } = modalState;
 
+  const hasBlockingModal =
+    modalState.hasBlockingModal || Boolean(previewVideoItem) || Boolean(keyframesItem);
+
   const selection = useDatasetSelection({
     activeDatasetId,
     items: data.items,
     isActiveTab,
     isGalleryView,
     viewMode,
-    hasBlockingModal: modalState.hasBlockingModal,
+    hasBlockingModal,
   });
 
   useEffect(() => {
@@ -565,6 +568,7 @@ export function DatasetStudio({
             onResampleFps={(ids) => modalState.openVideoFps(ids.length > 0 ? ids : null)}
             onCaptionVideos={(ids) => modalState.openVideoCaption(ids.length > 0 ? ids : null)}
             onToggleExclude={(item) => void mutations.handleToggleExclude(item)}
+            onToggleExcludeItems={(ids) => void mutations.handleToggleExcludeItems(ids)}
             onTransformImage={(id, req) => void mutations.handleTransformImage(id, req)}
             onAutotagItems={(ids) => modalState.openAutotag(ids.length > 0 ? ids : null)}
             onAutoCropItems={(ids) => modalState.openAutoCrop(ids.length > 0 ? ids : null)}
@@ -572,7 +576,14 @@ export function DatasetStudio({
             onExportDataset={() => modalState.setExportOpen(true)}
             onDeleteItems={(ids) => modalState.setDeleteItemTargets(ids)}
             onSelectAll={() => selection.setSelectedIds(new Set(data.items.map((it) => it.id)))}
-            onClearSelection={() => selection.setSelectedIds(new Set())}
+            onClearSelection={() => selection.clearSelection()}
+            onSetSelection={(ids, activeId) => {
+              selection.setSelectedIds(ids);
+              if (activeId !== null) selection.setActiveItemId(activeId);
+            }}
+            keyboardEnabled={
+              isActiveTab && isGalleryView && viewMode === "gallery" && !hasBlockingModal
+            }
             onRefresh={() => {
               void data.loadDatasets();
               if (activeDatasetId) void data.loadDatasetContents(activeDatasetId);

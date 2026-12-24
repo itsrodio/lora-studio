@@ -45,6 +45,7 @@ interface DatasetViewportProps {
   onResampleFps?: (itemIds: string[]) => void;
   onCaptionVideos?: (itemIds: string[]) => void;
   onToggleExclude: (item: DatasetItem) => void;
+  onToggleExcludeItems?: (itemIds: string[]) => void;
   onTransformImage: (id: string, req: ImageTransformRequest) => void;
   onAutotagItems: (ids: string[]) => void;
   onAutoCropItems: (ids: string[]) => void;
@@ -53,6 +54,8 @@ interface DatasetViewportProps {
   onDeleteItems: (ids: string[]) => void;
   onSelectAll: () => void;
   onClearSelection: () => void;
+  onSetSelection?: (ids: Set<string>, activeId: string | null) => void;
+  keyboardEnabled?: boolean;
   onRefresh: () => void;
   onSwitchToBuckets: () => void;
   onPickFiles: () => void;
@@ -92,6 +95,7 @@ export function DatasetViewport({
   onResampleFps,
   onCaptionVideos,
   onToggleExclude,
+  onToggleExcludeItems,
   onTransformImage,
   onAutotagItems,
   onAutoCropItems,
@@ -100,6 +104,8 @@ export function DatasetViewport({
   onDeleteItems,
   onSelectAll,
   onClearSelection,
+  onSetSelection,
+  keyboardEnabled = true,
   onRefresh,
   onSwitchToBuckets,
   onPickFiles,
@@ -139,6 +145,7 @@ export function DatasetViewport({
           onResampleFps={onResampleFps}
           onCaptionVideos={onCaptionVideos}
           onToggleExclude={onToggleExclude}
+          onToggleExcludeItems={onToggleExcludeItems}
           onTransformImage={onTransformImage}
           onAutotagItems={onAutotagItems}
           onAutoCropItems={onAutoCropItems}
@@ -147,6 +154,8 @@ export function DatasetViewport({
           onDeleteItems={onDeleteItems}
           onSelectAll={onSelectAll}
           onClearSelection={onClearSelection}
+          onSetSelection={onSetSelection}
+          keyboardEnabled={keyboardEnabled}
           onRefresh={onRefresh}
           onSwitchToBuckets={onSwitchToBuckets}
           onPickFiles={onPickFiles}
