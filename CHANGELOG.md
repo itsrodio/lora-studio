@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.8.0](https://github.com/lora-studio/lora-studio/compare/v1.7.0...v1.8.0) (2026-12-24)
+
+
+### 🚀 Features
+
+* **dataset:** add contextual project placeholders and trigger word validation ([#116](https://github.com/lora-studio/lora-studio/issues/116)) ([659e0b6](https://github.com/lora-studio/lora-studio/commit/659e0b6334252e94ecd179af3b8e1360631cff0d))
+* **dataset:** unify batch upscaler and compare studio with shared presets and auto-scale ([#110](https://github.com/lora-studio/lora-studio/issues/110)) ([ef379cb](https://github.com/lora-studio/lora-studio/commit/ef379cbb826c96ccb4d67432903eeade00d6bb10))
+* **projects:** add modality filtering and project pinning ([#117](https://github.com/lora-studio/lora-studio/issues/117)) ([29ba2c8](https://github.com/lora-studio/lora-studio/commit/29ba2c84fe899309abd2c13567a9de51fce4621b))
+
+
+### 🐛 Bug Fixes
+
+* **backend:** fall back to pip for ROCm wheels rejected by uv 0.14+ ([#105](https://github.com/lora-studio/lora-studio/issues/105)) ([9a00fc0](https://github.com/lora-studio/lora-studio/commit/9a00fc05fae593d768886ebc96d95575589f2f0e))
+* **training:** sync live stepper status and auto-open active run ([#107](https://github.com/lora-studio/lora-studio/issues/107)) ([091dc15](https://github.com/lora-studio/lora-studio/commit/091dc155769961b05292039d781bd51c791b7d66))
+
+
+### 🎨 UI
+
+* **gallery:** redesign image and video galleries for native desktop UX ([#109](https://github.com/lora-studio/lora-studio/issues/109)) ([a1b5be9](https://github.com/lora-studio/lora-studio/commit/a1b5be9da4de4b61ab7794ecf49888c6177b5d8b))
+* **navigation:** remove redundant left sidebars and streamline workspace ([#108](https://github.com/lora-studio/lora-studio/issues/108)) ([994666f](https://github.com/lora-studio/lora-studio/commit/994666fd4dae15fe67a514a2ccf59b2a80f73a8e))
+* **theme:** add extensible modality color system (image cyan, video violet) ([#111](https://github.com/lora-studio/lora-studio/issues/111)) ([773ca93](https://github.com/lora-studio/lora-studio/commit/773ca939a27f6a7580d3fdf006f1b9d7ef1f8106))
+* **updates:** show structured changelog, size, and active-task guard in update card ([#112](https://github.com/lora-studio/lora-studio/issues/112)) ([d441974](https://github.com/lora-studio/lora-studio/commit/d4419744f75ad47825e1b32dcacc7ed331888840))
+
 ## [1.7.0](https://github.com/itsrodio/lora-studio/compare/v1.6.0...v1.7.0) (2026-12-20)
 
 
