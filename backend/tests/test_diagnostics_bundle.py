@@ -192,7 +192,7 @@ def test_diagnostic_report_and_github_issue_url_truncation(
     parsed = urlparse(issue_url)
     assert parsed.scheme == "https"
     assert parsed.netloc == "github.com"
-    assert parsed.path == "/itsrodio/lora-studio/issues/new"
+    assert parsed.path == "/lora-studio/lora-studio/issues/new"
     qs = parse_qs(parsed.query)
     assert qs["template"] == ["bug_report.yml"]
     assert qs["labels"] == ["bug"]

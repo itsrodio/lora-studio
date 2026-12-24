@@ -29,7 +29,7 @@ from backend.process_utils import (
 
 RESTART_EXIT_CODE = 42
 DEFAULT_MANIFEST_URL = (
-    "https://github.com/itsrodio/lora-studio/releases/latest/download/headless-latest.json"
+    "https://github.com/lora-studio/lora-studio/releases/latest/download/headless-latest.json"
 )
 _ALLOWED_DOWNLOAD_HOSTS: frozenset[str] = frozenset(
     {

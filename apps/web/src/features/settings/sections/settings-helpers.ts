@@ -5,7 +5,7 @@ export type SettingsScope = "general" | "huggingface" | "models" | "remote" | "u
 export const AUTO_HIDE_REVEALED_MS = 10_000;
 export const AUTO_HIDE_AFTER_COPY_MS = 4_000;
 export const HF_TOKEN_PATTERN = /^hf_[A-Za-z0-9_-]{7,}$/;
-export const GITHUB_REPO_URL = "https://github.com/itsrodio/lora-studio";
+export const GITHUB_REPO_URL = "https://github.com/lora-studio/lora-studio";
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 export const GITHUB_ISSUES_URL = `${GITHUB_REPO_URL}/issues`;
 

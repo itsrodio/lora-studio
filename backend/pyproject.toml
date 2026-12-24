@@ -7,15 +7,15 @@ license = "MIT"
 authors = [{ name = "Nikita Rodionov", email = "hey@rodio.sh" }]
 requires-python = ">=3.14"
 dependencies = [
-    "fastapi>=0.168.3",
+    "fastapi>=0.168.4",
     "imageio-ffmpeg>=0.6.0",
     "pillow>=13.0.0",
     "psutil>=7.2.2",
     "pydantic>=2.14.4",
     "pynvml>=13.0.1",
-    "python-multipart>=0.0.36",
+    "python-multipart>=0.0.37",
     "pyyaml>=6.0.5",
-    "regex>=2026.12.10",
+    "regex>=2026.12.19",
     "uvicorn[standard]>=0.58.0",
     "websockets>=17.4",
 ]
