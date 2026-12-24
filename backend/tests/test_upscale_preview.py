@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import io
+import json
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,8 +14,8 @@ from PIL import Image
 
 from backend.app import create_app
 from backend.config import get_upscale_previews_dir
-from backend.dataset.schemas import UpscalePreviewStartRequest
-from backend.dataset.upscale_preview_manager import upscale_preview_manager
+from backend.dataset.schemas import UpscalePreviewSessionStatus, UpscalePreviewStartRequest
+from backend.dataset.upscale_preview_manager import _PreviewSession, upscale_preview_manager
 
 
 @pytest.fixture()
@@ -294,3 +296,87 @@ def test_get_active_upscale_preview_persists_until_discard_or_apply(client: Test
     after_del = client.get(f"/api/datasets/{ds_id}/items/{item_id}/upscale-preview/active")
     assert after_del.status_code == 200
     assert after_del.json() is None
+
+
+def test_broadcast_delivers_terminal_event_when_subscriber_queue_is_full(
+    tmp_path: Path,
+) -> None:
+    status = UpscalePreviewSessionStatus(
+        session_id="fullqueue001",
+        dataset_id="ds-1",
+        item_id="item-1",
+        scale=2,
+        status="running",
+        original_width=64,
+        original_height=64,
+        original_file_size=1024,
+        message="Running...",
+        candidates=[],
+    )
+    queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=256)
+    for i in range(256):
+        queue.put_nowait({"type": "status", "seq": i, "status": {"status": "running"}})
+    session = _PreviewSession(
+        status=status,
+        session_dir=tmp_path,
+        source_path=tmp_path / "src.png",
+        candidate_paths={},
+        subscribers={queue},
+    )
+
+    upscale_preview_manager._broadcast(session, {"type": "done", "status": {"status": "completed"}})
+
+    drained: list[dict[str, Any]] = []
+    while not queue.empty():
+        drained.append(queue.get_nowait())
+    assert drained[-1]["type"] == "done"
+    assert drained[-1]["status"]["status"] == "completed"
+
+
+def test_subscribe_ends_immediately_on_cancelled_status_event(tmp_path: Path) -> None:
+    async def _run() -> list[dict[str, Any]]:
+        status = UpscalePreviewSessionStatus(
+            session_id="cancel000001",
+            dataset_id="ds-1",
+            item_id="item-1",
+            scale=2,
+            status="running",
+            original_width=64,
+            original_height=64,
+            original_file_size=1024,
+            message="Running...",
+            candidates=[],
+        )
+        session = _PreviewSession(
+            status=status,
+            session_dir=tmp_path,
+            source_path=tmp_path / "src.png",
+            candidate_paths={},
+        )
+        with upscale_preview_manager._sessions_lock:
+            upscale_preview_manager._sessions[status.session_id] = session
+        try:
+            events: list[dict[str, Any]] = []
+            gen = upscale_preview_manager.subscribe("ds-1", "item-1", status.session_id)
+            first = await gen.__anext__()
+            events.append(json.loads(first.removeprefix("data: ").strip()))
+
+            # Push cancelled status while status field on session object stays running
+            # to verify subscribe terminates strictly on the received event payload.
+            upscale_preview_manager._broadcast(
+                session,
+                {
+                    "type": "status",
+                    "status": {**status.model_dump(), "status": "cancelled"},
+                },
+            )
+            async for chunk in gen:
+                if chunk.startswith("data: "):
+                    events.append(json.loads(chunk.removeprefix("data: ").strip()))
+            return events
+        finally:
+            with upscale_preview_manager._sessions_lock:
+                upscale_preview_manager._sessions.pop(status.session_id, None)
+
+    events = asyncio.run(asyncio.wait_for(_run(), timeout=1.0))
+    assert events[-1]["status"]["status"] == "cancelled"
