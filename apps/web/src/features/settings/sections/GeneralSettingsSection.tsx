@@ -156,7 +156,7 @@ export function GeneralSettingsSection({
         <FieldContent>
           <FieldTitle className="text-xs">Workspace layout</FieldTitle>
           <FieldDescription className="text-xs">
-            Restore default widths and visibility for the dataset sidebar and right inspector panel.
+            Restore default width and visibility for the right inspector panel.
           </FieldDescription>
         </FieldContent>
         <Button type="button" variant="outline" size="sm" onClick={handleResetLayout}>
@@ -197,7 +197,7 @@ export function GeneralSettingsSection({
         <FieldTitle className="text-xs">Keyboard shortcuts</FieldTitle>
         <div className="mt-1 space-y-2 rounded-lg border bg-muted/20 p-3 text-xs">
           <div className="flex items-center justify-between gap-4">
-            <span className="text-muted-foreground">Toggle workspace sidebar</span>
+            <span className="text-muted-foreground">Toggle inspector panel</span>
             <KbdGroup>
               <Kbd>Ctrl</Kbd>
               <span className="text-muted-foreground">+</span>

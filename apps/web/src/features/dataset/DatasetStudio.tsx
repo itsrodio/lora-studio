@@ -3,7 +3,6 @@ import type { DatasetTaskAction } from "@/components/active-jobs/task-dock-helpe
 import { Spinner } from "@/components/ui/spinner";
 import { DatasetInspector, type InspectorTab } from "@/features/dataset/DatasetInspector";
 import { DatasetModalsHost } from "@/features/dataset/DatasetModalsHost";
-import { DatasetSidebar } from "@/features/dataset/DatasetSidebar";
 import { VideoPreviewDialog } from "@/features/dataset/gallery/VideoPreviewDialog";
 import { ExtractKeyframesDialog } from "@/features/dataset/video/ExtractKeyframesDialog";
 import {
@@ -57,7 +56,6 @@ export function DatasetStudio({
   onActiveProjectChange,
   onProjectsChange,
 }: DatasetStudioProps) {
-  const isMdUp = useMediaQuery("(min-width: 768px)", true);
   const isXlUp = useMediaQuery("(min-width: 1280px)", true);
 
   const activeDatasetId = routeDatasetId;
@@ -66,7 +64,6 @@ export function DatasetStudio({
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>(() =>
     readStoredEnum(UI_STORAGE_KEYS.datasetInspectorTab, ["item", "batch", "tags"] as const, "item"),
   );
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [inspectorSheetOpen, setInspectorSheetOpen] = useState(false);
   const [previewVideoItem, setPreviewVideoItem] = useState<DatasetItem | null>(null);
   const [keyframesItem, setKeyframesItem] = useState<DatasetItem | null>(null);
@@ -82,12 +79,6 @@ export function DatasetStudio({
     isActiveTab,
     onNavigateRoute,
     onPruneSelectionRef,
-  });
-
-  const leftPanel = useSyncedResizablePanel({
-    side: "left",
-    isActive: isActiveTab && isGalleryView,
-    enabled: isMdUp,
   });
 
   const rightPanel = useSyncedResizablePanel({
@@ -155,7 +146,6 @@ export function DatasetStudio({
         selection.clearSelection();
         data.resetFilters(true);
       }
-      setMobileSidebarOpen(false);
       onNavigateRoute(projectRoute(datasetId, nextView === "buckets" ? "prepare" : "data"));
     },
     [activeDatasetId, data, onNavigateRoute, selection],
@@ -350,39 +340,6 @@ export function DatasetStudio({
     );
   }
 
-  const leftSidebarContent = (
-    <DatasetSidebar
-      datasets={data.datasets}
-      activeDatasetId={activeDatasetId}
-      importing={importState.importing}
-      onSelectDataset={(id) => navigateToDataset(id)}
-      onCloseDataset={closeDataset}
-      onCreateDataset={() => modalState.setCreateOpen(true)}
-      onRefreshDatasets={() => void data.loadDatasets()}
-      onImportCollectionArchive={() => importState.collectionArchiveInputRef.current?.click()}
-      onImportCollectionFolder={() => importState.collectionFolderInputRef.current?.click()}
-      onOpenAutotag={(id) => {
-        if (id !== activeDatasetId) {
-          navigateToDataset(id);
-          requestDatasetModal({ datasetId: id, modal: "autotag" });
-        } else {
-          modalState.openAutotag(null);
-        }
-      }}
-      onOpenExport={(id) => {
-        if (id !== activeDatasetId) {
-          navigateToDataset(id);
-          requestDatasetModal({ datasetId: id, modal: "export" });
-        } else {
-          modalState.setExportOpen(true);
-        }
-      }}
-      onTrainDataset={onTrainDataset}
-      onRequestEditDataset={modalState.setEditDatasetTarget}
-      onRequestDeleteDataset={modalState.setDeleteDatasetTarget}
-    />
-  );
-
   const inspectorPanelNode = data.activeDataset ? (
     <DatasetInspector
       inspectorTab={inspectorTab}
@@ -436,37 +393,6 @@ export function DatasetStudio({
         />
       )}
 
-      <DatasetToolbar
-        activeDataset={data.activeDataset}
-        analytics={data.analytics}
-        allItems={data.allItems}
-        importing={importState.importing}
-        isSidebarActive={isMdUp ? leftPanel.isOpen : mobileSidebarOpen}
-        isDesktopSidebarOpen={leftPanel.isOpen}
-        isInspectorActive={isXlUp ? rightPanel.isOpen : inspectorSheetOpen}
-        onToggleSidebar={() => {
-          if (isMdUp) leftPanel.toggle();
-          else setMobileSidebarOpen((v) => !v);
-        }}
-        onPickFiles={() => importState.fileInputRef.current?.click()}
-        onPickFolder={() => importState.folderInputRef.current?.click()}
-        onOpenExport={() => modalState.setExportOpen(true)}
-        onOpenAutoCrop={() => modalState.openAutoCrop(null)}
-        onOpenUpscale={() => modalState.openUpscale(null)}
-        onOpenAutotag={() => modalState.openAutotag(null)}
-        onOpenVideoSplit={() => modalState.openVideoSplit(null)}
-        onOpenVideoFps={() => modalState.openVideoFps(null)}
-        onOpenVideoCaption={() => modalState.openVideoCaption(null)}
-        onOpenDuplicates={() => modalState.setDuplicatesOpen(true)}
-        onFilterGallery={handleFilterGallery}
-        onRescanQuality={() => void mutations.handleRescanQuality()}
-        onTrainDataset={onTrainDataset}
-        onToggleInspector={() => {
-          if (isXlUp) rightPanel.toggle();
-          else setInspectorSheetOpen((v) => !v);
-        }}
-      />
-
       {!data.activeDataset ? (
         <DatasetPickerView
           datasets={data.datasets}
@@ -493,6 +419,31 @@ export function DatasetStudio({
         />
       ) : (
         <>
+          <DatasetToolbar
+            activeDataset={data.activeDataset}
+            analytics={data.analytics}
+            allItems={data.allItems}
+            importing={importState.importing}
+            isInspectorActive={isXlUp ? rightPanel.isOpen : inspectorSheetOpen}
+            onPickFiles={() => importState.fileInputRef.current?.click()}
+            onPickFolder={() => importState.folderInputRef.current?.click()}
+            onOpenExport={() => modalState.setExportOpen(true)}
+            onOpenAutoCrop={() => modalState.openAutoCrop(null)}
+            onOpenUpscale={() => modalState.openUpscale(null)}
+            onOpenAutotag={() => modalState.openAutotag(null)}
+            onOpenVideoSplit={() => modalState.openVideoSplit(null)}
+            onOpenVideoFps={() => modalState.openVideoFps(null)}
+            onOpenVideoCaption={() => modalState.openVideoCaption(null)}
+            onOpenDuplicates={() => modalState.setDuplicatesOpen(true)}
+            onFilterGallery={handleFilterGallery}
+            onRescanQuality={() => void mutations.handleRescanQuality()}
+            onTrainDataset={onTrainDataset}
+            onToggleInspector={() => {
+              if (isXlUp) rightPanel.toggle();
+              else setInspectorSheetOpen((v) => !v);
+            }}
+          />
+
           {viewMode === "gallery" && (
             <DatasetSubbar
               modality={data.activeDataset.modality}
@@ -588,16 +539,11 @@ export function DatasetStudio({
 
   return (
     <DatasetWorkspaceLayout
-      isMdUp={isMdUp}
       isXlUp={isXlUp}
       hasActiveDataset={Boolean(data.activeDataset)}
-      leftPanel={leftPanel}
       rightPanel={rightPanel}
-      mobileSidebarOpen={mobileSidebarOpen}
-      onMobileSidebarOpenChange={setMobileSidebarOpen}
       inspectorSheetOpen={inspectorSheetOpen}
       onInspectorSheetOpenChange={setInspectorSheetOpen}
-      leftSidebarContent={leftSidebarContent}
       workspaceMain={workspaceMain}
       inspectorPanelNode={inspectorPanelNode}
       dialogsAndModals={

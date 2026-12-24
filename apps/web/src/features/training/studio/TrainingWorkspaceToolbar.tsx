@@ -1,13 +1,4 @@
-import {
-  ArrowLeft,
-  Check,
-  ChevronDown,
-  FileCode2,
-  Flame,
-  PanelLeft,
-  Play,
-  Plus,
-} from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, FileCode2, Flame, Play, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +10,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -33,9 +23,7 @@ import { formatGb } from "@/lib/format";
 import { statusDotClass } from "./trainingConfigHelpers";
 
 interface TrainingWorkspaceToolbarProps {
-  isSidebarOpen: boolean;
-  isDesktopSidebarOpen: boolean;
-  onToggleSidebar: () => void;
+  modality: "image" | "video";
   isMonitorMode: boolean;
   jobs: TrainingJob[];
   selectedJob: TrainingJob | null;
@@ -50,9 +38,7 @@ interface TrainingWorkspaceToolbarProps {
 }
 
 export function TrainingWorkspaceToolbar({
-  isSidebarOpen,
-  isDesktopSidebarOpen,
-  onToggleSidebar,
+  modality,
   isMonitorMode,
   jobs,
   selectedJob,
@@ -65,29 +51,11 @@ export function TrainingWorkspaceToolbar({
   onSelectJob,
   onPreviewYaml,
 }: TrainingWorkspaceToolbarProps) {
+  const newRunLabel = modality === "video" ? "New Video LoRA Run" : "New Photo LoRA Run";
+
   return (
     <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/80 px-3 sm:px-4">
       <div className="flex min-w-0 items-center gap-2">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                type="button"
-                size="icon-xs"
-                variant={isSidebarOpen ? "secondary" : "ghost"}
-                aria-label="Toggle training runs sidebar"
-                onClick={onToggleSidebar}
-              />
-            }
-          >
-            <PanelLeft className="size-3.5" />
-          </TooltipTrigger>
-          <TooltipContent className="flex items-center gap-2">
-            <span>{isDesktopSidebarOpen ? "Hide sidebar" : "Show sidebar"}</span>
-            <Kbd>Ctrl+B</Kbd>
-          </TooltipContent>
-        </Tooltip>
-
         {isMonitorMode && (
           <>
             <Tooltip>
@@ -123,8 +91,13 @@ export function TrainingWorkspaceToolbar({
             >
               <Flame className="size-4 shrink-0 text-amber-500" aria-hidden="true" />
               <span className="truncate text-sm font-semibold tracking-tight">
-                {isMonitorMode && selectedJob ? selectedJob.name : "New Photo LoRA Run"}
+                {isMonitorMode && selectedJob ? selectedJob.name : newRunLabel}
               </span>
+              {!isMonitorMode && jobs.length > 0 && (
+                <Badge variant="secondary" className="h-4 px-1.5 text-[10px] tabular-nums">
+                  {jobs.length}
+                </Badge>
+              )}
               <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={6} className="w-72">
@@ -134,7 +107,7 @@ export function TrainingWorkspaceToolbar({
               >
                 <span className="flex items-center gap-2">
                   <Plus className="size-3.5 text-primary" />
-                  <span className={!isMonitorMode ? "font-semibold" : ""}>New Photo LoRA Run</span>
+                  <span className={!isMonitorMode ? "font-semibold" : ""}>{newRunLabel}</span>
                 </span>
                 {!isMonitorMode && <Check className="size-3.5 text-primary" />}
               </DropdownMenuItem>
@@ -147,6 +120,10 @@ export function TrainingWorkspaceToolbar({
                     </DropdownMenuLabel>
                     {jobs.map((job) => {
                       const active = isMonitorMode && selectedJob?.id === job.id;
+                      const isDownloading =
+                        job.status === "running" &&
+                        job.current_step === 0 &&
+                        job.phase === "downloading";
                       return (
                         <DropdownMenuItem
                           key={job.id}
@@ -163,7 +140,11 @@ export function TrainingWorkspaceToolbar({
                           </span>
                           <span className="flex shrink-0 items-center gap-1.5">
                             <span className="text-[11px] tabular-nums text-muted-foreground">
-                              {job.current_step}/{job.total_steps}
+                              {isDownloading
+                                ? job.phase_progress !== null && job.phase_progress !== undefined
+                                  ? `Downloading · ${job.phase_progress}%`
+                                  : "Downloading"
+                                : `${job.current_step}/${job.total_steps}`}
                             </span>
                             {active && <Check className="size-3.5 text-primary" />}
                           </span>
