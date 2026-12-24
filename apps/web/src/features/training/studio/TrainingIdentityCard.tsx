@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { ModalityBadge } from "@/components/ModalityBadge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -22,6 +23,7 @@ import type {
   TrainingConfig,
 } from "@/lib/api";
 import { CustomModelSourceField } from "./CustomModelSourceField";
+import { getModalityTheme } from "@/lib/modality-theme";
 import {
   applyBaseModelSelection,
   buildBaseModelChips,
@@ -91,7 +93,10 @@ export function TrainingIdentityCard({
     <Card>
       <CardHeader className="space-y-3">
         <div>
-          <CardTitle className="text-sm">Run Identity &amp; Source</CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="text-sm">Run Identity &amp; Source</CardTitle>
+            <ModalityBadge modality={modality} />
+          </div>
           <CardDescription className="text-xs">
             {isVideo
               ? "Select the video clip project and target Video LoRA foundation model."
@@ -133,14 +138,14 @@ export function TrainingIdentityCard({
               <SelectTrigger id="train-dataset" className="w-full">
                 <SelectValue placeholder="Select dataset...">
                   {selectedDataset
-                    ? `${selectedDataset.name} (${selectedDataset.item_count} ${selectedDataset.modality === "video" ? "clips" : "img"} · ${selectedDataset.tagged_count} captioned)`
+                    ? `${selectedDataset.name} (${selectedDataset.item_count} ${getModalityTheme(selectedDataset.modality).itemUnitShort} · ${selectedDataset.tagged_count} captioned)`
                     : "Select dataset..."}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {selectableDatasets.map((ds) => (
                   <SelectItem key={ds.id} value={ds.id}>
-                    {ds.name} ({ds.item_count} {ds.modality === "video" ? "clips" : "img"} ·{" "}
+                    {ds.name} ({ds.item_count} {getModalityTheme(ds.modality).itemUnitShort} ·{" "}
                     {ds.tagged_count} captioned)
                   </SelectItem>
                 ))}

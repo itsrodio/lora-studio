@@ -1,5 +1,7 @@
+import { cn } from "cn";
 import { Check, CheckSquare, Images, RefreshCw, Square } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { toast } from "sonner";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Badge } from "@/components/ui/badge";
@@ -231,7 +233,10 @@ export function ExtractKeyframesDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-sm">
-            <Images className="size-4 text-violet-500" aria-hidden="true" />
+            <Images
+              className={cn("size-4", getModalityTheme("video").iconClass)}
+              aria-hidden="true"
+            />
             <span className="truncate">Extract Keyframes — {item?.filename ?? "Clip"}</span>
           </DialogTitle>
           <DialogDescription className="text-xs">

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { BucketDistributionResponse, DatasetAnalyticsResponse } from "@/lib/api";
+import { getModalityTheme } from "@/lib/modality-theme";
 
 const FRAMING_LABELS: Record<string, string> = {
   close_up: "Close-up / Face",
@@ -31,6 +32,8 @@ export function BucketDistributionCharts({
   maxCount,
   onOpenAutoCrop,
 }: BucketDistributionChartsProps) {
+  const imageTheme = getModalityTheme("image");
+
   return (
     <>
       {analytics && (
@@ -50,7 +53,7 @@ export function BucketDistributionCharts({
                   </div>
                   <Progress
                     value={entry.count > 0 ? Math.max(3, entry.percentage) : 0}
-                    className="[&_[data-slot=progress-track]]:h-2 [&_[data-slot=progress-indicator]]:bg-indigo-500"
+                    className={`[&_[data-slot=progress-track]]:h-2 ${imageTheme.progressIndicatorClass}`}
                   />
                 </div>
               ))}
@@ -77,7 +80,7 @@ export function BucketDistributionCharts({
                     className={`[&_[data-slot=progress-track]]:h-2 ${
                       entry.label === "unclassified"
                         ? "[&_[data-slot=progress-indicator]]:bg-muted-foreground/45"
-                        : "[&_[data-slot=progress-indicator]]:bg-emerald-500"
+                        : imageTheme.progressIndicatorClass
                     }`}
                   />
                 </div>
@@ -99,6 +102,8 @@ export function BucketDistributionCharts({
         <CardContent className="space-y-3">
           {distribution.buckets.map((bucket) => {
             const pct = Math.round((bucket.count / maxCount) * 100);
+            const imageTheme = getModalityTheme("image");
+
             return (
               <div key={bucket.label} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
@@ -121,7 +126,7 @@ export function BucketDistributionCharts({
                   className={`[&_[data-slot=progress-track]]:h-2 ${
                     bucket.avg_crop_loss_pct >= 15
                       ? "[&_[data-slot=progress-indicator]]:bg-amber-500"
-                      : "[&_[data-slot=progress-indicator]]:bg-sky-500"
+                      : imageTheme.progressIndicatorClass
                   }`}
                 />
               </div>

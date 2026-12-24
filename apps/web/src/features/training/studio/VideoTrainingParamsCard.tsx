@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Film } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { BaseModelOption, TrainingConfig } from "@/lib/api";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { VIDEO_FPS_PRESETS, VIDEO_FRAME_PRESETS } from "./trainingConfigHelpers";
 
 interface VideoTrainingParamsCardProps {
@@ -26,6 +28,7 @@ export function VideoTrainingParamsCard({
   setConfig,
   selectedBaseModel,
 }: VideoTrainingParamsCardProps) {
+  const videoTheme = getModalityTheme("video");
   const numFrames = config.video_num_frames ?? 49;
   const targetFps = config.video_fps ?? 16;
   const sampleFrames = config.sample_num_frames ?? 41;
@@ -33,16 +36,16 @@ export function VideoTrainingParamsCard({
   const estClipSec = targetFps > 0 ? (numFrames / targetFps).toFixed(1) : "—";
 
   return (
-    <Card className="border-violet-500/30">
+    <Card className={videoTheme.cardBorderClass}>
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-sm">
-            <Film className="size-4 text-violet-500" aria-hidden="true" />
+            <Film className={cn("size-4", videoTheme.iconClass)} aria-hidden="true" />
             <span>Video Parameters</span>
           </CardTitle>
           <Badge
             variant="outline"
-            className="h-5 border-violet-500/35 bg-violet-500/10 px-2 text-[10px] font-medium text-violet-600 dark:text-violet-300"
+            className={cn("h-5 px-2 text-[10px] font-medium", videoTheme.badgeClass)}
           >
             {selectedBaseModel?.arch === "custom"
               ? config.custom_model_arch?.trim() || "wan21"
@@ -88,7 +91,7 @@ export function VideoTrainingParamsCard({
                       onClick={() => setConfig((c) => ({ ...c, video_num_frames: preset }))}
                       className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-medium tabular-nums transition ${
                         active
-                          ? "border-violet-500 bg-violet-500/15 text-violet-600 dark:text-violet-300"
+                          ? videoTheme.chipActiveClass
                           : "border-border bg-muted/40 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
                       }`}
                     >
@@ -135,7 +138,7 @@ export function VideoTrainingParamsCard({
                       }
                       className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-medium tabular-nums transition ${
                         active
-                          ? "border-violet-500 bg-violet-500/15 text-violet-600 dark:text-violet-300"
+                          ? videoTheme.chipActiveClass
                           : "border-border bg-muted/40 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
                       }`}
                     >

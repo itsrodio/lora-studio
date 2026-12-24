@@ -1,5 +1,7 @@
+import { cn } from "cn";
 import { Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -310,6 +312,7 @@ export function AutotagModal({
     }
   };
 
+  const imageTheme = getModalityTheme("image");
   const isRunning = jobStatus?.status === "running";
   const isEmptyJobStatus = jobStatus?.status === "completed" && jobStatus.total === 0;
   const isCompleted = jobStatus?.status === "completed" && jobStatus.total > 0;
@@ -325,7 +328,10 @@ export function AutotagModal({
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>VLM Auto-Tagging Worker</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <Sparkles className={cn("size-4", imageTheme.iconClass)} aria-hidden="true" />
+            VLM Auto-Tagging Worker
+          </DialogTitle>
           <DialogDescription>
             Runs in an isolated Python subprocess so 100% of GPU VRAM is freed immediately when
             done.
@@ -461,7 +467,7 @@ export function AutotagModal({
           {jobStatus && jobStatus.status !== "idle" && !(isEmptyJobStatus && noMatchingTargets) && (
             <WorkerJobProgressCard
               jobStatus={jobStatus}
-              runningIndicatorClass="[&_[data-slot=progress-indicator]]:bg-sky-500"
+              runningIndicatorClass={imageTheme.progressIndicatorClass}
               onOpenSettings={onOpenSettings ? () => onOpenSettings("huggingface") : undefined}
             />
           )}

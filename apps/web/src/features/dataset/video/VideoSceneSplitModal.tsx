@@ -1,5 +1,7 @@
+import { cn } from "cn";
 import { Scissors } from "lucide-react";
 import { useMemo, useState } from "react";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -151,7 +153,13 @@ export function VideoSceneSplitModal({
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Scene Split Worker</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <Scissors
+              className={cn("size-4", getModalityTheme("video").iconClass)}
+              aria-hidden="true"
+            />
+            Scene Split Worker
+          </DialogTitle>
           <DialogDescription>
             Detects visual cuts with FFmpeg and splits long clips into clean training scenes.
           </DialogDescription>
@@ -311,7 +319,7 @@ export function VideoSceneSplitModal({
           {jobStatus && jobStatus.status !== "idle" && (
             <WorkerJobProgressCard
               jobStatus={jobStatus}
-              runningIndicatorClass="[&_[data-slot=progress-indicator]]:bg-emerald-500"
+              runningIndicatorClass={getModalityTheme("video").progressIndicatorClass}
             />
           )}
 

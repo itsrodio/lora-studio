@@ -1,5 +1,7 @@
+import { cn } from "cn";
 import { ChevronLeft, ChevronRight, Columns2, Layers, Maximize2 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -242,6 +244,7 @@ export function UpscaleModal({
     [onItemUpdated],
   );
 
+  const imageTheme = getModalityTheme("image");
   const canCompare = compareCandidates.length > 0 && activeCompareItem !== null;
   const effectiveMode: UpscaleStudioMode = mode === "compare" && !canCompare ? "batch" : mode;
 
@@ -259,7 +262,7 @@ export function UpscaleModal({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2.5">
               <DialogTitle className="flex items-center gap-2 text-sm">
-                <Maximize2 className="size-4 text-primary" />
+                <Maximize2 className={cn("size-4", imageTheme.iconClass)} />
                 Dataset Upscaler
               </DialogTitle>
               <ToggleGroup

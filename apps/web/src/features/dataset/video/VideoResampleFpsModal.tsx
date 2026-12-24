@@ -1,5 +1,7 @@
+import { cn } from "cn";
 import { Gauge } from "lucide-react";
 import { useMemo, useState } from "react";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -134,7 +136,13 @@ export function VideoResampleFpsModal({
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Resample FPS Worker</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <Gauge
+              className={cn("size-4", getModalityTheme("video").iconClass)}
+              aria-hidden="true"
+            />
+            Resample FPS Worker
+          </DialogTitle>
           <DialogDescription>
             Normalizes video frame rates with FFmpeg. Original clips are backed up so you can revert
             any clip from the inspector.
@@ -243,7 +251,7 @@ export function VideoResampleFpsModal({
           {jobStatus && jobStatus.status !== "idle" && (
             <WorkerJobProgressCard
               jobStatus={jobStatus}
-              runningIndicatorClass="[&_[data-slot=progress-indicator]]:bg-violet-500"
+              runningIndicatorClass={getModalityTheme("video").progressIndicatorClass}
             />
           )}
 

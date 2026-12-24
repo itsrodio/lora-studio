@@ -1,4 +1,6 @@
+import { cn } from "cn";
 import { AlertTriangle, EyeOff } from "lucide-react";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -165,7 +167,12 @@ export function GalleryPhotoCard({
                   </span>
                 )}
                 {item.crop && (
-                  <span className="rounded bg-primary/90 px-1.5 py-0.5 text-[10px] leading-none font-medium text-zinc-950 backdrop-blur-md">
+                  <span
+                    className={cn(
+                      "rounded px-1.5 py-0.5 text-[10px] leading-none font-medium backdrop-blur-md",
+                      getModalityTheme("image").solidBadgeClass,
+                    )}
+                  >
                     Cropped
                   </span>
                 )}

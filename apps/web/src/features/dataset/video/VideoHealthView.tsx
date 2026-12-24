@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -29,6 +30,7 @@ import type {
   DatasetSummary,
 } from "@/lib/api";
 import { formatDurationSec, formatFps } from "@/lib/format";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { VideoGuidedPipelineCard } from "./VideoGuidedPipelineCard";
 import { buildVideoPipeline } from "./videoPipeline";
 
@@ -88,6 +90,7 @@ export function VideoHealthView({
     );
   }
 
+  const videoTheme = getModalityTheme("video");
   const fpsDistribution = video.fps_distribution ?? [];
   const tooShortItems = (video.too_short_item_ids ?? [])
     .map((id) => itemsById.get(id))
@@ -326,7 +329,7 @@ export function VideoHealthView({
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-muted">
                     <div
-                      className="h-full rounded-full bg-violet-500"
+                      className={cn("h-full rounded-full", videoTheme.barFillClass)}
                       style={{ width: `${Math.max(2, entry.percentage)}%` }}
                     />
                   </div>
@@ -339,7 +342,7 @@ export function VideoHealthView({
         <Card size="sm">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm">
-              <Film className="size-4 text-muted-foreground" />
+              <Film className={cn("size-4", videoTheme.iconClass)} />
               Orientation &amp; Aspect Buckets
             </CardTitle>
           </CardHeader>
@@ -371,7 +374,7 @@ export function VideoHealthView({
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                       <div
-                        className="h-full rounded-full bg-primary"
+                        className={cn("h-full rounded-full", videoTheme.barFillClass)}
                         style={{ width: `${Math.max(2, pct)}%` }}
                       />
                     </div>
@@ -433,7 +436,9 @@ function ClipListCard({
             <div className="min-w-0">
               <div className="truncate font-medium">{clip.filename}</div>
               <div className="flex items-center gap-1.5 text-[10px] tabular-nums text-muted-foreground">
-                {clip.is_trimmed && <Scissors className="size-2.5 text-violet-500" />}
+                {clip.is_trimmed && (
+                  <Scissors className={cn("size-2.5", getModalityTheme("video").iconClass)} />
+                )}
                 <span>{formatDurationSec(clip.effective_duration_sec ?? clip.duration_sec)}</span>
                 <span>·</span>
                 <span>
