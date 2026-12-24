@@ -8,6 +8,7 @@ import {
   GalleryFilteredEmptyState,
 } from "./gallery/GalleryBackgroundMenu";
 import { GalleryPhotoCard } from "./gallery/GalleryPhotoCard";
+import { getGalleryFooterHeight } from "./gallery/galleryTypes";
 import { VideoGalleryCard } from "./gallery/VideoGalleryCard";
 
 export type PhotoOpenMode = "view" | "crop";
@@ -42,8 +43,8 @@ interface VirtualGalleryProps {
   onClearFilters?: () => void;
 }
 
-const GRID_GAP = 12;
-const CARD_FOOTER_HEIGHT = 64;
+const GRID_GAP = 14;
+const CARD_FOOTER_HEIGHT = getGalleryFooterHeight("caption");
 
 function computeColumns(width: number, modality: "image" | "video"): number {
   if (width <= 0) return modality === "video" ? 2 : 3;
@@ -172,25 +173,32 @@ export function VirtualGallery({
                 key={virtualRow.key}
                 data-index={virtualRow.index}
                 ref={virtualizer.measureElement}
-                className="absolute top-0 left-0 grid w-full gap-3 pb-3"
+                className="absolute top-0 left-0 grid w-full gap-3.5 pb-3.5"
                 style={{
                   transform: `translateY(${virtualRow.start}px)`,
                   gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
                 }}
               >
-                {rowItems.map((item) => {
+                {rowItems.map((item, idxInRow) => {
                   const isSelected = selectedIds.has(item.id);
                   const isMultiSelected = isSelected && selectedIds.size > 1;
                   const bulkTargetIds = isMultiSelected ? Array.from(selectedIds) : [item.id];
+                  const isFocusable = activeItemId
+                    ? activeItemId === item.id
+                    : startIdx + idxInRow === 0;
                   return item.media_type === "video" ? (
                     <VideoGalleryCard
                       key={item.id}
                       item={item}
                       isSelected={isSelected}
                       isActive={activeItemId === item.id}
+                      isFocusable={isFocusable}
+                      colIndex={idxInRow + 1}
+                      hasAnySelection={selectedIds.size > 0}
                       isMultiSelected={isMultiSelected}
                       bulkTargetIds={bulkTargetIds}
                       imageRevision={imageRevisions?.[item.id] ?? 0}
+                      displayMode="caption"
                       onSelect={onSelect}
                       onPlayVideo={(clip) => onOpenPhoto(clip, "view")}
                       onExtractKeyframes={onExtractKeyframes}
@@ -206,9 +214,14 @@ export function VirtualGallery({
                       item={item}
                       isSelected={isSelected}
                       isActive={activeItemId === item.id}
+                      isFocusable={isFocusable}
+                      colIndex={idxInRow + 1}
+                      hasAnySelection={selectedIds.size > 0}
                       isMultiSelected={isMultiSelected}
                       bulkTargetIds={bulkTargetIds}
                       imageRevision={imageRevisions?.[item.id] ?? 0}
+                      displayMode="caption"
+                      aspectMode="square"
                       onSelect={onSelect}
                       onOpenPhoto={onOpenPhoto}
                       onToggleExclude={onToggleExclude}

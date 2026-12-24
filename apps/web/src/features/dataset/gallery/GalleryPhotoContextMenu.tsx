@@ -18,6 +18,7 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
@@ -32,6 +33,7 @@ interface GalleryPhotoContextMenuProps {
   onSelect: (itemId: string, opts: { multi: boolean; range: boolean }) => void;
   onOpenPhoto: (item: DatasetItem, mode?: "view" | "crop") => void;
   onToggleExclude?: (item: DatasetItem) => void;
+  onToggleExcludeItems?: (itemIds: string[]) => void;
   onTransformImage?: (itemId: string, req: ImageTransformRequest) => void;
   onAutotagItems?: (itemIds: string[]) => void;
   onAutoCropItems?: (itemIds: string[]) => void;
@@ -47,21 +49,26 @@ export function GalleryPhotoContextMenu({
   onSelect,
   onOpenPhoto,
   onToggleExclude,
+  onToggleExcludeItems,
   onTransformImage,
   onAutotagItems,
   onAutoCropItems,
   onUpscaleItems,
   onDeleteItems,
 }: GalleryPhotoContextMenuProps) {
+  const canToggleExclude = Boolean(onToggleExcludeItems || onToggleExclude);
+
   return (
-    <ContextMenuContent className="w-52">
+    <ContextMenuContent className="w-56">
       <ContextMenuItem onClick={() => onOpenPhoto(item, "view")}>
         <Maximize2 />
         Open Photo Editor
+        <ContextMenuShortcut>Enter</ContextMenuShortcut>
       </ContextMenuItem>
       <ContextMenuItem onClick={() => onOpenPhoto(item, "crop")}>
         <Crop />
         {item.crop ? "Edit Crop in Editor" : "Crop in Editor"}
+        <ContextMenuShortcut>C</ContextMenuShortcut>
       </ContextMenuItem>
       {onAutotagItems && (
         <ContextMenuItem onClick={() => onAutotagItems(bulkTargetIds)}>
@@ -157,15 +164,31 @@ export function GalleryPhotoContextMenu({
         Copy Filename
       </ContextMenuItem>
       <ContextMenuSeparator />
-      {onToggleExclude && (
-        <ContextMenuItem onClick={() => onToggleExclude(item)}>
+      {canToggleExclude && (
+        <ContextMenuItem
+          onClick={() => {
+            if (isMultiSelected && onToggleExcludeItems) {
+              onToggleExcludeItems(bulkTargetIds);
+            } else if (onToggleExclude) {
+              onToggleExclude(item);
+            } else if (onToggleExcludeItems) {
+              onToggleExcludeItems([item.id]);
+            }
+          }}
+        >
           {item.status === "excluded" ? <Eye /> : <EyeOff />}
-          {item.status === "excluded" ? "Include in Training" : "Exclude from Training"}
+          {isMultiSelected
+            ? `Toggle Exclude (${bulkTargetIds.length})`
+            : item.status === "excluded"
+              ? "Include in Training"
+              : "Exclude from Training"}
+          <ContextMenuShortcut>E</ContextMenuShortcut>
         </ContextMenuItem>
       )}
       <ContextMenuItem onClick={() => onSelect(item.id, { multi: true, range: false })}>
         <CheckSquare />
         {isSelected ? "Deselect Photo" : "Add to Selection"}
+        <ContextMenuShortcut>Space</ContextMenuShortcut>
       </ContextMenuItem>
       {onDeleteItems && (
         <>
@@ -173,6 +196,7 @@ export function GalleryPhotoContextMenu({
           <ContextMenuItem variant="destructive" onClick={() => onDeleteItems(bulkTargetIds)}>
             <Trash2 />
             {isMultiSelected ? `Remove ${bulkTargetIds.length} Selected...` : "Remove Photo..."}
+            <ContextMenuShortcut>Del</ContextMenuShortcut>
           </ContextMenuItem>
         </>
       )}

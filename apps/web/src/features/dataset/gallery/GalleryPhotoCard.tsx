@@ -1,23 +1,29 @@
 import { AlertTriangle, EyeOff } from "lucide-react";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type DatasetItem, type ImageTransformRequest, resolveApiUrl } from "@/lib/api";
+import { GalleryItemFooter } from "./GalleryItemFooter";
 import { GalleryPhotoContextMenu } from "./GalleryPhotoContextMenu";
+import { GallerySelectionCheckbox } from "./GallerySelectionCheckbox";
+import type { GalleryAspectMode, GalleryDisplayMode } from "./galleryTypes";
 
 interface GalleryPhotoCardProps {
   item: DatasetItem;
   isSelected: boolean;
   isActive: boolean;
+  isFocusable: boolean;
+  colIndex: number;
+  hasAnySelection: boolean;
   isMultiSelected: boolean;
   bulkTargetIds: string[];
   imageRevision: number;
+  displayMode: GalleryDisplayMode;
+  aspectMode: GalleryAspectMode;
   onSelect: (itemId: string, opts: { multi: boolean; range: boolean }) => void;
   onOpenPhoto: (item: DatasetItem, mode?: "view" | "crop") => void;
   onToggleExclude?: (item: DatasetItem) => void;
+  onToggleExcludeItems?: (itemIds: string[]) => void;
   onTransformImage?: (itemId: string, req: ImageTransformRequest) => void;
   onAutotagItems?: (itemIds: string[]) => void;
   onAutoCropItems?: (itemIds: string[]) => void;
@@ -29,12 +35,18 @@ export function GalleryPhotoCard({
   item,
   isSelected,
   isActive,
+  isFocusable,
+  colIndex,
+  hasAnySelection,
   isMultiSelected,
   bulkTargetIds,
   imageRevision,
+  displayMode,
+  aspectMode,
   onSelect,
   onOpenPhoto,
   onToggleExclude,
+  onToggleExcludeItems,
   onTransformImage,
   onAutotagItems,
   onAutoCropItems,
@@ -42,16 +54,32 @@ export function GalleryPhotoCard({
   onDeleteItems,
 }: GalleryPhotoCardProps) {
   const highLoss = item.crop_loss_pct >= 15;
+  const isExcluded = item.status === "excluded";
   const thumbSrc = `${resolveApiUrl(item.thumb_url)}${imageRevision > 0 ? `?v=${imageRevision}` : ""}`;
+
+  const warnings: string[] = [];
+  if (item.is_low_res) warnings.push(`Low resolution (${item.width}×${item.height})`);
+  if (item.is_blurry) warnings.push(`Soft focus (score ${Math.round(item.blur_score ?? 0)})`);
+  if (highLoss) {
+    warnings.push(`${item.crop_loss_pct}% area cropped for bucket ${item.bucket_label}`);
+  }
+
+  const ringClass = isActive
+    ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
+    : isSelected
+      ? "ring-2 ring-primary/70 ring-offset-2 ring-offset-background"
+      : "ring-1 ring-inset ring-foreground/10 group-hover:ring-foreground/25";
 
   return (
     <ContextMenu>
       <ContextMenuTrigger
         render={
-          <Card
-            size="sm"
-            tabIndex={0}
+          <div
+            role="gridcell"
+            data-gallery-item-id={item.id}
+            aria-colindex={colIndex}
             aria-selected={isSelected}
+            tabIndex={isFocusable ? 0 : -1}
             onClick={(e) =>
               onSelect(item.id, {
                 multi: e.ctrlKey || e.metaKey,
@@ -59,125 +87,106 @@ export function GalleryPhotoCard({
               })
             }
             onDoubleClick={() => onOpenPhoto(item)}
-            onKeyDown={(e) => {
-              if (e.target !== e.currentTarget) return;
-              if (e.key === "Enter") {
-                e.preventDefault();
-                onOpenPhoto(item);
-              } else if (e.key === " ") {
-                e.preventDefault();
-                onSelect(item.id, { multi: true, range: false });
-              }
-            }}
-            className={`group relative cursor-pointer gap-0 py-0 transition-[box-shadow,opacity,transform] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
-              isActive
-                ? "ring-2 ring-primary shadow-sm"
-                : isSelected
-                  ? "ring-2 ring-primary/65"
-                  : "ring-1 ring-border hover:ring-foreground/30"
-            } ${item.status === "excluded" ? "opacity-50" : ""}`}
+            className="group relative flex cursor-pointer flex-col outline-none select-none"
           />
         }
       >
-        <AspectRatio ratio={1} className="relative w-full overflow-hidden bg-muted">
-          <img
-            src={thumbSrc}
-            alt={item.filename}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            className="block size-full object-cover transition-transform duration-300 motion-reduce:transition-none group-hover:scale-[1.02]"
-          />
-
-          {/* Subtle scrim so badges stay legible over bright photos */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/55 via-black/15 to-transparent"
-          />
-
-          {/* Selection checkbox */}
-          <div
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-            className={`absolute top-2 left-2 z-10 transition-opacity duration-150 ${
-              isSelected
-                ? "opacity-100"
-                : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-            }`}
-          >
-            <Checkbox
-              aria-label={`Select ${item.filename}`}
-              checked={isSelected}
-              onCheckedChange={() => onSelect(item.id, { multi: true, range: false })}
-              className="size-5 rounded-md border-[1.5px] border-white/85 bg-black/55 shadow-sm backdrop-blur-sm hover:border-white hover:bg-black/75 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/60 data-checked:border-primary data-checked:bg-primary data-checked:text-zinc-950 data-checked:shadow-md dark:bg-black/55 dark:hover:bg-black/75 dark:data-checked:border-primary dark:data-checked:bg-primary dark:data-checked:text-zinc-950"
+        <div
+          className={`relative w-full overflow-hidden rounded-md transition-[box-shadow,transform] duration-150 group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background ${
+            aspectMode === "fit" ? "bg-muted/45 dark:bg-zinc-900/75" : "bg-muted/35"
+          } ${ringClass}`}
+        >
+          <AspectRatio ratio={1} className="relative w-full overflow-hidden">
+            <img
+              src={thumbSrc}
+              alt={item.filename}
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+              className={`block size-full transition-[transform,opacity,filter] duration-200 motion-reduce:transition-none ${
+                aspectMode === "fit"
+                  ? "object-contain p-1"
+                  : "object-cover group-hover:scale-[1.02]"
+              } ${isExcluded ? "opacity-40 grayscale group-hover:opacity-65" : ""}`}
             />
-          </div>
 
-          {/* Badges */}
-          <div className="pointer-events-none absolute right-1.5 bottom-1.5 left-1.5 flex flex-wrap items-center justify-between gap-1">
-            <Badge
-              className={`h-4.5 border-0 px-1.5 text-[10px] font-medium tabular-nums backdrop-blur-sm ${
-                item.is_low_res ? "bg-amber-500/90 text-zinc-950" : "bg-black/70 text-white"
-              }`}
-            >
-              {item.width}×{item.height}
-            </Badge>
-            <div className="flex items-center gap-1">
-              {item.is_blurry && (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Badge className="pointer-events-auto h-4.5 border-0 bg-rose-500/90 px-1.5 text-[10px] font-medium text-white" />
-                    }
-                  >
+            <GallerySelectionCheckbox
+              checked={isSelected}
+              visible={isSelected || hasAnySelection}
+              label={`Select ${item.filename}`}
+              onToggle={() => onSelect(item.id, { multi: true, range: false })}
+            />
+
+            {/* Top-right: persistent only for critical/excluded state */}
+            {isExcluded ? (
+              <div
+                title="Excluded from training"
+                className="pointer-events-none absolute top-2 right-2 flex h-5 items-center gap-1 rounded-full bg-black/65 px-1.5 text-[10px] font-medium text-white/90 backdrop-blur-md"
+              >
+                <EyeOff className="size-3" aria-hidden="true" />
+              </div>
+            ) : warnings.length > 0 ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span
+                      data-gallery-interactive="true"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      aria-label={warnings.join(". ")}
+                      className="absolute top-2 right-2 z-10 flex size-5 items-center justify-center rounded-full bg-black/55 text-amber-400 backdrop-blur-md transition-opacity duration-150 group-hover:opacity-100"
+                    >
+                      <AlertTriangle className="size-3" aria-hidden="true" />
+                    </span>
+                  }
+                />
+                <TooltipContent className="space-y-0.5 text-xs">
+                  {warnings.map((w) => (
+                    <div key={w}>{w}</div>
+                  ))}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
+
+            {/* Hover-only metadata overlay */}
+            <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between gap-1.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] leading-none font-medium tabular-nums backdrop-blur-md ${
+                  item.is_low_res ? "bg-amber-500/90 text-zinc-950" : "bg-black/65 text-white/90"
+                }`}
+              >
+                {item.width}×{item.height}
+              </span>
+              <div className="flex items-center gap-1">
+                {item.is_blurry && (
+                  <span className="rounded bg-rose-500/90 px-1.5 py-0.5 text-[10px] leading-none font-medium text-white backdrop-blur-md">
                     Soft
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    Low sharpness score ({Math.round(item.blur_score ?? 0)})
-                  </TooltipContent>
-                </Tooltip>
-              )}
-              {item.crop && (
-                <Badge className="h-4.5 border-0 bg-primary/90 px-1.5 text-[10px] font-medium text-zinc-950">
-                  Cropped
-                </Badge>
-              )}
-              {highLoss && (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Badge className="pointer-events-auto h-4.5 border-0 bg-amber-500/95 px-1.5 text-[10px] font-medium text-zinc-950" />
-                    }
-                  >
-                    <AlertTriangle className="size-2.5" />
+                  </span>
+                )}
+                {item.crop && (
+                  <span className="rounded bg-primary/90 px-1.5 py-0.5 text-[10px] leading-none font-medium text-zinc-950 backdrop-blur-md">
+                    Cropped
+                  </span>
+                )}
+                {highLoss && (
+                  <span className="rounded bg-amber-500/90 px-1.5 py-0.5 text-[10px] leading-none font-medium text-zinc-950 tabular-nums backdrop-blur-md">
                     {item.crop_loss_pct}%
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    Estimated {item.crop_loss_pct}% area cropped for bucket {item.bucket_label}
-                  </TooltipContent>
-                </Tooltip>
-              )}
-              {item.status === "excluded" && (
-                <Badge className="h-4.5 border-0 bg-zinc-900/90 px-1.5 text-[10px] text-zinc-300">
-                  <EyeOff className="size-2.5" />
-                </Badge>
-              )}
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        </AspectRatio>
-
-        <div className="flex h-16 flex-col justify-between p-2">
-          <div className="truncate text-xs font-medium" title={item.filename}>
-            {item.filename}
-          </div>
-          <p
-            className={`mt-0.5 line-clamp-2 text-[11px] leading-snug ${
-              item.caption ? "text-muted-foreground" : "italic text-amber-500/80"
-            }`}
-          >
-            {item.caption || "No caption yet"}
-          </p>
+          </AspectRatio>
         </div>
+
+        <GalleryItemFooter
+          filename={item.filename}
+          caption={item.caption}
+          displayMode={displayMode}
+          isSelected={isSelected}
+          isActive={isActive}
+          isExcluded={isExcluded}
+        />
       </ContextMenuTrigger>
 
       <GalleryPhotoContextMenu
@@ -188,6 +197,7 @@ export function GalleryPhotoCard({
         onSelect={onSelect}
         onOpenPhoto={onOpenPhoto}
         onToggleExclude={onToggleExclude}
+        onToggleExcludeItems={onToggleExcludeItems}
         onTransformImage={onTransformImage}
         onAutotagItems={onAutotagItems}
         onAutoCropItems={onAutoCropItems}
