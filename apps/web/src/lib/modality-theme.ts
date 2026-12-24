@@ -1,4 +1,4 @@
-import { Film, Image, type LucideIcon } from "lucide-react";
+import { Film, Image, Layers, type LucideIcon } from "lucide-react";
 import type { ProjectModality } from "@/lib/api";
 
 /**
@@ -87,6 +87,42 @@ export const PROJECT_MODALITY_ORDER: readonly ProjectModality[] = ["image", "vid
 
 export function isKnownModality(value: string): value is ProjectModality {
   return Object.hasOwn(MODALITY_THEMES, value);
+}
+
+export interface ModalityFilterMeta {
+  id: string;
+  label: string;
+  shortLabel: string;
+  icon: LucideIcon;
+  iconClass: string;
+  chipActiveClass: string;
+}
+
+export function getModalityFilterMeta(modality: string): ModalityFilterMeta {
+  if (isKnownModality(modality)) {
+    const theme = MODALITY_THEMES[modality];
+    return {
+      id: theme.id,
+      label: theme.label,
+      shortLabel: theme.shortLabel,
+      icon: theme.icon,
+      iconClass: theme.iconClass,
+      chipActiveClass: theme.chipActiveClass,
+    };
+  }
+  const normalized = modality.trim();
+  const shortLabel =
+    normalized.length <= 4
+      ? normalized.toUpperCase()
+      : normalized.charAt(0).toUpperCase() + normalized.slice(1);
+  return {
+    id: normalized,
+    label: `${shortLabel} LoRA`,
+    shortLabel,
+    icon: Layers,
+    iconClass: "text-teal-600 dark:text-teal-400",
+    chipActiveClass: "border-teal-500 bg-teal-500/15 text-teal-700 dark:text-teal-300",
+  };
 }
 
 export function getModalityTheme(modality?: ProjectModality | string | null): ModalityTheme {

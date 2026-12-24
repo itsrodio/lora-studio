@@ -454,6 +454,8 @@ export function DatasetStudio({
         <DatasetPickerView
           datasets={data.datasets}
           importing={importState.importing}
+          pinningIds={mutations.pinningIds}
+          onTogglePinDataset={(ds) => void mutations.handleTogglePinDataset(ds)}
           onOpenProject={(id, step) => {
             if (step === "train") {
               onTrainDataset(id);

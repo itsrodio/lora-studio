@@ -1,17 +1,15 @@
 import {
-  ArrowUpDown,
   ChevronDown,
   FileArchive,
-  Filter,
   FolderKanban,
   FolderOpen,
+  Pin,
   Plus,
   RefreshCw,
   Search,
   Upload,
-  X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,11 +22,7 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -39,42 +33,29 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProjectCard } from "@/features/project/ProjectCard";
+import {
+  countProjectsByModality,
+  countProjectsByStatus,
+  filterAndPartitionProjects,
+  type ModalityFilter,
+  resolveAvailableModalities,
+  type SortOption,
+  type StatusFilter,
+} from "@/features/project/projectFilterHelpers";
+import { ProjectsFilterBar } from "@/features/project/ProjectsFilterBar";
 import type { ProjectStep } from "@/features/project/ProjectStepper";
-import { getProjectStatus, type ProjectStatus } from "@/features/project/projectStatus";
 import type { DatasetSummary } from "@/lib/api";
-
-type StatusFilter = "all" | ProjectStatus;
-type SortOption = "updated" | "created" | "name" | "items" | "runs";
-
-const STATUS_FILTER_OPTIONS: readonly { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All statuses" },
-  { value: "training", label: "Training" },
-  { value: "trained", label: "LoRA ready" },
-  { value: "ready", label: "Ready to train" },
-  { value: "draft", label: "Draft" },
-];
-
-const SORT_OPTIONS: readonly { value: SortOption; label: string }[] = [
-  { value: "updated", label: "Recently updated" },
-  { value: "created", label: "Newest created" },
-  { value: "name", label: "Name (A–Z)" },
-  { value: "items", label: "Most items" },
-  { value: "runs", label: "Most runs" },
-];
+import { readStoredString, UI_STORAGE_KEYS, writeStoredString } from "@/lib/ui-state";
 
 interface DatasetPickerViewProps {
   datasets: DatasetSummary[];
   importing: boolean;
+  pinningIds: ReadonlySet<string>;
+  onTogglePinDataset: (ds: DatasetSummary) => void;
   onOpenProject: (datasetId: string, step: ProjectStep) => void;
   onEditDataset: (ds: DatasetSummary) => void;
   onDeleteDataset: (ds: DatasetSummary) => void;
@@ -88,6 +69,8 @@ interface DatasetPickerViewProps {
 export function DatasetPickerView({
   datasets,
   importing,
+  pinningIds,
+  onTogglePinDataset,
   onOpenProject,
   onEditDataset,
   onDeleteDataset,
@@ -98,63 +81,67 @@ export function DatasetPickerView({
   onImportCollectionFolder,
 }: DatasetPickerViewProps) {
   const [search, setSearch] = useState("");
+  const [modalityFilter, setModalityFilter] = useState<ModalityFilter>(
+    () => readStoredString(UI_STORAGE_KEYS.projectsModalityFilter) ?? "all",
+  );
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("updated");
 
-  const statusCounts = useMemo(() => {
-    const counts: Record<StatusFilter, number> = {
-      all: datasets.length,
-      training: 0,
-      trained: 0,
-      ready: 0,
-      draft: 0,
-    };
-    for (const ds of datasets) {
-      counts[getProjectStatus(ds)] += 1;
-    }
-    return counts;
-  }, [datasets]);
+  useEffect(() => {
+    writeStoredString(
+      UI_STORAGE_KEYS.projectsModalityFilter,
+      modalityFilter === "all" ? null : modalityFilter,
+    );
+  }, [modalityFilter]);
 
-  const filteredDatasets = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const filtered = datasets.filter((ds) => {
-      if (statusFilter !== "all" && getProjectStatus(ds) !== statusFilter) return false;
-      if (!query) return true;
-      return (
-        ds.name.toLowerCase().includes(query) ||
-        ds.trigger_word.toLowerCase().includes(query) ||
-        ds.description.toLowerCase().includes(query)
-      );
-    });
+  const availableModalities = useMemo(() => resolveAvailableModalities(datasets), [datasets]);
 
-    const sorted = [...filtered];
-    sorted.sort((a, b) => {
-      switch (sortBy) {
-        case "created":
-          return b.created_at.localeCompare(a.created_at);
-        case "name":
-          return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-        case "items":
-          return b.item_count - a.item_count;
-        case "runs":
-          return (b.run_count ?? 0) - (a.run_count ?? 0);
-        case "updated":
-        default:
-          return b.updated_at.localeCompare(a.updated_at);
-      }
-    });
-    return sorted;
-  }, [datasets, search, statusFilter, sortBy]);
+  const effectiveModalityFilter: ModalityFilter =
+    modalityFilter === "all" || availableModalities.includes(modalityFilter)
+      ? modalityFilter
+      : "all";
 
-  const hasActiveFilters = search.trim().length > 0 || statusFilter !== "all";
+  const modalityCounts = useMemo(
+    () => countProjectsByModality(datasets, availableModalities),
+    [datasets, availableModalities],
+  );
+
+  const statusCounts = useMemo(
+    () => countProjectsByStatus(datasets, effectiveModalityFilter),
+    [datasets, effectiveModalityFilter],
+  );
+
+  const filtered = useMemo(
+    () =>
+      filterAndPartitionProjects(datasets, {
+        search,
+        modalityFilter: effectiveModalityFilter,
+        statusFilter,
+        sortBy,
+      }),
+    [datasets, search, effectiveModalityFilter, statusFilter, sortBy],
+  );
+
+  const hasActiveFilters =
+    search.trim().length > 0 || effectiveModalityFilter !== "all" || statusFilter !== "all";
   const resetFilters = () => {
     setSearch("");
+    setModalityFilter("all");
     setStatusFilter("all");
   };
 
-  const activeStatusLabel =
-    STATUS_FILTER_OPTIONS.find((opt) => opt.value === statusFilter)?.label ?? "All statuses";
-  const activeSortLabel = SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? "Sort";
+  const renderCard = (ds: DatasetSummary) => (
+    <ProjectCard
+      key={ds.id}
+      project={ds}
+      onOpenProject={onOpenProject}
+      onEditProject={onEditDataset}
+      onDeleteProject={onDeleteDataset}
+      onOpenExportArchive={onOpenExportArchive}
+      onTogglePin={onTogglePinDataset}
+      isPinPending={pinningIds.has(ds.id)}
+    />
+  );
 
   return (
     <ContextMenu>
@@ -210,7 +197,7 @@ export function DatasetPickerView({
                     <h1 className="text-lg font-semibold tracking-tight">Projects</h1>
                     <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
                       {hasActiveFilters
-                        ? `${filteredDatasets.length} of ${datasets.length}`
+                        ? `${filtered.all.length} of ${datasets.length}`
                         : datasets.length}
                     </Badge>
                   </div>
@@ -265,124 +252,23 @@ export function DatasetPickerView({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <InputGroup className="h-8 w-full sm:w-72">
-                  <InputGroupAddon align="inline-start">
-                    <Search className="size-3.5 text-muted-foreground" />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search projects, triggers, descriptions..."
-                    className="h-8 text-xs"
-                  />
-                  {search && (
-                    <InputGroupAddon align="inline-end">
-                      <InputGroupButton
-                        size="icon-xs"
-                        aria-label="Clear search"
-                        onClick={() => setSearch("")}
-                      >
-                        <X className="size-3" />
-                      </InputGroupButton>
-                    </InputGroupAddon>
-                  )}
-                </InputGroup>
+              <ProjectsFilterBar
+                search={search}
+                onSearchChange={setSearch}
+                availableModalities={availableModalities}
+                modalityFilter={effectiveModalityFilter}
+                modalityCounts={modalityCounts}
+                onModalityFilterChange={setModalityFilter}
+                statusFilter={statusFilter}
+                statusCounts={statusCounts}
+                onStatusFilterChange={setStatusFilter}
+                sortBy={sortBy}
+                onSortByChange={setSortBy}
+                hasActiveFilters={hasActiveFilters}
+                onResetFilters={resetFilters}
+              />
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {hasActiveFilters && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      onClick={resetFilters}
-                      className="h-8 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      Reset
-                    </Button>
-                  )}
-
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={statusFilter !== "all" ? "secondary" : "outline"}
-                          className="h-8 gap-1.5 px-2.5 text-xs"
-                        />
-                      }
-                    >
-                      <Filter className="size-3.5 opacity-75" />
-                      <span>{activeStatusLabel}</span>
-                      <ChevronDown className="size-3.5 opacity-60" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-52">
-                      <DropdownMenuGroup>
-                        <DropdownMenuLabel className="text-[11px]">
-                          Filter by status
-                        </DropdownMenuLabel>
-                        <DropdownMenuRadioGroup
-                          value={statusFilter}
-                          onValueChange={(value) => setStatusFilter(value as StatusFilter)}
-                        >
-                          {STATUS_FILTER_OPTIONS.map((opt) => (
-                            <DropdownMenuRadioItem
-                              key={opt.value}
-                              value={opt.value}
-                              className="flex items-center justify-between text-xs"
-                            >
-                              <span>{opt.label}</span>
-                              <span className="ml-2 text-[11px] tabular-nums text-muted-foreground">
-                                {statusCounts[opt.value]}
-                              </span>
-                            </DropdownMenuRadioItem>
-                          ))}
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={sortBy !== "updated" ? "secondary" : "outline"}
-                          className="h-8 gap-1.5 px-2.5 text-xs"
-                        />
-                      }
-                    >
-                      <ArrowUpDown className="size-3.5 opacity-75" />
-                      <span>{activeSortLabel}</span>
-                      <ChevronDown className="size-3.5 opacity-60" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48">
-                      <DropdownMenuGroup>
-                        <DropdownMenuLabel className="text-[11px]">Sort projects</DropdownMenuLabel>
-                        <DropdownMenuRadioGroup
-                          value={sortBy}
-                          onValueChange={(value) => setSortBy(value as SortOption)}
-                        >
-                          {SORT_OPTIONS.map((opt) => (
-                            <DropdownMenuRadioItem
-                              key={opt.value}
-                              value={opt.value}
-                              className="text-xs"
-                            >
-                              {opt.label}
-                            </DropdownMenuRadioItem>
-                          ))}
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
-
-              {filteredDatasets.length === 0 ? (
+              {filtered.all.length === 0 ? (
                 <Empty className="rounded-xl border border-dashed border-border/70 p-10">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
@@ -390,7 +276,7 @@ export function DatasetPickerView({
                     </EmptyMedia>
                     <EmptyTitle className="text-sm">No matching projects</EmptyTitle>
                     <EmptyDescription className="text-xs">
-                      Try adjusting your search query or status filter.
+                      Try adjusting your search query, project type, or status filter.
                     </EmptyDescription>
                   </EmptyHeader>
                   <EmptyContent>
@@ -399,18 +285,47 @@ export function DatasetPickerView({
                     </Button>
                   </EmptyContent>
                 </Empty>
+              ) : filtered.pinned.length > 0 ? (
+                <div className="flex flex-col gap-6">
+                  <section aria-labelledby="pinned-projects-heading" className="space-y-3">
+                    <h2
+                      id="pinned-projects-heading"
+                      className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                    >
+                      <Pin className="size-3.5 text-primary" aria-hidden="true" />
+                      <span>Pinned</span>
+                      <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px] tabular-nums">
+                        {filtered.pinned.length}
+                      </Badge>
+                    </h2>
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      {filtered.pinned.map(renderCard)}
+                    </div>
+                  </section>
+
+                  {filtered.unpinned.length > 0 && (
+                    <section aria-labelledby="other-projects-heading" className="space-y-3">
+                      <h2
+                        id="other-projects-heading"
+                        className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                      >
+                        <span>All projects</span>
+                        <Badge
+                          variant="secondary"
+                          className="h-4.5 px-1.5 text-[10px] tabular-nums"
+                        >
+                          {filtered.unpinned.length}
+                        </Badge>
+                      </h2>
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {filtered.unpinned.map(renderCard)}
+                      </div>
+                    </section>
+                  )}
+                </div>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {filteredDatasets.map((ds) => (
-                    <ProjectCard
-                      key={ds.id}
-                      project={ds}
-                      onOpenProject={onOpenProject}
-                      onEditProject={onEditDataset}
-                      onDeleteProject={onDeleteDataset}
-                      onOpenExportArchive={onOpenExportArchive}
-                    />
-                  ))}
+                  {filtered.unpinned.map(renderCard)}
                 </div>
               )}
             </div>

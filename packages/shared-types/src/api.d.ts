@@ -2771,6 +2771,13 @@ export interface components {
              * @default 0
              */
             active_run_count: number;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
+            /** Pinned At */
+            pinned_at?: string | null;
             /** Created At */
             created_at: string;
             /** Updated At */
@@ -2786,6 +2793,8 @@ export interface components {
             trigger_word?: string | null;
             /** Target Resolution */
             target_resolution?: number | null;
+            /** Pinned */
+            pinned?: boolean | null;
         };
         /** DeleteItemsRequest */
         DeleteItemsRequest: {

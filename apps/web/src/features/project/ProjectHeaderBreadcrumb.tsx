@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, FolderKanban } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FolderKanban, Pin } from "lucide-react";
 import { ModalityIcon } from "@/components/ModalityBadge";
 import {
   DropdownMenu,
@@ -77,6 +77,12 @@ export function ProjectHeaderBreadcrumb({
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5">
+                    {project.pinned && (
+                      <Pin
+                        className="size-3 shrink-0 fill-current text-primary"
+                        aria-hidden="true"
+                      />
+                    )}
                     <span className="text-[11px] tabular-nums text-muted-foreground">
                       {project.item_count}
                     </span>

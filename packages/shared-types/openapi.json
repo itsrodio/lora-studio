@@ -7204,6 +7204,22 @@
             "title": "Active Run Count",
             "default": 0
           },
+          "pinned": {
+            "type": "boolean",
+            "title": "Pinned",
+            "default": false
+          },
+          "pinned_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned At"
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -7279,6 +7295,17 @@
               }
             ],
             "title": "Target Resolution"
+          },
+          "pinned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned"
           }
         },
         "type": "object",
