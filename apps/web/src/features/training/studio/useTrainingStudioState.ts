@@ -29,7 +29,6 @@ interface UseTrainingStudioStateParams {
   settingsVersion?: number;
   onNavigateRoute: (route: StudioRoute, options?: { replace?: boolean }) => void;
   appliedSmartDefaultRef: RefObject<boolean>;
-  onCloseMobileSidebar: () => void;
 }
 
 const TRAINABLE_COMPONENTS = new Set(["checkpoint", "transformer", "unet"]);
@@ -47,7 +46,6 @@ export function useTrainingStudioState({
   settingsVersion = 0,
   onNavigateRoute,
   appliedSmartDefaultRef,
-  onCloseMobileSidebar,
 }: UseTrainingStudioStateParams) {
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [presetsData, setPresetsData] = useState<TrainingPresetsResponse | null>(null);
@@ -366,19 +364,17 @@ export function useTrainingStudioState({
     explicitConfigureRef.current = true;
     setMode("configure");
     setSelectedJobId(null);
-    onCloseMobileSidebar();
     onNavigateRoute(projectRoute(projectId, "train"));
-  }, [onCloseMobileSidebar, onNavigateRoute, projectId]);
+  }, [onNavigateRoute, projectId]);
 
   const openMonitorJob = useCallback(
     (jobId: string) => {
       explicitConfigureRef.current = false;
       setSelectedJobId(jobId);
       setMode("monitor");
-      onCloseMobileSidebar();
       onNavigateRoute(projectRoute(projectId, "train", { jobId }));
     },
-    [onCloseMobileSidebar, onNavigateRoute, projectId],
+    [onNavigateRoute, projectId],
   );
 
   const projectJobs = useMemo(

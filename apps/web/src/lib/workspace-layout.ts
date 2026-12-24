@@ -9,15 +9,12 @@ import {
 } from "@/lib/ui-state";
 
 export const PANEL_BOUNDS = {
-  left: { defaultPx: 260, minPx: 200, maxPx: 420 },
   right: { defaultPx: 320, minPx: 260, maxPx: 460 },
 } as const;
 
 export type PanelSide = keyof typeof PANEL_BOUNDS;
 
 interface WorkspaceLayoutState {
-  leftSidebarWidth: number;
-  leftSidebarOpen: boolean;
   rightInspectorWidth: number;
   rightInspectorOpen: boolean;
 }
@@ -36,8 +33,6 @@ function readStoredPx(key: string, side: PanelSide): number {
 }
 
 let state: WorkspaceLayoutState = {
-  leftSidebarWidth: readStoredPx(UI_STORAGE_KEYS.leftSidebarWidth, "left"),
-  leftSidebarOpen: readStoredBoolean(UI_STORAGE_KEYS.leftSidebarOpen, false),
   rightInspectorWidth: readStoredPx(UI_STORAGE_KEYS.rightInspectorWidth, "right"),
   rightInspectorOpen: readStoredBoolean(UI_STORAGE_KEYS.rightInspectorOpen, true),
 };
@@ -61,25 +56,6 @@ function getSnapshot(): WorkspaceLayoutState {
   return state;
 }
 
-export function setLeftSidebarWidth(px: number): void {
-  const next = clamp(px, PANEL_BOUNDS.left.minPx, PANEL_BOUNDS.left.maxPx);
-  if (state.leftSidebarWidth === next) return;
-  state = { ...state, leftSidebarWidth: next };
-  writeStoredString(UI_STORAGE_KEYS.leftSidebarWidth, String(next));
-  notify();
-}
-
-export function setLeftSidebarOpen(open: boolean): void {
-  if (state.leftSidebarOpen === open) return;
-  state = { ...state, leftSidebarOpen: open };
-  writeStoredBoolean(UI_STORAGE_KEYS.leftSidebarOpen, open);
-  notify();
-}
-
-export function toggleLeftSidebar(): void {
-  setLeftSidebarOpen(!state.leftSidebarOpen);
-}
-
 export function setRightInspectorWidth(px: number): void {
   const next = clamp(px, PANEL_BOUNDS.right.minPx, PANEL_BOUNDS.right.maxPx);
   if (state.rightInspectorWidth === next) return;
@@ -101,13 +77,9 @@ export function toggleRightInspector(): void {
 
 export function resetWorkspaceLayout(): void {
   state = {
-    leftSidebarWidth: PANEL_BOUNDS.left.defaultPx,
-    leftSidebarOpen: false,
     rightInspectorWidth: PANEL_BOUNDS.right.defaultPx,
     rightInspectorOpen: true,
   };
-  writeStoredString(UI_STORAGE_KEYS.leftSidebarWidth, null);
-  writeStoredString(UI_STORAGE_KEYS.leftSidebarOpen, null);
   writeStoredString(UI_STORAGE_KEYS.rightInspectorWidth, null);
   writeStoredString(UI_STORAGE_KEYS.rightInspectorOpen, null);
   notify();
@@ -117,9 +89,6 @@ export function useWorkspaceLayout() {
   const layout = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   return {
     ...layout,
-    setLeftSidebarWidth,
-    setLeftSidebarOpen,
-    toggleLeftSidebar,
     setRightInspectorWidth,
     setRightInspectorOpen,
     toggleRightInspector,
@@ -134,8 +103,7 @@ interface UseSyncedResizablePanelOptions {
 
 /**
  * Keeps a react-resizable-panels v4 Panel synchronized with the shared
- * WorkspaceLayoutStore across tabs (Datasets <-> Training, Gallery <-> Photo Editor)
- * while safely ignoring hidden-tab 0px layout measurements.
+ * WorkspaceLayoutStore while safely ignoring hidden-tab 0px layout measurements.
  */
 export function useSyncedResizablePanel({
   side,
@@ -147,11 +115,11 @@ export function useSyncedResizablePanel({
   const syncingRef = useRef(false);
   const bounds = PANEL_BOUNDS[side];
 
-  const isOpen = side === "left" ? layout.leftSidebarOpen : layout.rightInspectorOpen;
-  const widthPx = side === "left" ? layout.leftSidebarWidth : layout.rightInspectorWidth;
-  const setWidth = side === "left" ? setLeftSidebarWidth : setRightInspectorWidth;
-  const setOpen = side === "left" ? setLeftSidebarOpen : setRightInspectorOpen;
-  const toggle = side === "left" ? toggleLeftSidebar : toggleRightInspector;
+  const isOpen = layout.rightInspectorOpen;
+  const widthPx = layout.rightInspectorWidth;
+  const setWidth = setRightInspectorWidth;
+  const setOpen = setRightInspectorOpen;
+  const toggle = toggleRightInspector;
 
   // Capture initial size for defaultSize prop so React doesn't re-seed it on updates
   const [defaultSize] = useState<number>(() => (isOpen ? widthPx : 0));

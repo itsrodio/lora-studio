@@ -39,7 +39,7 @@ import { PROJECT_SUMMARY_CHANGED_EVENT, type ProjectSummaryChangedDetail } from 
 import { hadInitialLegacySystemRoute, projectRoute, useStudioRoute } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
 import { useAppUpdater } from "@/lib/updater";
-import { toggleLeftSidebar } from "@/lib/workspace-layout";
+import { toggleRightInspector } from "@/lib/workspace-layout";
 
 const DatasetStudio = lazy(() =>
   import("@/features/dataset/DatasetStudio").then((m) => ({ default: m.DatasetStudio })),
@@ -241,13 +241,16 @@ export default function App() {
     return () => window.removeEventListener("contextmenu", onContextMenu);
   }, []);
 
-  // Global desktop shortcuts: Ctrl/Cmd+B toggles sidebar, Ctrl/Cmd+, opens Studio Settings
+  // Global desktop shortcuts: Ctrl/Cmd+B toggles inspector panel, Ctrl/Cmd+, opens Studio Settings
   useEffect(() => {
+    const canToggleInspector =
+      route.view === "project" &&
+      ((route.step === "data" && !route.itemId) || route.step === "prepare");
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-        if (e.key.toLowerCase() === "b" && (isDatasetViewport || isTrainingViewport)) {
+        if (e.key.toLowerCase() === "b" && canToggleInspector) {
           e.preventDefault();
-          toggleLeftSidebar();
+          toggleRightInspector();
         } else if (e.key === ",") {
           e.preventDefault();
           openSettings("general");
@@ -256,7 +259,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openSettings, isDatasetViewport, isTrainingViewport]);
+  }, [openSettings, route]);
 
   // Connect to live WebSocket telemetry when backend is ready, with HTTP polling fallback
   useEffect(() => {

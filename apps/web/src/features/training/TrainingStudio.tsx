@@ -1,17 +1,13 @@
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { TrainingEngineCard } from "@/features/training/TrainingEngineCard";
 import { TrainingMonitor } from "@/features/training/TrainingMonitor";
 import type { RemoteServerStatusState } from "@/hooks/useRemoteServerStatus";
-import { useMediaQuery } from "@/hooks/use-mobile";
 import { isHeadlessWebRuntime } from "@/lib/backend-lifecycle";
 import { type StudioRoute } from "@/lib/router";
-import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 import { recommendStepsForDataset } from "./studio/trainingConfigHelpers";
 import { ExecutionTargetCard } from "./studio/ExecutionTargetCard";
 import { TrainingAdvancedSection } from "./studio/TrainingAdvancedSection";
@@ -19,7 +15,6 @@ import { TrainingHyperparamsCard } from "./studio/TrainingHyperparamsCard";
 import { TrainingIdentityCard } from "./studio/TrainingIdentityCard";
 import { TrainingLaunchSidebar } from "./studio/TrainingLaunchSidebar";
 import { TrainingProfileCard } from "./studio/TrainingProfileCard";
-import { TrainingRunsSidebar } from "./studio/TrainingRunsSidebar";
 import { TrainingSamplesCard } from "./studio/TrainingSamplesCard";
 import { TrainingStudioDialogs } from "./studio/TrainingStudioDialogs";
 import { TrainingWorkspaceToolbar } from "./studio/TrainingWorkspaceToolbar";
@@ -46,18 +41,8 @@ export function TrainingStudio({
   onOpenSettings,
   settingsVersion = 0,
 }: TrainingStudioProps) {
-  const isMdUp = useMediaQuery("(min-width: 768px)", true);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [advancedOverride, setAdvancedOverride] = useState<boolean | null>(null);
   const appliedSmartDefaultRef = useRef(false);
-
-  const leftPanel = useSyncedResizablePanel({
-    side: "left",
-    isActive: isActiveTab,
-    enabled: isMdUp,
-  });
-
-  const onCloseMobileSidebar = useCallback(() => setMobileSidebarOpen(false), []);
 
   const studio = useTrainingStudioState({
     projectId,
@@ -66,7 +51,6 @@ export function TrainingStudio({
     settingsVersion,
     onNavigateRoute,
     appliedSmartDefaultRef,
-    onCloseMobileSidebar,
   });
 
   const selectedDataset = studio.datasets.find((d) => d.id === studio.config.dataset_id);
@@ -124,26 +108,10 @@ export function TrainingStudio({
     ? (remoteGpu?.name ?? "Remote GPU")
     : (studio.presetsData?.detected_gpu ?? "CPU mode");
 
-  const leftSidebarContent = (
-    <TrainingRunsSidebar
-      jobs={studio.jobs}
-      isMonitorMode={isMonitorMode}
-      selectedJobId={studio.selectedJobId}
-      onNewRun={studio.openConfigureMode}
-      onSelectJob={studio.openMonitorJob}
-      onDeleteJob={studio.setDeleteJobTarget}
-    />
-  );
-
   const workspaceMain = (
     <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <TrainingWorkspaceToolbar
-        isSidebarOpen={isMdUp ? leftPanel.isOpen : mobileSidebarOpen}
-        isDesktopSidebarOpen={leftPanel.isOpen}
-        onToggleSidebar={() => {
-          if (isMdUp) leftPanel.toggle();
-          else setMobileSidebarOpen((v) => !v);
-        }}
+        modality={activeModality}
         isMonitorMode={isMonitorMode}
         jobs={studio.jobs}
         selectedJob={selectedJob}
@@ -363,41 +331,7 @@ export function TrainingStudio({
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      {isMdUp ? (
-        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-          <ResizablePanel
-            id="training-left-sidebar"
-            panelRef={leftPanel.panelRef}
-            defaultSize={leftPanel.defaultSize}
-            minSize={leftPanel.minSize}
-            maxSize={leftPanel.maxSize}
-            collapsedSize={0}
-            collapsible
-            groupResizeBehavior="preserve-pixel-size"
-            onResize={leftPanel.onResize}
-            className="min-h-0 overflow-hidden"
-          >
-            {leftSidebarContent}
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel id="training-main" minSize="40%" className="min-h-0 overflow-hidden">
-            {workspaceMain}
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      ) : (
-        workspaceMain
-      )}
-
-      {!isMdUp && (
-        <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
-          <SheetContent side="left" className="w-72 gap-0 p-0" showCloseButton={false}>
-            <SheetHeader className="sr-only">
-              <SheetTitle>Training Runs</SheetTitle>
-            </SheetHeader>
-            {leftSidebarContent}
-          </SheetContent>
-        </Sheet>
-      )}
+      {workspaceMain}
 
       <TrainingStudioDialogs
         yamlOpen={studio.yamlOpen}
