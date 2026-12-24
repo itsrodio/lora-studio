@@ -17,8 +17,10 @@ from typing import Any, Literal
 from backend.system.schemas import ReleaseInfoResponse
 from backend.system.updater.core import detect_platform_key
 
-DEFAULT_GITHUB_RELEASES_API_BASE = "https://api.github.com/repos/itsrodio/lora-studio/releases/tags"
-GITHUB_RELEASE_TAG_URL_BASE = "https://github.com/itsrodio/lora-studio/releases/tag"
+DEFAULT_GITHUB_RELEASES_API_BASE = (
+    "https://api.github.com/repos/lora-studio/lora-studio/releases/tags"
+)
+GITHUB_RELEASE_TAG_URL_BASE = "https://github.com/lora-studio/lora-studio/releases/tag"
 
 _ALLOWED_API_HOSTS: frozenset[str] = frozenset({"api.github.com"})
 _RELEASE_TAG_RE = re.compile(r"^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?)$")

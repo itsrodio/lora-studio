@@ -6,11 +6,11 @@
 
 **Local-first desktop workspace for preparing image datasets, configuring LoRA training runs, and monitoring hardware utilization.**
 
-[![GitHub Release](https://img.shields.io/github/v/release/itsrodio/lora-studio?style=flat-square&color=blue)](https://github.com/itsrodio/lora-studio/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/itsrodio/lora-studio/ci.yml?style=flat-square&label=build)](https://github.com/itsrodio/lora-studio/actions/workflows/ci.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/lora-studio/lora-studio?style=flat-square&color=blue)](https://github.com/lora-studio/lora-studio/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/lora-studio/lora-studio/ci.yml?style=flat-square&label=build)](https://github.com/lora-studio/lora-studio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](./LICENSE)
 
-[Download Latest Release](https://github.com/itsrodio/lora-studio/releases) · [Report a Bug](https://github.com/itsrodio/lora-studio/issues/new?template=bug_report.yml) · [Request a Feature](https://github.com/itsrodio/lora-studio/issues/new?template=feature_request.yml)
+[Download Latest Release](https://github.com/lora-studio/lora-studio/releases) · [Report a Bug](https://github.com/lora-studio/lora-studio/issues/new?template=bug_report.yml) · [Request a Feature](https://github.com/lora-studio/lora-studio/issues/new?template=feature_request.yml)
 
 </div>
 
@@ -52,7 +52,7 @@
 
 ## Installation
 
-Pre-built desktop installers are published on the [GitHub Releases](https://github.com/itsrodio/lora-studio/releases) page:
+Pre-built desktop installers are published on the [GitHub Releases](https://github.com/lora-studio/lora-studio/releases) page:
 
 | Platform                  | Packages                                                       |
 | :------------------------ | :------------------------------------------------------------- |
@@ -74,7 +74,7 @@ Pre-built desktop installers are published on the [GitHub Releases](https://gith
 Install and run LoRA Studio on a remote Linux server or cloud GPU pod (RunPod, Vast.ai, Lambda, DGX Spark) with a single command:
 
 ```bash
-curl -fsSL https://github.com/itsrodio/lora-studio/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/lora-studio/lora-studio/releases/latest/download/install.sh | bash
 ```
 
 When run as `root` (common in cloud pods) or when `/usr/local/bin` is writable, the `lora-studio` launcher is placed in `/usr/local/bin/lora-studio` so it is immediately available on `PATH`.
@@ -82,7 +82,7 @@ When run as `root` (common in cloud pods) or when `/usr/local/bin` is writable, 
 - **Persistent `/workspace` storage (RunPod / Vast.ai):** Container root filesystems (`/` and `/root`) are often small or ephemeral across pod restarts. Store releases, the SQLite database, datasets, and ML engines on `/workspace`:
 
   ```bash
-  curl -fsSL https://github.com/itsrodio/lora-studio/releases/latest/download/install.sh | LORA_STUDIO_DIR=/workspace/lora-studio bash
+  curl -fsSL https://github.com/lora-studio/lora-studio/releases/latest/download/install.sh | LORA_STUDIO_DIR=/workspace/lora-studio bash
 
   # Optional: keep Hugging Face and uv caches on the persistent volume too
   export HF_HOME=/workspace/.cache/huggingface
