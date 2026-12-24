@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { AlertCircle } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +21,11 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  getProjectFormPlaceholders,
+  validateTriggerWord,
+} from "@/features/dataset/projectFormHelpers";
+import { TriggerWordField } from "@/features/dataset/TriggerWordField";
 import { getModalityTheme, PROJECT_MODALITY_ORDER } from "@/lib/modality-theme";
 
 const IMAGE_RESOLUTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
@@ -49,14 +55,25 @@ interface CreateDatasetDialogProps {
 export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateDatasetDialogProps) {
   const [modality, setModality] = useState<"image" | "video">("image");
   const [name, setName] = useState("");
+  const [nameTouched, setNameTouched] = useState(false);
   const [trigger, setTrigger] = useState("");
   const [resolution, setResolution] = useState(1024);
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const placeholders = getProjectFormPlaceholders(modality);
   const resolutionOptions =
     modality === "video" ? VIDEO_RESOLUTION_OPTIONS : IMAGE_RESOLUTION_OPTIONS;
-  const canSubmit = Boolean(name.trim() && trigger.trim()) && !submitting;
+  const nameInvalid = nameTouched && !name.trim();
+  const triggerError = validateTriggerWord(trigger).error;
+  const canSubmit = Boolean(name.trim()) && !triggerError && !submitting;
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setNameTouched(false);
+    }
+    onOpenChange(nextOpen);
+  };
 
   const handleModalityChange = (next: "image" | "video") => {
     if (next === modality) return;
@@ -66,6 +83,10 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!name.trim()) {
+      setNameTouched(true);
+      return;
+    }
     if (!canSubmit) return;
     setSubmitting(true);
     try {
@@ -78,6 +99,7 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
       });
       setModality("image");
       setName("");
+      setNameTouched(false);
       setTrigger("");
       setResolution(1024);
       setDescription("");
@@ -88,8 +110,8 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>New LoRA Project</DialogTitle>
           <DialogDescription>
@@ -139,7 +161,7 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
               </div>
             </Field>
 
-            <Field>
+            <Field data-invalid={nameInvalid || undefined}>
               <FieldLabel htmlFor="new-dataset-name" className="text-xs">
                 Project Name
               </FieldLabel>
@@ -152,32 +174,32 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
                 autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={
-                  modality === "video" ? "e.g. Cinema Pan Motion v1" : "e.g. Portrait Style v1"
-                }
+                onBlur={() => setNameTouched(true)}
+                aria-invalid={nameInvalid}
+                aria-describedby={nameInvalid ? "new-dataset-name-error" : undefined}
+                placeholder={placeholders.name}
               />
+              {nameInvalid && (
+                <p
+                  id="new-dataset-name-error"
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-start gap-1.5 text-[11px] leading-snug text-destructive"
+                >
+                  <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  <span>Project name is required.</span>
+                </p>
+              )}
             </Field>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="new-dataset-trigger" className="text-xs">
-                  Trigger Word
-                </FieldLabel>
-                <Input
-                  id="new-dataset-trigger"
-                  name="trigger_word"
-                  type="text"
-                  required
-                  maxLength={120}
-                  spellCheck={false}
-                  value={trigger}
-                  onChange={(e) => setTrigger(e.target.value)}
-                  placeholder="e.g. ohwx person"
-                />
-                <FieldDescription className="text-[11px]">
-                  Default token synced to captions, export, and Training Studio.
-                </FieldDescription>
-              </Field>
+              <TriggerWordField
+                id="new-dataset-trigger"
+                modality={modality}
+                value={trigger}
+                onChange={setTrigger}
+                disabled={submitting}
+              />
 
               <Field>
                 <FieldLabel htmlFor="new-dataset-res" className="text-xs">
@@ -220,7 +242,7 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
                 maxLength={500}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Notes about subject, curation rules, or training intent..."
+                placeholder={placeholders.description}
                 className="text-xs"
               />
             </Field>
@@ -231,7 +253,7 @@ export function CreateDatasetDialog({ open, onOpenChange, onCreate }: CreateData
                 variant="ghost"
                 size="sm"
                 disabled={submitting}
-                onClick={() => onOpenChange(false)}
+                onClick={() => handleOpenChange(false)}
               >
                 Cancel
               </Button>

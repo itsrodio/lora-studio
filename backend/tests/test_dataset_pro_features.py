@@ -355,10 +355,11 @@ def test_update_dataset_collection_metadata_and_resolution(
     assert analytics["resolution"]["target_resolution"] == 512
     assert analytics["captions"]["missing_trigger_count"] == 1
 
-    # Blank trigger_word is rejected with 422
+    # Blank trigger_word is allowed for triggerless LoRAs and normalized to ""
     for blank_tw in ("", "   "):
-        rejected_tw = client.patch(f"/api/datasets/{ds_id}", json={"trigger_word": blank_tw})
-        assert rejected_tw.status_code == 422
+        cleared_tw = client.patch(f"/api/datasets/{ds_id}", json={"trigger_word": blank_tw})
+        assert cleared_tw.status_code == 200
+        assert cleared_tw.json()["trigger_word"] == ""
 
     # Blank name is rejected with 422
     blank_res = client.patch(f"/api/datasets/{ds_id}", json={"name": "   "})

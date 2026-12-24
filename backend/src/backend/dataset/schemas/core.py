@@ -1,8 +1,31 @@
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+TRIGGER_WORD_MAX_LENGTH = 60
+_TRIGGER_WORD_FORBIDDEN_CHARS = frozenset('/\\:*?"<>|')
+_TRIGGER_WORD_BAD_COMMA_RE = re.compile(r"^\s*,|,\s*$|,\s*,")
+
+
+def validate_trigger_word(v: str) -> str:
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in v):
+        raise ValueError("Trigger word cannot contain line breaks, tabs, or control characters")
+    stripped = v.strip()
+    if not stripped:
+        return ""
+    if any(ch in _TRIGGER_WORD_FORBIDDEN_CHARS for ch in stripped):
+        raise ValueError(
+            'Trigger word cannot contain path or delimiter characters (/ \\ : * ? " < > |)'
+        )
+    if _TRIGGER_WORD_BAD_COMMA_RE.search(stripped):
+        raise ValueError("Trigger word cannot have leading, trailing, or repeated commas")
+    if len(stripped) > TRIGGER_WORD_MAX_LENGTH:
+        raise ValueError(f"Trigger word must be {TRIGGER_WORD_MAX_LENGTH} characters or fewer")
+    return stripped
+
 
 ProjectModality = Literal["image", "video"]
 MediaType = Literal["image", "video"]
@@ -34,7 +57,7 @@ class CropBox(BaseModel):
 class DatasetCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=500)
-    trigger_word: str = Field(default="", max_length=120)
+    trigger_word: str = Field(default="", max_length=TRIGGER_WORD_MAX_LENGTH)
     target_resolution: int = Field(default=1024, ge=256, le=2048)
     modality: ProjectModality = "image"
 
@@ -46,11 +69,16 @@ class DatasetCreate(BaseModel):
             raise ValueError("Dataset name cannot be blank")
         return stripped
 
+    @field_validator("trigger_word")
+    @classmethod
+    def _validate_trigger_word(cls, v: str) -> str:
+        return validate_trigger_word(v)
+
 
 class DatasetUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
-    trigger_word: str | None = Field(default=None, max_length=120)
+    trigger_word: str | None = Field(default=None, max_length=TRIGGER_WORD_MAX_LENGTH)
     target_resolution: int | None = Field(default=None, ge=256, le=2048)
     pinned: bool | None = None
 
@@ -66,13 +94,10 @@ class DatasetUpdate(BaseModel):
 
     @field_validator("trigger_word")
     @classmethod
-    def _non_blank_trigger_word(cls, v: str | None) -> str | None:
+    def _validate_trigger_word(cls, v: str | None) -> str | None:
         if v is None:
             return None
-        stripped = v.strip()
-        if not stripped:
-            raise ValueError("Trigger word cannot be blank")
-        return stripped
+        return validate_trigger_word(v)
 
 
 class DatasetSummary(BaseModel):

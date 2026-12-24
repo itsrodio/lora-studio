@@ -25,7 +25,15 @@ from backend.dataset.schemas import (
     DatasetItemUpdate,
     ImportResult,
 )
+from backend.dataset.schemas.core import validate_trigger_word
 from backend.dataset.thumbnails import is_supported_image
+
+
+def _safe_imported_trigger(raw: str) -> tuple[str, bool]:
+    try:
+        return validate_trigger_word(raw), True
+    except ValueError:
+        return "", False
 
 
 def _build_manifest_index(
@@ -58,7 +66,7 @@ def _resolve_collection_metadata(
         ds_meta = raw_ds_meta if isinstance(raw_ds_meta, dict) else {}
         raw_name = explicit_name or str(ds_meta.get("name") or fallback_name)
         description = str(ds_meta.get("description") or "")[:500]
-        trigger_word = str(ds_meta.get("trigger_word") or "")[:120]
+        trigger_word, trigger_valid = _safe_imported_trigger(str(ds_meta.get("trigger_word") or ""))
         raw_res = ds_meta.get("target_resolution")
         try:
             target_res_raw = int(raw_res or 1024)
@@ -66,7 +74,7 @@ def _resolve_collection_metadata(
             target_res_raw = 1024
         target_resolution = max(256, min(2048, target_res_raw))
         has_name = bool(str(explicit_name or ds_meta.get("name") or "").strip())
-        has_trigger = bool(trigger_word.strip())
+        has_trigger = trigger_valid and bool(trigger_word.strip())
         has_res = raw_res is not None
         needs_metadata_setup = not (has_name and has_trigger and has_res)
         return (
@@ -80,7 +88,7 @@ def _resolve_collection_metadata(
         )
 
     raw_name = explicit_name or _pretty_dataset_name(fallback_name)
-    trigger_word = _infer_kohya_trigger(root)
+    trigger_word, _ = _safe_imported_trigger(_infer_kohya_trigger(root))
     inferred_source = (
         "huggingface" if hf_captions else ("kohya" if trigger_word else "folder_or_archive")
     )

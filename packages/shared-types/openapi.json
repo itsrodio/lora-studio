@@ -6477,7 +6477,7 @@
           },
           "trigger_word": {
             "type": "string",
-            "maxLength": 120,
+            "maxLength": 60,
             "title": "Trigger Word",
             "default": ""
           },
@@ -7275,7 +7275,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 120
+                "maxLength": 60
               },
               {
                 "type": "null"
@@ -8951,7 +8951,7 @@
           },
           "trigger_word": {
             "type": "string",
-            "maxLength": 120,
+            "maxLength": 60,
             "title": "Trigger Word",
             "default": ""
           },
