@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api, resolveApiUrl, type TrainingJob } from "@/lib/api";
+import { notifyActiveJobsChanged, notifyProjectSummaryChanged } from "@/lib/jobs-events";
 import { applyStreamMetric, type TrainingStreamMessage } from "./trainingMonitorHelpers";
 
 export function useTrainingJobStream(
@@ -28,6 +29,13 @@ export function useTrainingJobStream(
         if (msg.type === "snapshot" && msg.job) {
           setLiveJob(msg.job);
           if (msg.logs) setLogs(msg.logs);
+          onJobUpdatedRef.current(msg.job);
+          if (
+            msg.job.status !== initialJob.status ||
+            msg.job.has_artifact !== initialJob.has_artifact
+          ) {
+            notifyProjectSummaryChanged(msg.job.dataset_id);
+          }
         } else if (msg.type === "log" && msg.line) {
           const line = msg.line;
           const replaceLast = Boolean(msg.replace_last);
@@ -60,8 +68,13 @@ export function useTrainingJobStream(
               if (cancelled) return;
               setLiveJob(fresh);
               onJobUpdatedRef.current(fresh);
+              notifyActiveJobsChanged();
+              notifyProjectSummaryChanged(fresh.dataset_id);
             })
-            .catch(() => {});
+            .catch(() => {
+              notifyActiveJobsChanged();
+              notifyProjectSummaryChanged(initialJob.dataset_id);
+            });
           if (msg.status === "completed" || msg.status === "stopped" || msg.status === "failed") {
             es.close();
           }
@@ -79,13 +92,21 @@ export function useTrainingJobStream(
       cancelled = true;
       es.close();
     };
-  }, [initialJob.id, streamNonce]);
+  }, [
+    initialJob.dataset_id,
+    initialJob.has_artifact,
+    initialJob.id,
+    initialJob.status,
+    streamNonce,
+  ]);
 
   const handleStop = async () => {
     try {
       const updated = await api.stopTrainingJob(liveJob.id);
       setLiveJob(updated);
       onJobUpdatedRef.current(updated);
+      notifyActiveJobsChanged();
+      notifyProjectSummaryChanged(updated.dataset_id);
       toast.info(`Stopped training run "${liveJob.name}"`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to stop training job");
@@ -99,6 +120,8 @@ export function useTrainingJobStream(
       setLogs([]);
       setLiveJob(restarted);
       onJobUpdatedRef.current(restarted);
+      notifyActiveJobsChanged();
+      notifyProjectSummaryChanged(restarted.dataset_id);
       setStreamNonce((n) => n + 1);
       toast.success(
         liveJob.has_artifact

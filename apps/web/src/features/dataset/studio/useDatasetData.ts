@@ -11,6 +11,7 @@ import {
   type TagFrequency,
   type TagFrequencyMode,
 } from "@/lib/api";
+import { PROJECT_SUMMARY_CHANGED_EVENT } from "@/lib/jobs-events";
 import type { DatasetViewMode, StudioRoute } from "@/lib/router";
 import { UI_STORAGE_KEYS, writeStoredString } from "@/lib/ui-state";
 
@@ -103,6 +104,7 @@ export function useDatasetData({
   }, [itemsById]);
 
   const lastLiveDatasetSyncRef = useRef(0);
+  const wasActiveTabRef = useRef(isActiveTab);
 
   const detailItem = useMemo(() => {
     if (!routeItemId) return null;
@@ -309,6 +311,23 @@ export function useDatasetData({
     }, 0);
     return () => window.clearTimeout(id);
   }, [loadDatasets]);
+
+  useEffect(() => {
+    const handleProjectSummaryChanged = () => {
+      void loadDatasets();
+    };
+    window.addEventListener(PROJECT_SUMMARY_CHANGED_EVENT, handleProjectSummaryChanged);
+    return () => {
+      window.removeEventListener(PROJECT_SUMMARY_CHANGED_EVENT, handleProjectSummaryChanged);
+    };
+  }, [loadDatasets]);
+
+  useEffect(() => {
+    const wasActive = wasActiveTabRef.current;
+    wasActiveTabRef.current = isActiveTab;
+    if (!isActiveTab || wasActive) return;
+    void loadDatasets();
+  }, [isActiveTab, loadDatasets]);
 
   useEffect(() => {
     if (!routeDatasetId) return;

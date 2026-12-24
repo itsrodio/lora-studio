@@ -12,16 +12,12 @@ import {
   type VramPreset,
 } from "@/lib/api";
 import { projectRoute, type StudioRoute } from "@/lib/router";
-import {
-  readStoredEnum,
-  readStoredString,
-  UI_STORAGE_KEYS,
-  writeStoredString,
-} from "@/lib/ui-state";
+import { UI_STORAGE_KEYS, writeStoredString } from "@/lib/ui-state";
 import {
   applyBaseModelSelection,
   buildDefaultPromptsText,
   createInitialTrainingConfig,
+  findActiveProjectJob,
   resolveCustomModelArch,
 } from "./trainingConfigHelpers";
 import { useTrainingJobActions } from "./useTrainingJobActions";
@@ -58,19 +54,10 @@ export function useTrainingStudioState({
   const [indexedModels, setIndexedModels] = useState<IndexedModelInfo[]>([]);
   const [remoteConfig, setRemoteConfig] = useState<RemoteServerConfigResponse | null>(null);
   const [jobs, setJobs] = useState<TrainingJob[]>([]);
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(
-    () => routeJobId ?? readStoredString(UI_STORAGE_KEYS.trainingJobId),
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(() => routeJobId);
+  const [mode, setMode] = useState<"configure" | "monitor">(() =>
+    routeJobId ? "monitor" : "configure",
   );
-  const [mode, setMode] = useState<"configure" | "monitor">(() => {
-    if (routeJobId) return "monitor";
-    const savedMode = readStoredEnum(
-      UI_STORAGE_KEYS.trainingMode,
-      ["configure", "monitor"] as const,
-      "configure",
-    );
-    const savedJobId = readStoredString(UI_STORAGE_KEYS.trainingJobId);
-    return savedMode === "monitor" && savedJobId ? "monitor" : "configure";
-  });
 
   const [config, setConfig] = useState<TrainingConfig>(() =>
     createInitialTrainingConfig(projectId),
@@ -85,23 +72,42 @@ export function useTrainingStudioState({
   const activePresetIdRef = useRef(activePresetId);
   const datasetsRef = useRef(datasets);
   const wasActiveTabRef = useRef(isActiveTab);
+  const explicitConfigureRef = useRef(false);
+  const isActiveTabRef = useRef(isActiveTab);
+  const routeJobIdRef = useRef(routeJobId);
+  const lastNavStateRef = useRef({ isActiveTab, routeJobId, projectId });
 
   useEffect(() => {
     selectedJobIdRef.current = selectedJobId;
     activePresetIdRef.current = activePresetId;
     datasetsRef.current = datasets;
+    isActiveTabRef.current = isActiveTab;
+    routeJobIdRef.current = routeJobId;
   });
 
-  // Synchronize external routeJobId changes without calling setState in useEffect
-  const [prevRouteJobId, setPrevRouteJobId] = useState(routeJobId);
-  if (routeJobId !== prevRouteJobId) {
-    setPrevRouteJobId(routeJobId);
-    if (routeJobId) {
-      setSelectedJobId(routeJobId);
-      setMode("monitor");
-    } else {
-      setSelectedJobId(null);
-      setMode("configure");
+  // Synchronize external routeJobId/isActiveTab changes without resetting when hidden
+  const [prevRouteSync, setPrevRouteSync] = useState({ isActiveTab, routeJobId });
+  if (isActiveTab !== prevRouteSync.isActiveTab || routeJobId !== prevRouteSync.routeJobId) {
+    const wasActive = prevRouteSync.isActiveTab;
+    const prevJobId = prevRouteSync.routeJobId;
+    setPrevRouteSync({ isActiveTab, routeJobId });
+    if (isActiveTab) {
+      if (routeJobId) {
+        setSelectedJobId(routeJobId);
+        setMode("monitor");
+      } else if (wasActive && prevJobId !== null) {
+        setSelectedJobId(null);
+        setMode("configure");
+      } else if (!wasActive) {
+        const activeJob = findActiveProjectJob(jobs, projectId);
+        if (activeJob) {
+          setSelectedJobId(activeJob.id);
+          setMode("monitor");
+        } else {
+          setSelectedJobId(null);
+          setMode("configure");
+        }
+      }
     }
   }
 
@@ -139,8 +145,14 @@ export function useTrainingStudioState({
       };
     });
     if (!routeJobId) {
-      setMode("configure");
-      setSelectedJobId(null);
+      const activeJob = findActiveProjectJob(jobs, projectId);
+      if (activeJob) {
+        setSelectedJobId(activeJob.id);
+        setMode("monitor");
+      } else {
+        setMode("configure");
+        setSelectedJobId(null);
+      }
     }
   }
 
@@ -197,6 +209,19 @@ export function useTrainingStudioState({
       ) {
         setSelectedJobId(null);
         setMode("configure");
+      } else if (
+        isActiveTabRef.current &&
+        !routeJobIdRef.current &&
+        !explicitConfigureRef.current
+      ) {
+        const activeJob = findActiveProjectJob(jobList, projectId);
+        if (activeJob) {
+          setSelectedJobId(activeJob.id);
+          setMode("monitor");
+          onNavigateRoute(projectRoute(projectId, "train", { jobId: activeJob.id }), {
+            replace: true,
+          });
+        }
       }
 
       const recommended = presetRes.presets.find((p) => p.recommended) ?? presetRes.presets[0];
@@ -248,7 +273,29 @@ export function useTrainingStudioState({
     } catch {
       // handled globally
     }
-  }, [projectId]);
+  }, [onNavigateRoute, projectId]);
+
+  useEffect(() => {
+    const prev = lastNavStateRef.current;
+    if (projectId !== prev.projectId || (isActiveTab && !prev.isActiveTab)) {
+      explicitConfigureRef.current = false;
+    } else if (isActiveTab && prev.isActiveTab && prev.routeJobId !== null && routeJobId === null) {
+      explicitConfigureRef.current = true;
+    }
+    lastNavStateRef.current = { isActiveTab, routeJobId, projectId };
+
+    if (
+      isActiveTab &&
+      !routeJobId &&
+      mode === "monitor" &&
+      selectedJobId &&
+      !explicitConfigureRef.current
+    ) {
+      onNavigateRoute(projectRoute(projectId, "train", { jobId: selectedJobId }), {
+        replace: true,
+      });
+    }
+  }, [isActiveTab, mode, onNavigateRoute, projectId, routeJobId, selectedJobId]);
 
   useEffect(() => {
     writeStoredString(UI_STORAGE_KEYS.trainingMode, mode);
@@ -265,19 +312,29 @@ export function useTrainingStudioState({
     return () => window.clearTimeout(id);
   }, [loadAll, settingsVersion]);
 
-  // Refresh dataset list, synced trigger word, and preflight whenever user switches back to Training
+  // Refresh dataset list, training jobs, synced trigger word, and preflight when switching back to Training
   useEffect(() => {
     const wasActive = wasActiveTabRef.current;
     wasActiveTabRef.current = isActiveTab;
     if (!isActiveTab || wasActive) return;
 
     let cancelled = false;
-    void api
-      .listDatasets()
-      .then((dsList) => {
+    void Promise.all([api.listDatasets(), api.listTrainingJobs()])
+      .then(([dsList, jobList]) => {
         if (cancelled) return;
         const prevById = new Map(datasetsRef.current.map((d) => [d.id, d]));
         setDatasets(dsList);
+        setJobs(jobList);
+        if (!routeJobIdRef.current && !explicitConfigureRef.current) {
+          const activeJob = findActiveProjectJob(jobList, projectId);
+          if (activeJob) {
+            setSelectedJobId(activeJob.id);
+            setMode("monitor");
+            onNavigateRoute(projectRoute(projectId, "train", { jobId: activeJob.id }), {
+              replace: true,
+            });
+          }
+        }
         setConfig((prev) => {
           const currentId = prev.dataset_id || dsList[0]?.id || "";
           const freshDs = dsList.find((d) => d.id === currentId);
@@ -303,9 +360,10 @@ export function useTrainingStudioState({
     return () => {
       cancelled = true;
     };
-  }, [isActiveTab]);
+  }, [isActiveTab, onNavigateRoute, projectId]);
 
   const openConfigureMode = useCallback(() => {
+    explicitConfigureRef.current = true;
     setMode("configure");
     setSelectedJobId(null);
     onCloseMobileSidebar();
@@ -314,6 +372,7 @@ export function useTrainingStudioState({
 
   const openMonitorJob = useCallback(
     (jobId: string) => {
+      explicitConfigureRef.current = false;
       setSelectedJobId(jobId);
       setMode("monitor");
       onCloseMobileSidebar();

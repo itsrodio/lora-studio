@@ -31,6 +31,7 @@ import {
   type SampleImage,
   type TrainingJob,
 } from "@/lib/api";
+import { PROJECT_SUMMARY_CHANGED_EVENT, type ProjectSummaryChangedDetail } from "@/lib/jobs-events";
 
 interface ProjectExportViewProps {
   projectId: string;
@@ -123,6 +124,20 @@ export function ProjectExportView({
       cancelled = true;
     };
   }, [projectId]);
+
+  useEffect(() => {
+    const handleProjectSummaryChanged = (event: Event) => {
+      const changedProjectId = (event as CustomEvent<ProjectSummaryChangedDetail>).detail
+        ?.projectId;
+      if (!changedProjectId || changedProjectId === projectId) {
+        void loadData();
+      }
+    };
+    window.addEventListener(PROJECT_SUMMARY_CHANGED_EVENT, handleProjectSummaryChanged);
+    return () => {
+      window.removeEventListener(PROJECT_SUMMARY_CHANGED_EVENT, handleProjectSummaryChanged);
+    };
+  }, [projectId, loadData]);
 
   const artifactOrSampleJobs = jobs.filter(
     (j) => j.has_artifact || (j.samples && j.samples.length > 0),

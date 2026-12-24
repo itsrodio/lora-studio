@@ -426,3 +426,14 @@ export function buildQuickFixResult(
     message: "Applied 8 GB Ultra-Low VRAM preset to configuration",
   };
 }
+
+export function isActiveTrainingJob(job: Pick<TrainingJob, "status">): boolean {
+  return job.status === "pending" || job.status === "exporting" || job.status === "running";
+}
+
+export function findActiveProjectJob(
+  jobs: readonly TrainingJob[],
+  projectId: string,
+): TrainingJob | null {
+  return jobs.find((j) => j.dataset_id === projectId && isActiveTrainingJob(j)) ?? null;
+}
