@@ -20,6 +20,11 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  getProjectFormPlaceholders,
+  validateTriggerWord,
+} from "@/features/dataset/projectFormHelpers";
+import { TriggerWordField } from "@/features/dataset/TriggerWordField";
 import type { DatasetSummary, DatasetUpdate } from "@/lib/api";
 
 const BASE_RESOLUTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
@@ -76,16 +81,18 @@ function EditDatasetForm({
     return [...BASE_RESOLUTION_OPTIONS, { value: cur, label: `${cur}px` }];
   }, [dataset.target_resolution]);
 
+  const placeholders = getProjectFormPlaceholders(dataset.modality);
   const trimmedName = name.trim();
   const trimmedTrigger = triggerWord.trim();
   const trimmedDescription = description.trim();
+  const triggerError = validateTriggerWord(triggerWord).error;
   const hasChanges =
     trimmedName !== dataset.name ||
     trimmedTrigger !== dataset.trigger_word ||
     targetResolution !== dataset.target_resolution ||
     trimmedDescription !== dataset.description;
 
-  const canSave = Boolean(trimmedName && trimmedTrigger) && !busy && (isImportSetup || hasChanges);
+  const canSave = Boolean(trimmedName) && !triggerError && !busy && (isImportSetup || hasChanges);
 
   const focusTriggerFirst =
     isImportSetup && Boolean(dataset.name.trim()) && !dataset.trigger_word.trim();
@@ -146,31 +153,20 @@ function EditDatasetForm({
             autoFocus={!focusTriggerFirst}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Portrait Style v1"
+            placeholder={placeholders.name}
           />
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor="edit-dataset-trigger" className="text-xs">
-              Trigger Word
-            </FieldLabel>
-            <Input
-              id="edit-dataset-trigger"
-              name="trigger_word"
-              type="text"
-              required
-              maxLength={120}
-              autoFocus={focusTriggerFirst}
-              spellCheck={false}
-              value={triggerWord}
-              onChange={(e) => setTriggerWord(e.target.value)}
-              placeholder="e.g. ohwx person"
-            />
-            <FieldDescription className="text-[11px]">
-              Default token synced to VLM Auto-Tag, Batch Edit, Export, and Training Studio.
-            </FieldDescription>
-          </Field>
+          <TriggerWordField
+            id="edit-dataset-trigger"
+            modality={dataset.modality}
+            value={triggerWord}
+            onChange={setTriggerWord}
+            autoFocus={focusTriggerFirst}
+            disabled={busy}
+            helperText="Default token synced to VLM Auto-Tag, Batch Edit, Export, and Training Studio."
+          />
 
           <Field>
             <FieldLabel htmlFor="edit-dataset-res" className="text-xs">
@@ -213,7 +209,7 @@ function EditDatasetForm({
             maxLength={500}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Notes about subject, curation rules, or training intent..."
+            placeholder={placeholders.description}
             className="text-xs"
           />
         </Field>
@@ -268,7 +264,7 @@ export function EditDatasetDialog({
 
   return (
     <Dialog open={Boolean(dataset)} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">
             <span>{isImportSetup ? "Complete Collection Setup" : "Edit Dataset Collection"}</span>

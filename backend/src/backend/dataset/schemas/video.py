@@ -2,9 +2,13 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from backend.dataset.schemas.core import DatasetSummary
+from backend.dataset.schemas.core import (
+    TRIGGER_WORD_MAX_LENGTH,
+    DatasetSummary,
+    validate_trigger_word,
+)
 from backend.dataset.schemas.jobs import AutotagQuantization, WorkerJobStatus
 
 KeyframeStrategy = Literal["uniform", "scene"]
@@ -46,9 +50,14 @@ class KeyframeCommitToDatasetRequest(BaseModel):
     selected_indices: list[int] | None = None
     target_dataset_id: str | None = None
     new_dataset_name: str | None = Field(default=None, min_length=1, max_length=120)
-    trigger_word: str = Field(default="", max_length=120)
+    trigger_word: str = Field(default="", max_length=TRIGGER_WORD_MAX_LENGTH)
     target_resolution: int = Field(default=1024, ge=256, le=2048)
     copy_clip_caption: bool = False
+
+    @field_validator("trigger_word")
+    @classmethod
+    def _validate_trigger_word(cls, v: str) -> str:
+        return validate_trigger_word(v)
 
 
 class KeyframeCommitToDatasetResponse(BaseModel):
