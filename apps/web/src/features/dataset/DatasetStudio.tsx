@@ -337,7 +337,6 @@ export function DatasetStudio({
       onCloseVideoFps={modalState.closeVideoFps}
       onCloseVideoCaption={modalState.closeVideoCaption}
       onOpenSettings={onOpenSettings}
-      onSwitchToSingleUpscale={(itemId) => modalState.openUpscale([itemId])}
       onItemUpdated={modalState.handleModalItemUpdated}
       onUpscaleItemUpdated={modalState.handleUpscaleModalItemUpdated}
       onCompletedWithDatasets={modalState.handleModalCompletedWithDatasets}

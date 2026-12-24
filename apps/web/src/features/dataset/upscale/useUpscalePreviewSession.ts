@@ -1,55 +1,67 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  indexCapabilities,
-  pickRecommendedOption,
-  useHardwareCapabilities,
-} from "@/hooks/useHardwareCapabilities";
-import {
   api,
   type DatasetItem,
+  type OptionCapability,
   resolveApiUrl,
   type RuntimeInstallStatus,
   type UpscalePreviewSessionStatus,
-  type UpscaleStartRequest,
 } from "@/lib/api";
-import { UPSCALE_MODELS } from "./upscaleOptions";
+import { notifyActiveJobsChanged, notifyProjectSummaryChanged } from "@/lib/jobs-events";
+import {
+  evaluateItemUpscaleHealth,
+  pickPresetCompareModels,
+  UPSCALE_TASK_PRESETS,
+  type UpscaleModelOption,
+  type UpscaleTaskPresetId,
+} from "./upscaleOptions";
+import type { UpscaleModelId } from "./useUpscaleSharedSettings";
 
-export type UpscaleModelId = NonNullable<UpscaleStartRequest["model"]>;
+export type { UpscaleModelId };
 
 interface UseUpscalePreviewSessionParams {
   open: boolean;
   datasetId: string;
   item: DatasetItem;
+  defaultThreshold: number;
+  minShortSide: number;
+  modelCapMap: Map<string, OptionCapability>;
+  visibleModels: readonly UpscaleModelOption[];
+  activePresetId: UpscaleTaskPresetId | null;
+  onActivePresetChange: (presetId: UpscaleTaskPresetId | null) => void;
+  effectiveModel: UpscaleModelId;
+  manualScale: number | null;
+  onManualScaleChange: (scale: number | null) => void;
   onItemUpdated: (item: DatasetItem) => void;
   onCompleted: () => void;
   onClose: () => void;
 }
 
+const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
+
 /**
- * Manage multi-upscaler preview generation, SSE progress, runtime checks, and commit/discard.
+ * Manage multi-upscaler preview generation, presets, auto-scale, SSE progress,
+ * fallback polling, item switching, and commit/discard.
  */
 export function useUpscalePreviewSession({
   open,
   datasetId,
   item,
+  defaultThreshold,
+  minShortSide,
+  modelCapMap,
+  visibleModels,
+  activePresetId,
+  onActivePresetChange,
+  effectiveModel,
+  manualScale,
+  onManualScaleChange,
   onItemUpdated,
   onCompleted,
   onClose,
 }: UseUpscalePreviewSessionParams) {
-  const { capabilities, hideUnsupported } = useHardwareCapabilities(open);
-  const modelCapMap = useMemo(
-    () => indexCapabilities(capabilities?.dataset.upscale_models),
-    [capabilities],
-  );
-
-  const recommendedModel = useMemo(
-    () => (pickRecommendedOption(UPSCALE_MODELS, modelCapMap) ?? "realesrgan_x2") as UpscaleModelId,
-    [modelCapMap],
-  );
-
   const [selectedModels, setSelectedModels] = useState<UpscaleModelId[]>([]);
   const [hasEditedSelection, setHasEditedSelection] = useState(false);
-  const [scale, setScale] = useState<number>(2);
   const [session, setSession] = useState<UpscalePreviewSessionStatus | null>(null);
   const [leftSourceId, setLeftSourceId] = useState<string>("original");
   const [rightSourceId, setRightSourceId] = useState<string>("original");
@@ -66,20 +78,57 @@ export function useUpscalePreviewSession({
   const activeSessionRef = useRef<{ datasetId: string; itemId: string; sessionId: string } | null>(
     null,
   );
+  const lastStatusRef = useRef<string | null>(null);
   const onItemUpdatedRef = useRef(onItemUpdated);
   const onCompletedRef = useRef(onCompleted);
   const onCloseRef = useRef(onClose);
+  const onManualScaleChangeRef = useRef(onManualScaleChange);
 
   useEffect(() => {
     openRef.current = open;
     onItemUpdatedRef.current = onItemUpdated;
     onCompletedRef.current = onCompleted;
     onCloseRef.current = onClose;
+    onManualScaleChangeRef.current = onManualScaleChange;
   });
 
+  const baseHealthEval = useMemo(
+    () => evaluateItemUpscaleHealth(item, manualScale ?? 2, minShortSide, defaultThreshold),
+    [defaultThreshold, item, manualScale, minShortSide],
+  );
+  const recommendedScale = baseHealthEval.recommendedScale;
+  const effectiveScale = manualScale ?? recommendedScale;
+  const healthEval = useMemo(
+    () => evaluateItemUpscaleHealth(item, effectiveScale, minShortSide, defaultThreshold),
+    [defaultThreshold, effectiveScale, item, minShortSide],
+  );
+
+  const setScale = useCallback(
+    (nextScale: number) => {
+      onManualScaleChange(nextScale === recommendedScale ? null : nextScale);
+    },
+    [onManualScaleChange, recommendedScale],
+  );
+
+  const defaultModels = useMemo<UpscaleModelId[]>(() => {
+    if (activePresetId) {
+      const preset = UPSCALE_TASK_PRESETS.find((p) => p.id === activePresetId);
+      if (preset) {
+        return pickPresetCompareModels(preset, visibleModels, 3);
+      }
+    }
+    if (visibleModels.some((opt) => opt.value === effectiveModel)) {
+      return [effectiveModel];
+    }
+    if (visibleModels.length > 0) {
+      return [visibleModels[0].value];
+    }
+    return [effectiveModel];
+  }, [activePresetId, effectiveModel, visibleModels]);
+
   const effectiveSelectedModels = useMemo(
-    () => (hasEditedSelection ? selectedModels : [recommendedModel]),
-    [hasEditedSelection, recommendedModel, selectedModels],
+    () => (hasEditedSelection ? selectedModels : defaultModels),
+    [defaultModels, hasEditedSelection, selectedModels],
   );
 
   const closeStreams = useCallback(() => {
@@ -88,6 +137,36 @@ export function useUpscalePreviewSession({
     installSseRef.current?.close();
     installSseRef.current = null;
   }, []);
+
+  const applySessionUpdate = useCallback((next: UpscalePreviewSessionStatus) => {
+    const prevStatus = lastStatusRef.current;
+    lastStatusRef.current = next.status;
+    setSession(next);
+    if (prevStatus === "running" && TERMINAL_STATUSES.has(next.status)) {
+      notifyActiveJobsChanged();
+    }
+  }, []);
+
+  const syncSessionStatus = useCallback(async () => {
+    const active = activeSessionRef.current;
+    if (!active || !openRef.current) return;
+    try {
+      const latest = await api.getUpscalePreviewStatus(
+        active.datasetId,
+        active.itemId,
+        active.sessionId,
+      );
+      if (!openRef.current) return;
+      if (activeSessionRef.current?.sessionId !== active.sessionId) return;
+      applySessionUpdate(latest);
+      if (TERMINAL_STATUSES.has(latest.status)) {
+        sseRef.current?.close();
+        sseRef.current = null;
+      }
+    } catch {
+      // ignore transient network errors during fallback sync
+    }
+  }, [applySessionUpdate]);
 
   const connectInstallStream = useCallback(() => {
     if (!openRef.current) return;
@@ -135,13 +214,11 @@ export function useUpscalePreviewSession({
             status?: UpscalePreviewSessionStatus;
           };
           if (!parsed.status || !openRef.current) return;
-          setSession(parsed.status);
+          applySessionUpdate(parsed.status);
           if (
             parsed.type === "done" ||
             parsed.type === "error" ||
-            parsed.status.status === "completed" ||
-            parsed.status.status === "failed" ||
-            parsed.status.status === "cancelled"
+            TERMINAL_STATUSES.has(parsed.status.status)
           ) {
             es.close();
             sseRef.current = null;
@@ -153,17 +230,39 @@ export function useUpscalePreviewSession({
       es.onerror = () => {
         es.close();
         sseRef.current = null;
+        void syncSessionStatus();
       };
     },
-    [datasetId, item.id],
+    [applySessionUpdate, datasetId, item.id, syncSessionStatus],
   );
 
+  // Reset local preview state during render when switching items while modal is open.
+  const itemSyncKey = `${open ? "1" : "0"}:${datasetId}:${item.id}`;
+  const [prevItemSyncKey, setPrevItemSyncKey] = useState(itemSyncKey);
+  if (itemSyncKey !== prevItemSyncKey) {
+    setPrevItemSyncKey(itemSyncKey);
+    if (open) {
+      setSession(null);
+      setLeftSourceId("original");
+      setRightSourceId("original");
+      setSelectedApplyModel(null);
+      setHasEditedSelection(false);
+      setError(null);
+    }
+  }
+
+  // Load active session and runtime readiness whenever modal opens or item switches.
   useEffect(() => {
     if (!open) {
       closeStreams();
       return;
     }
     let active = true;
+    sseRef.current?.close();
+    sseRef.current = null;
+    activeSessionRef.current = null;
+    lastStatusRef.current = null;
+
     void Promise.all([
       api.getSystemInfo(),
       api.getMlRuntimeStatus(),
@@ -186,8 +285,9 @@ export function useUpscalePreviewSession({
             itemId: item.id,
             sessionId: existing.session_id,
           };
+          lastStatusRef.current = existing.status;
           setSession(existing);
-          setScale(existing.scale);
+          onManualScaleChangeRef.current(existing.scale);
           setSelectedModels((existing.candidates ?? []).map((c) => c.model as UpscaleModelId));
           setHasEditedSelection(true);
           if (existing.status === "running") {
@@ -196,18 +296,35 @@ export function useUpscalePreviewSession({
         }
       })
       .catch(() => {});
+
     return () => {
       active = false;
       closeStreams();
     };
   }, [open, datasetId, item.id, closeStreams, connectInstallStream, connectPreviewStream]);
 
+  // Safety heartbeat polling + focus/visibility resync while a preview run is in progress.
+  useEffect(() => {
+    if (!open || session?.status !== "running") return;
+    const handleResync = () => {
+      if (document.visibilityState === "hidden") return;
+      void syncSessionStatus();
+    };
+    const timer = window.setInterval(handleResync, 2000);
+    window.addEventListener("focus", handleResync);
+    document.addEventListener("visibilitychange", handleResync);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", handleResync);
+      document.removeEventListener("visibilitychange", handleResync);
+    };
+  }, [open, session?.status, syncSessionStatus]);
+
   const completedCandidates = useMemo(
     () => (session?.candidates ?? []).filter((c) => c.status === "completed"),
     [session],
   );
 
-  // Resolve valid Left / Right / Apply targets from completed candidates
   const completedSet = useMemo(
     () => new Set(completedCandidates.map((c) => c.model)),
     [completedCandidates],
@@ -253,9 +370,10 @@ export function useUpscalePreviewSession({
 
   const toggleModel = useCallback(
     (model: UpscaleModelId) => {
+      onActivePresetChange(null);
       setHasEditedSelection(true);
       setSelectedModels((prev) => {
-        const base = hasEditedSelection ? prev : [recommendedModel];
+        const base = hasEditedSelection ? prev : defaultModels;
         if (base.includes(model)) {
           return base.filter((m) => m !== model);
         }
@@ -263,8 +381,29 @@ export function useUpscalePreviewSession({
         return [...base, model];
       });
     },
-    [hasEditedSelection, recommendedModel],
+    [defaultModels, hasEditedSelection, onActivePresetChange],
   );
+
+  const applyPreset = useCallback(
+    (presetId: UpscaleTaskPresetId) => {
+      if (activePresetId === presetId) {
+        onActivePresetChange(null);
+        return;
+      }
+      const preset = UPSCALE_TASK_PRESETS.find((p) => p.id === presetId);
+      if (!preset) return;
+      onActivePresetChange(presetId);
+      onManualScaleChange(null);
+      setSelectedModels(pickPresetCompareModels(preset, visibleModels, 3));
+      setHasEditedSelection(true);
+    },
+    [activePresetId, onActivePresetChange, onManualScaleChange, visibleModels],
+  );
+
+  const resetSelectionToDefaults = useCallback(() => {
+    setHasEditedSelection(false);
+    setSelectedModels([]);
+  }, []);
 
   const startPreview = useCallback(async () => {
     if (effectiveSelectedModels.length === 0) return;
@@ -272,13 +411,14 @@ export function useUpscalePreviewSession({
     try {
       const started = await api.startUpscalePreview(datasetId, item.id, {
         models: effectiveSelectedModels,
-        scale,
+        scale: effectiveScale,
       });
       activeSessionRef.current = {
         datasetId,
         itemId: item.id,
         sessionId: started.session_id,
       };
+      lastStatusRef.current = started.status;
       if (!openRef.current) {
         return;
       }
@@ -290,7 +430,7 @@ export function useUpscalePreviewSession({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start upscale preview");
     }
-  }, [connectPreviewStream, datasetId, effectiveSelectedModels, item.id, scale]);
+  }, [connectPreviewStream, datasetId, effectiveScale, effectiveSelectedModels, item.id]);
 
   const stopPreview = useCallback(async () => {
     const active = activeSessionRef.current;
@@ -301,13 +441,14 @@ export function useUpscalePreviewSession({
         active.itemId,
         active.sessionId,
       );
-      setSession(stopped);
+      applySessionUpdate(stopped);
       sseRef.current?.close();
       sseRef.current = null;
+      notifyActiveJobsChanged();
     } catch {
       // ignore
     }
-  }, []);
+  }, [applySessionUpdate]);
 
   const closeModal = useCallback(() => {
     closeStreams();
@@ -319,6 +460,7 @@ export function useUpscalePreviewSession({
     sseRef.current = null;
     const active = activeSessionRef.current;
     activeSessionRef.current = null;
+    lastStatusRef.current = null;
     setSession(null);
     setLeftSourceId("original");
     setRightSourceId("original");
@@ -333,30 +475,44 @@ export function useUpscalePreviewSession({
     }
   }, []);
 
-  const applyCandidate = useCallback(async () => {
-    const active = activeSessionRef.current;
-    if (!active || !effectiveApplyModel || applying) return;
-    setApplying(true);
-    setError(null);
-    try {
-      const updated = await api.applyUpscalePreview(
-        active.datasetId,
-        active.itemId,
-        active.sessionId,
-        { model: effectiveApplyModel },
-      );
-      activeSessionRef.current = null;
-      sseRef.current?.close();
-      sseRef.current = null;
-      onItemUpdatedRef.current(updated);
-      onCompletedRef.current();
-      onCloseRef.current();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save upscaled image");
-    } finally {
-      setApplying(false);
-    }
-  }, [applying, effectiveApplyModel]);
+  const applyCandidate = useCallback(
+    async (opts?: { closeAfter?: boolean }): Promise<DatasetItem | null> => {
+      const closeAfter = opts?.closeAfter ?? true;
+      const active = activeSessionRef.current;
+      if (!active || !effectiveApplyModel || applying) return null;
+      setApplying(true);
+      setError(null);
+      try {
+        const updated = await api.applyUpscalePreview(
+          active.datasetId,
+          active.itemId,
+          active.sessionId,
+          { model: effectiveApplyModel },
+        );
+        activeSessionRef.current = null;
+        lastStatusRef.current = null;
+        sseRef.current?.close();
+        sseRef.current = null;
+        setSession(null);
+        setLeftSourceId("original");
+        setRightSourceId("original");
+        setSelectedApplyModel(null);
+        onItemUpdatedRef.current(updated);
+        onCompletedRef.current();
+        notifyProjectSummaryChanged(datasetId);
+        if (closeAfter) {
+          onCloseRef.current();
+        }
+        return updated;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to save upscaled image");
+        return null;
+      } finally {
+        setApplying(false);
+      }
+    },
+    [applying, datasetId, effectiveApplyModel],
+  );
 
   const handleInstallRuntime = useCallback(async () => {
     setError(null);
@@ -376,12 +532,15 @@ export function useUpscalePreviewSession({
   }, [effectiveLeftSourceId, effectiveRightSourceId]);
 
   return {
-    capabilities,
-    hideUnsupported,
     modelCapMap,
     selectedModels: effectiveSelectedModels,
     toggleModel,
-    scale,
+    applyPreset,
+    resetSelectionToDefaults,
+    scale: effectiveScale,
+    recommendedScale,
+    isAutoScale: manualScale === null,
+    healthEval,
     setScale,
     session,
     completedCandidates,
