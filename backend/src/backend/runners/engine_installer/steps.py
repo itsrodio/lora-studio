@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import os
 import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from backend.config import (
@@ -19,6 +20,14 @@ from backend.runners.engine_installer.inspection import (
     write_torch_constraints_file,
 )
 from backend.system.ml_runtime import format_exception, resolve_python_312_arg
+from backend.system.ml_runtime.pip_fallback import (
+    build_pip_bootstrap_cmd,
+    build_pip_deps_install_cmd,
+    build_pip_torch_install_cmd,
+    is_uv_invalid_entry_point_error,
+    should_prefer_pip_for_torch_install,
+    venv_has_pip,
+)
 from backend.system.schemas import GpuVendor
 
 if TYPE_CHECKING:
@@ -27,6 +36,29 @@ if TYPE_CHECKING:
 
 class _EngineInstallCancelledError(RuntimeError):
     pass
+
+
+def _ensure_venv_pip(
+    manager: TrainingEngineManager,
+    loop: asyncio.AbstractEventLoop,
+    uv_bin: str,
+    venv_dir: Path,
+    py_path: Path,
+    *,
+    stage: str,
+    start_pct: int,
+    end_pct: int,
+) -> None:
+    if venv_has_pip(venv_dir):
+        return
+    manager._run_cmd(
+        loop,
+        build_pip_bootstrap_cmd(uv_bin, py_path),
+        stage=stage,
+        step_msg="Bootstrapping pip inside ai-toolkit environment...",
+        start_pct=start_pct,
+        end_pct=end_pct,
+    )
 
 
 def run_engine_install_steps(
@@ -152,29 +184,88 @@ def run_engine_install_steps(
             rocm_version=rocm_version,
             gpu_architecture=gpu_architecture,
         )
+        torch_pkgs = ("torch", "torchvision", "torchaudio")
         torch_cmd = [
             uv_bin,
             "pip",
             "install",
             "--python",
             str(py_path),
-            "torch",
-            "torchvision",
-            "torchaudio",
+            *torch_pkgs,
         ]
         if torch_index:
             torch_cmd.extend(["--index-url", torch_index])
             if allow_prerelease:
                 torch_cmd.append("--prerelease=allow")
 
-        manager._run_cmd(
-            loop,
-            torch_cmd,
-            stage="installing_torch",
-            step_msg=f"Installing PyTorch ({torch_label})...",
-            start_pct=30,
-            end_pct=60,
+        pip_torch_cmd = build_pip_torch_install_cmd(
+            py_path,
+            torch_pkgs,
+            torch_index=torch_index,
+            allow_prerelease=allow_prerelease,
         )
+        if should_prefer_pip_for_torch_install(uv_bin, torch_index):
+            manager._append_log(
+                loop,
+                "[LoRA Studio] Using pip for PyTorch ROCm wheels "
+                "(uv >= 0.14 rejects rocm-sdk-core entry point 'amdclang++').",
+            )
+            _ensure_venv_pip(
+                manager,
+                loop,
+                uv_bin,
+                venv_dir,
+                py_path,
+                stage="installing_torch",
+                start_pct=30,
+                end_pct=34,
+            )
+            manager._run_cmd(
+                loop,
+                pip_torch_cmd,
+                stage="installing_torch",
+                step_msg=f"Installing PyTorch ({torch_label}) via pip...",
+                start_pct=34,
+                end_pct=60,
+            )
+        else:
+            try:
+                manager._run_cmd(
+                    loop,
+                    torch_cmd,
+                    stage="installing_torch",
+                    step_msg=f"Installing PyTorch ({torch_label})...",
+                    start_pct=30,
+                    end_pct=60,
+                )
+            except _EngineInstallCancelledError:
+                raise
+            except RuntimeError as exc:
+                if not is_uv_invalid_entry_point_error(exc):
+                    raise
+                manager._append_log(
+                    loop,
+                    "[LoRA Studio] uv rejected a wheel entry point name; "
+                    "retrying PyTorch install with pip...",
+                )
+                _ensure_venv_pip(
+                    manager,
+                    loop,
+                    uv_bin,
+                    venv_dir,
+                    py_path,
+                    stage="installing_torch",
+                    start_pct=34,
+                    end_pct=38,
+                )
+                manager._run_cmd(
+                    loop,
+                    pip_torch_cmd,
+                    stage="installing_torch",
+                    step_msg=f"Installing PyTorch ({torch_label}) via pip fallback...",
+                    start_pct=38,
+                    end_pct=60,
+                )
 
         # 4. Install ostris/ai-toolkit requirements.txt
         req_file = target_dir / "requirements.txt"
@@ -199,15 +290,53 @@ def run_engine_install_steps(
         deps_cmd.extend(["-r", str(req_file)])
 
         try:
-            manager._run_cmd(
-                loop,
-                deps_cmd,
-                stage="installing_deps",
-                step_msg="Installing ai-toolkit deps (diffusers, peft, quanto, bitsandbytes)...",
-                start_pct=60,
-                end_pct=94,
-                cwd=target_dir,
-            )
+            try:
+                manager._run_cmd(
+                    loop,
+                    deps_cmd,
+                    stage="installing_deps",
+                    step_msg=(
+                        "Installing ai-toolkit deps (diffusers, peft, quanto, bitsandbytes)..."
+                    ),
+                    start_pct=60,
+                    end_pct=94,
+                    cwd=target_dir,
+                )
+            except _EngineInstallCancelledError:
+                raise
+            except RuntimeError as exc:
+                if not is_uv_invalid_entry_point_error(exc):
+                    raise
+                manager._append_log(
+                    loop,
+                    "[LoRA Studio] uv rejected a wheel entry point name; "
+                    "retrying ai-toolkit deps install with pip...",
+                )
+                _ensure_venv_pip(
+                    manager,
+                    loop,
+                    uv_bin,
+                    venv_dir,
+                    py_path,
+                    stage="installing_deps",
+                    start_pct=62,
+                    end_pct=66,
+                )
+                pip_deps_cmd = build_pip_deps_install_cmd(
+                    py_path,
+                    requirements_file=req_file,
+                    torch_index=torch_index,
+                    constraints_file=constraints_file,
+                )
+                manager._run_cmd(
+                    loop,
+                    pip_deps_cmd,
+                    stage="installing_deps",
+                    step_msg="Installing ai-toolkit deps via pip fallback...",
+                    start_pct=66,
+                    end_pct=94,
+                    cwd=target_dir,
+                )
         finally:
             if constraints_file is not None:
                 with contextlib.suppress(OSError):

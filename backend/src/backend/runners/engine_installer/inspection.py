@@ -251,13 +251,18 @@ def _scan_venv_packages(venv_dir: Path) -> dict[str, str]:
 
 
 def write_torch_constraints_file(venv_dir: Path) -> Path | None:
-    """Write a uv constraints file pinning installed torch/torchvision/torchaudio versions."""
+    """Write a constraints file pinning installed torch and ROCm SDK package versions."""
     packages = _scan_venv_packages(venv_dir)
     lines: list[str] = []
     for pkg in ("torch", "torchvision", "torchaudio"):
         ver = packages.get(pkg)
         if ver and ver != "installed":
             lines.append(f"{pkg}=={ver}")
+    for pkg in sorted(packages):
+        if pkg == "rocm" or pkg.startswith("rocm-sdk-"):
+            ver = packages[pkg]
+            if ver and ver != "installed":
+                lines.append(f"{pkg}=={ver}")
     if not lines:
         return None
     constraints_path = venv_dir / ".lora-studio-torch-constraints.txt"
