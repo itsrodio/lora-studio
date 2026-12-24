@@ -52,6 +52,7 @@ class DatasetUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=500)
     trigger_word: str | None = Field(default=None, max_length=120)
     target_resolution: int | None = Field(default=None, ge=256, le=2048)
+    pinned: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -87,6 +88,8 @@ class DatasetSummary(BaseModel):
     run_count: int = 0
     artifact_count: int = 0
     active_run_count: int = 0
+    pinned: bool = False
+    pinned_at: str | None = None
     created_at: str
     updated_at: str
 

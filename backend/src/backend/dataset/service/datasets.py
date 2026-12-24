@@ -64,6 +64,8 @@ def _row_to_summary(row: sqlite3.Row) -> DatasetSummary:
         run_count=int(row["run_count"] or 0),
         artifact_count=int(row["artifact_count"] or 0),
         active_run_count=int(row["active_run_count"] or 0),
+        pinned=bool(row["pinned"]),
+        pinned_at=row["pinned_at"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -71,7 +73,10 @@ def _row_to_summary(row: sqlite3.Row) -> DatasetSummary:
 
 def list_datasets() -> list[DatasetSummary]:
     with get_conn() as conn:
-        rows = conn.execute(f"{_SUMMARY_SELECT_SQL} ORDER BY d.updated_at DESC").fetchall()
+        rows = conn.execute(
+            f"{_SUMMARY_SELECT_SQL} "
+            "ORDER BY d.pinned DESC, COALESCE(d.pinned_at, '') DESC, d.updated_at DESC"
+        ).fetchall()
 
     return [_row_to_summary(row) for row in rows]
 
@@ -115,12 +120,34 @@ def update_dataset(dataset_id: str, payload: DatasetUpdate) -> DatasetSummary | 
     existing = get_dataset(dataset_id)
     if existing is None:
         return None
+    has_content_changes = any(
+        value is not None
+        for value in (
+            payload.name,
+            payload.description,
+            payload.trigger_word,
+            payload.target_resolution,
+        )
+    )
     now = _now_iso()
+    next_updated_at = now if has_content_changes else existing.updated_at
+
+    if payload.pinned is None:
+        next_pinned = existing.pinned
+        next_pinned_at = existing.pinned_at
+    elif payload.pinned:
+        next_pinned = True
+        next_pinned_at = existing.pinned_at if existing.pinned and existing.pinned_at else now
+    else:
+        next_pinned = False
+        next_pinned_at = None
+
     with get_conn() as conn:
         conn.execute(
             """
             UPDATE datasets
-            SET name = ?, description = ?, trigger_word = ?, target_resolution = ?, updated_at = ?
+            SET name = ?, description = ?, trigger_word = ?, target_resolution = ?,
+                pinned = ?, pinned_at = ?, updated_at = ?
             WHERE id = ?
             """,
             (
@@ -140,7 +167,9 @@ def update_dataset(dataset_id: str, payload: DatasetUpdate) -> DatasetSummary | 
                     if payload.target_resolution is not None
                     else existing.target_resolution
                 ),
-                now,
+                int(next_pinned),
+                next_pinned_at,
+                next_updated_at,
                 dataset_id,
             ),
         )

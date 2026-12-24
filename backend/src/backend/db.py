@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS datasets (
     trigger_word TEXT NOT NULL DEFAULT '',
     target_resolution INTEGER NOT NULL DEFAULT 1024,
     modality TEXT NOT NULL DEFAULT 'image',
+    pinned INTEGER NOT NULL DEFAULT 0,
+    pinned_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -122,7 +124,11 @@ CREATE INDEX IF NOT EXISTS idx_indexed_models_source_path_id
 """
 
 
-_DATASET_MIGRATIONS: tuple[tuple[str, str], ...] = (("modality", "TEXT NOT NULL DEFAULT 'image'"),)
+_DATASET_MIGRATIONS: tuple[tuple[str, str], ...] = (
+    ("modality", "TEXT NOT NULL DEFAULT 'image'"),
+    ("pinned", "INTEGER NOT NULL DEFAULT 0"),
+    ("pinned_at", "TEXT"),
+)
 
 
 _DATASET_ITEM_MIGRATIONS: tuple[tuple[str, str], ...] = (
