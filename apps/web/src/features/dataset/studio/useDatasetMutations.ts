@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { TRANSFORM_SUCCESS_LABELS } from "@/features/dataset/studio/datasetStudioConstants";
 import {
@@ -13,6 +13,7 @@ import {
   type TagFrequency,
   type TagFrequencyMode,
 } from "@/lib/api";
+import { notifyProjectSummaryChanged } from "@/lib/jobs-events";
 import { projectRoute, type StudioRoute } from "@/lib/router";
 
 interface UseDatasetMutationsParams {
@@ -65,6 +66,29 @@ export function useDatasetMutations({
   navigateToDataset,
   onNavigateRoute,
 }: UseDatasetMutationsParams) {
+  const [pinningIds, setPinningIds] = useState<Set<string>>(() => new Set());
+  const pinningIdsRef = useRef<Set<string>>(new Set());
+
+  const handleTogglePinDataset = useCallback(
+    async (dataset: DatasetSummary) => {
+      if (pinningIdsRef.current.has(dataset.id)) return;
+      pinningIdsRef.current.add(dataset.id);
+      setPinningIds(new Set(pinningIdsRef.current));
+      try {
+        const updated = await api.updateDataset(dataset.id, { pinned: !dataset.pinned });
+        await loadDatasets();
+        notifyProjectSummaryChanged(dataset.id);
+        toast.success(updated.pinned ? `Pinned "${updated.name}"` : `Unpinned "${updated.name}"`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to update project pin state");
+      } finally {
+        pinningIdsRef.current.delete(dataset.id);
+        setPinningIds(new Set(pinningIdsRef.current));
+      }
+    },
+    [loadDatasets],
+  );
+
   const handleCreateDataset = async (payload: {
     name: string;
     trigger_word: string;
@@ -490,6 +514,8 @@ export function useDatasetMutations({
   };
 
   return {
+    pinningIds,
+    handleTogglePinDataset,
     handleCreateDataset,
     handleUpdateDataset,
     handleCompleteImportSetup,

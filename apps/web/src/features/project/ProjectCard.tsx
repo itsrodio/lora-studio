@@ -8,6 +8,8 @@ import {
   MoreHorizontal,
   PackageCheck,
   Pencil,
+  Pin,
+  PinOff,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -30,6 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ProjectStep } from "@/features/project/ProjectStepper";
 import { getProjectStatus } from "@/features/project/projectStatus";
 import type { DatasetSummary } from "@/lib/api";
@@ -42,6 +45,8 @@ interface ProjectCardProps {
   onEditProject: (project: DatasetSummary) => void;
   onDeleteProject: (project: DatasetSummary) => void;
   onOpenExportArchive: (projectId: string) => void;
+  onTogglePin: (project: DatasetSummary) => void;
+  isPinPending?: boolean;
 }
 
 const MINI_STAGE_LABELS = ["Data", "Prepare", "Train", "Export"] as const;
@@ -52,7 +57,10 @@ export function ProjectCard({
   onEditProject,
   onDeleteProject,
   onOpenExportArchive,
+  onTogglePin,
+  isPinPending = false,
 }: ProjectCardProps) {
+  const isPinned = Boolean(project.pinned);
   const activeItems = Math.max(0, project.item_count - project.excluded_count);
   const runCount = project.run_count ?? 0;
   const artifactCount = project.artifact_count ?? 0;
@@ -119,6 +127,10 @@ export function ProjectCard({
         Test &amp; Export
       </Item>
       <Separator />
+      <Item disabled={isPinPending} onClick={() => onTogglePin(project)}>
+        {isPinned ? <PinOff /> : <Pin />}
+        {isPinned ? "Unpin Project" : "Pin Project"}
+      </Item>
       <Item onClick={() => onEditProject(project)}>
         <Pencil />
         Edit Project Settings...
@@ -149,6 +161,7 @@ export function ProjectCard({
             size="sm"
             className={cn(
               "group relative transition focus-within:ring-2",
+              isPinned && "border-primary/35",
               modalityTheme.cardHoverClass,
             )}
           />
@@ -168,26 +181,56 @@ export function ProjectCard({
               {statusBadge}
             </div>
 
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={`Actions for ${project.name}`}
-                    title="Project actions"
-                    onClick={(e) => e.stopPropagation()}
-                    className="relative z-10 -mr-1 shrink-0 text-muted-foreground opacity-70 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
-                  />
-                }
-              >
-                <MoreHorizontal className="size-3.5" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                {renderMenuItems(DropdownMenuItem, DropdownMenuSeparator)}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <div className="relative z-10 -mr-1 flex shrink-0 items-center gap-0.5">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      disabled={isPinPending}
+                      aria-pressed={isPinned}
+                      aria-label={`Pin ${project.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onTogglePin(project);
+                      }}
+                      className={cn(
+                        "transition-opacity",
+                        isPinned
+                          ? "text-primary opacity-100 hover:text-primary"
+                          : "text-muted-foreground opacity-45 hover:text-foreground sm:opacity-0 sm:group-hover:opacity-75 focus-visible:opacity-100",
+                      )}
+                    />
+                  }
+                >
+                  <Pin className={cn("size-3.5", isPinned && "fill-current")} aria-hidden="true" />
+                </TooltipTrigger>
+                <TooltipContent>{isPinned ? "Unpin project" : "Pin project"}</TooltipContent>
+              </Tooltip>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`Actions for ${project.name}`}
+                      title="Project actions"
+                      onClick={(e) => e.stopPropagation()}
+                      className="shrink-0 text-muted-foreground opacity-70 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                    />
+                  }
+                >
+                  <MoreHorizontal className="size-3.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  {renderMenuItems(DropdownMenuItem, DropdownMenuSeparator)}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
 
           <div className="space-y-0.5">
