@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -53,6 +53,7 @@ interface AutotagFormFieldsProps {
   selectedQuantCap?: OptionCapability;
   promptStyle: AutotagStartRequest["prompt_style"];
   triggerWord: string;
+  projectHasTrigger: boolean;
   ignoreTraits: string;
   customPrompt: string;
   cleanVlmFiller: boolean;
@@ -101,6 +102,7 @@ export function AutotagFormFields({
   selectedQuantCap,
   promptStyle,
   triggerWord,
+  projectHasTrigger,
   ignoreTraits,
   customPrompt,
   cleanVlmFiller,
@@ -249,6 +251,11 @@ export function AutotagFormFields({
           placeholder="e.g. ohwx person"
           disabled={isRunning}
         />
+        {!projectHasTrigger && (
+          <FieldDescription className="text-[11px]">
+            Optional. Entering a trigger word here also saves it to project settings.
+          </FieldDescription>
+        )}
       </Field>
 
       <div className="flex flex-wrap items-center gap-4 text-xs">

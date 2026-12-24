@@ -31,6 +31,7 @@ import { useDatasetWorkerJob } from "@/hooks/useDatasetWorkerJob";
 import { useHardwareCapabilities } from "@/hooks/useHardwareCapabilities";
 import { type AutotagStartRequest, api, type DatasetItem, type QualitySpeedTier } from "@/lib/api";
 import { AutotagFormFields } from "./autotag/AutotagFormFields";
+import { persistMissingProjectTrigger } from "./persistProjectTrigger";
 import {
   AUTOTAG_TASK_PRESETS,
   type AutotagTaskPresetId,
@@ -300,6 +301,7 @@ export function AutotagModal({
         wd14_include_rating_tags: wd14IncludeRatingTags,
       });
       setJobStatus(status);
+      await persistMissingProjectTrigger(datasetId, defaultTriggerWord, triggerWord);
       if (status.status === "running") {
         onClose();
       } else {
@@ -387,6 +389,7 @@ export function AutotagModal({
             selectedQuantCap={resolved.selectedQuantCap}
             promptStyle={promptStyle}
             triggerWord={triggerWord}
+            projectHasTrigger={Boolean(defaultTriggerWord.trim())}
             ignoreTraits={ignoreTraits}
             customPrompt={customPrompt}
             cleanVlmFiller={cleanVlmFiller}
