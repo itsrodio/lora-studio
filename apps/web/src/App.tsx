@@ -35,6 +35,7 @@ import {
 import { isHeadlessWebRuntime, useBackendLifecycle } from "@/lib/backend-lifecycle";
 import { useTauriExternalLinks } from "@/lib/external-links";
 import { getGpuVendorTheme } from "@/lib/gpu-theme";
+import { PROJECT_SUMMARY_CHANGED_EVENT, type ProjectSummaryChangedDetail } from "@/lib/jobs-events";
 import { hadInitialLegacySystemRoute, projectRoute, useStudioRoute } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
 import { useAppUpdater } from "@/lib/updater";
@@ -153,6 +154,29 @@ export default function App() {
     isExportViewport,
     activeProject?.id,
   ]);
+
+  useEffect(() => {
+    if (backendStatus.state !== "ready") {
+      return;
+    }
+    const handleProjectSummaryChanged = (event: Event) => {
+      const detail = (event as CustomEvent<ProjectSummaryChangedDetail>).detail;
+      const changedProjectId = detail?.projectId;
+      void api
+        .listDatasets()
+        .then((list) => setProjects(list))
+        .catch(() => {
+          // ignore transient error
+        });
+      if (activeProjectId && (!changedProjectId || changedProjectId === activeProjectId)) {
+        void refreshActiveProject(activeProjectId);
+      }
+    };
+    window.addEventListener(PROJECT_SUMMARY_CHANGED_EVENT, handleProjectSummaryChanged);
+    return () => {
+      window.removeEventListener(PROJECT_SUMMARY_CHANGED_EVENT, handleProjectSummaryChanged);
+    };
+  }, [backendStatus.state, activeProjectId, refreshActiveProject]);
 
   useEffect(() => {
     if (route.view === "projects") {

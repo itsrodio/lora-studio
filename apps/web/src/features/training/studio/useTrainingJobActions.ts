@@ -10,6 +10,7 @@ import {
   type VramPreset,
   type YamlPreviewResponse,
 } from "@/lib/api";
+import { notifyActiveJobsChanged, notifyProjectSummaryChanged } from "@/lib/jobs-events";
 import { projectRoute, type StudioRoute } from "@/lib/router";
 import { buildFinalTrainingConfig, buildQuickFixResult } from "./trainingConfigHelpers";
 
@@ -148,6 +149,8 @@ export function useTrainingJobActions({
       );
       setJobs((prev) => [job, ...prev]);
       openMonitorJob(job.id);
+      notifyActiveJobsChanged();
+      notifyProjectSummaryChanged(projectId);
       toast.success(`Started training run "${job.name}"`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to launch training job";
@@ -168,6 +171,8 @@ export function useTrainingJobActions({
       if (selectedJobId === target.id) {
         openConfigureMode();
       }
+      notifyActiveJobsChanged();
+      notifyProjectSummaryChanged(projectId);
       toast.success(`Deleted training run "${target.name}"`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Cannot delete job";

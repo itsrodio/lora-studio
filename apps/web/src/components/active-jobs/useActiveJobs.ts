@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type ActiveTaskInfo, api } from "@/lib/api";
-import { ACTIVE_JOBS_CHANGED_EVENT } from "@/lib/jobs-events";
+import { ACTIVE_JOBS_CHANGED_EVENT, notifyProjectSummaryChanged } from "@/lib/jobs-events";
 import type { StudioRoute } from "@/lib/router";
 import { taskKindLabel } from "@/lib/task-utils";
 import {
@@ -24,6 +24,7 @@ export function useActiveJobs(
   const [stoppingKeys, setStoppingKeys] = useState<Set<string>>(() => new Set());
 
   const prevTasksRef = useRef<Map<string, ActiveTaskInfo>>(new Map());
+  const hasLoadedInitialRef = useRef(false);
   const manuallyStoppedRef = useRef<Set<string>>(new Set());
   const fetchSeqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -89,8 +90,10 @@ export function useActiveJobs(
       const nextMap = new Map(nextList.map((t) => [taskKey(t), t]));
 
       // Notify with actual outcome when a background job ends
+      let tasksChanged = false;
       for (const [key, prev] of prevTasksRef.current.entries()) {
         if (!nextMap.has(key)) {
+          tasksChanged = true;
           if (manuallyStoppedRef.current.has(key)) {
             manuallyStoppedRef.current.delete(key);
           } else {
@@ -98,9 +101,21 @@ export function useActiveJobs(
           }
         }
       }
+      if (hasLoadedInitialRef.current && !tasksChanged) {
+        for (const key of nextMap.keys()) {
+          if (!prevTasksRef.current.has(key)) {
+            tasksChanged = true;
+            break;
+          }
+        }
+      }
 
+      hasLoadedInitialRef.current = true;
       prevTasksRef.current = nextMap;
       setTasks(nextList);
+      if (tasksChanged) {
+        notifyProjectSummaryChanged();
+      }
     } catch {
       // ignore transient polling errors
     }
@@ -137,6 +152,7 @@ export function useActiveJobs(
       try {
         const message = await stopTaskByKind(task);
         toast.info(message);
+        notifyProjectSummaryChanged();
         await fetchTasks();
       } catch (err) {
         manuallyStoppedRef.current.delete(key);

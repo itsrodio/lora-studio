@@ -130,8 +130,9 @@ export function DatasetStudio({
     : null;
 
   useEffect(() => {
+    if (!isActiveTab) return;
     onActiveProjectChange?.(data.activeDataset);
-  }, [data.activeDataset, onActiveProjectChange]);
+  }, [isActiveTab, data.activeDataset, onActiveProjectChange]);
 
   useEffect(() => {
     onProjectsChange?.(data.datasets);
