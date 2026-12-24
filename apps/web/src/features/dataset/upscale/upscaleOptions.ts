@@ -207,6 +207,62 @@ function resolveItemHealthThreshold(
   return Math.min(threshold, bw, bh);
 }
 
+export function pickPresetCompareModels(
+  preset: UpscaleTaskPreset,
+  visibleModels: ReadonlyArray<{ value: UpscaleModelOption["value"] }>,
+  maxCount = 3,
+): UpscaleModelOption["value"][] {
+  const limit = Math.max(1, Math.min(4, maxCount));
+  const picked: UpscaleModelOption["value"][] = [];
+  for (const candidate of preset.preferredModels) {
+    if (picked.includes(candidate)) continue;
+    if (visibleModels.some((opt) => opt.value === candidate)) {
+      picked.push(candidate);
+      if (picked.length >= limit) break;
+    }
+  }
+  if (picked.length === 0 && visibleModels.length > 0) {
+    picked.push(visibleModels[0].value);
+  }
+  return picked;
+}
+
+export interface ItemUpscaleHealthEvaluation {
+  outWidth: number;
+  outHeight: number;
+  effectiveOutShortSide: number;
+  neededThreshold: number;
+  recommendedScale: 2 | 3 | 4;
+  passesHealthCheck: boolean;
+}
+
+export function evaluateItemUpscaleHealth(
+  item: DatasetItem,
+  scale: number,
+  threshold: number,
+  defaultThreshold: number,
+): ItemUpscaleHealthEvaluation {
+  const effectiveThreshold =
+    Number.isFinite(threshold) && threshold > 0 ? threshold : defaultThreshold;
+  const neededThreshold = resolveItemHealthThreshold(item, effectiveThreshold, defaultThreshold);
+  const recommendedScale = computeRecommendedUpscaleScale(
+    [item],
+    effectiveThreshold,
+    defaultThreshold,
+  );
+  const outWidth = item.width * scale;
+  const outHeight = item.height * scale;
+  const effectiveOutShortSide = Math.min(item.effective_width, item.effective_height) * scale;
+  return {
+    outWidth,
+    outHeight,
+    effectiveOutShortSide,
+    neededThreshold,
+    recommendedScale,
+    passesHealthCheck: effectiveOutShortSide >= neededThreshold,
+  };
+}
+
 export function computeRecommendedUpscaleScale(
   targetItems: DatasetItem[],
   threshold: number,

@@ -37,7 +37,7 @@ import {
   type TagFrequency,
   type UpscalePreviewSessionStatus,
 } from "@/lib/api";
-import { ACTIVE_JOBS_CHANGED_EVENT } from "@/lib/jobs-events";
+import { ACTIVE_JOBS_CHANGED_EVENT, PROJECT_SUMMARY_CHANGED_EVENT } from "@/lib/jobs-events";
 import type { DatasetViewMode } from "@/lib/router";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 
@@ -124,11 +124,30 @@ export function PhotoDetailView({
     };
     loadPreview();
     window.addEventListener(ACTIVE_JOBS_CHANGED_EVENT, loadPreview);
+    window.addEventListener(PROJECT_SUMMARY_CHANGED_EVENT, loadPreview);
     return () => {
       active = false;
       window.removeEventListener(ACTIVE_JOBS_CHANGED_EVENT, loadPreview);
+      window.removeEventListener(PROJECT_SUMMARY_CHANGED_EVENT, loadPreview);
     };
   }, [dataset.id, item.id, isExternalModalOpen]);
+
+  useEffect(() => {
+    if (activePreview?.status !== "running" || !isActiveTab || isExternalModalOpen) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      void api
+        .getActiveUpscalePreview(dataset.id, item.id)
+        .then((res) => {
+          if (active) setActivePreview(res);
+        })
+        .catch(() => {});
+    }, 2000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [activePreview?.status, dataset.id, isActiveTab, isExternalModalOpen, item.id]);
 
   const canCompareOriginal = Boolean(item.has_original_backup && item.original_url);
   const effectiveToolMode: "view" | "crop" | "compare" =

@@ -231,6 +231,7 @@ interface WorkerModalFooterProps {
   startLabel: string;
   runAgainLabel?: string;
   stopLabel: string;
+  className?: string;
   onClose: () => void;
   onStart: () => void;
   onStop: () => void;
@@ -245,6 +246,7 @@ export function WorkerModalFooter({
   startLabel,
   runAgainLabel = "Run Again",
   stopLabel,
+  className,
   onClose,
   onStart,
   onStop,
@@ -252,7 +254,7 @@ export function WorkerModalFooter({
   const actionDisabled = startDisabled || isStarting;
 
   return (
-    <DialogFooter>
+    <DialogFooter className={className}>
       {isRunning ? (
         <>
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>

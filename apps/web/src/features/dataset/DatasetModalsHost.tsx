@@ -17,11 +17,6 @@ const ExportDatasetModal = lazy(() =>
 const UpscaleModal = lazy(() =>
   import("@/features/dataset/UpscaleModal").then((m) => ({ default: m.UpscaleModal })),
 );
-const UpscaleCompareModal = lazy(() =>
-  import("@/features/dataset/upscale/UpscaleCompareModal").then((m) => ({
-    default: m.UpscaleCompareModal,
-  })),
-);
 const VideoSceneSplitModal = lazy(() =>
   import("@/features/dataset/video/VideoSceneSplitModal").then((m) => ({
     default: m.VideoSceneSplitModal,
@@ -68,7 +63,6 @@ interface DatasetModalsHostProps {
   onCloseVideoFps: () => void;
   onCloseVideoCaption: () => void;
   onOpenSettings?: (scope?: SettingsScope) => void;
-  onSwitchToSingleUpscale?: (itemId: string) => void;
   onItemUpdated: (item: DatasetItem) => void;
   onUpscaleItemUpdated: (item: DatasetItem) => void;
   onCompletedWithDatasets: () => void;
@@ -105,7 +99,6 @@ export function DatasetModalsHost({
   onCloseVideoFps,
   onCloseVideoCaption,
   onOpenSettings,
-  onSwitchToSingleUpscale,
   onItemUpdated,
   onUpscaleItemUpdated,
   onCompletedWithDatasets,
@@ -162,39 +155,24 @@ export function DatasetModalsHost({
         />
       )}
 
-      {upscaleOpen && singleUpscaleItem && (
-        <UpscaleCompareModal
-          key={`upscale-compare-${dataset.id}-${singleUpscaleItem.id}`}
-          open={upscaleOpen}
-          datasetId={dataset.id}
-          item={singleUpscaleItem}
-          imageRevision={imageRevisions?.[singleUpscaleItem.id] ?? 0}
-          onClose={onCloseUpscale}
-          onOpenSettings={onOpenSettings}
-          onItemUpdated={onUpscaleItemUpdated}
-          onCompleted={onCompletedContentsOnly}
-        />
-      )}
-
-      {upscaleOpen && !singleUpscaleItem && (
+      {upscaleOpen && (
         <UpscaleModal
-          key={`upscale-${dataset.id}`}
+          key={`upscale-${dataset.id}-${singleUpscaleItem?.id ?? "batch"}`}
           open={upscaleOpen}
           datasetId={dataset.id}
           items={items}
+          detailItem={detailItem}
+          imageRevisions={imageRevisions}
           defaultThreshold={analytics?.resolution.low_res_threshold ?? 768}
           lowResCount={analytics?.resolution.low_res_count ?? 0}
           selectedIds={upscaleOverrideIds ?? selectedIds}
           defaultOnlySelected={Boolean(upscaleOverrideIds && upscaleOverrideIds.length > 0)}
+          initialMode={singleUpscaleItem ? "compare" : "batch"}
+          initialCompareItemId={singleUpscaleItem?.id ?? sampleCompareItem?.id ?? null}
           onClose={onCloseUpscale}
           onOpenSettings={onOpenSettings}
-          onOpenSampleCompare={
-            sampleCompareItem && onSwitchToSingleUpscale
-              ? () => onSwitchToSingleUpscale(sampleCompareItem.id)
-              : undefined
-          }
           onItemUpdated={onUpscaleItemUpdated}
-          onCompleted={onCompletedContentsOnly}
+          onCompleted={onCompletedWithDatasets}
         />
       )}
 
