@@ -78,15 +78,21 @@ def test_semver_comparison_and_platform_detection() -> None:
 
 
 def test_validate_download_url_enforces_https_and_allowed_hosts() -> None:
+    from backend.system.updater.core import DEFAULT_MANIFEST_URL
+
+    assert (
+        DEFAULT_MANIFEST_URL
+        == "https://github.com/lora-studio/lora-studio/releases/latest/download/headless-latest.json"
+    )
     ok_url = (
-        "https://github.com/itsrodio/lora-studio/releases/download/v1.5.0/"
+        "https://github.com/lora-studio/lora-studio/releases/download/v1.5.0/"
         "lora-studio-headless-linux-x86_64.tar.gz"
     )
     assert validate_download_url(ok_url) == ok_url
 
     with pytest.raises(ValueError):
         validate_download_url(
-            "http://github.com/itsrodio/lora-studio/releases/download/v1.5.0/app.tar.gz"
+            "http://github.com/lora-studio/lora-studio/releases/download/v1.5.0/app.tar.gz"
         )
     with pytest.raises(ValueError):
         validate_download_url("https://evil.example/payload.tar.gz")
@@ -168,7 +174,7 @@ def test_sha256_verification_and_atomic_stage_install(
     installed_dir = stage_and_install_release(
         install_dir=install_dir,
         tag="v9.9.0",
-        download_url="https://github.com/itsrodio/lora-studio/releases/download/v9.9.0/app.tar.gz",
+        download_url="https://github.com/lora-studio/lora-studio/releases/download/v9.9.0/app.tar.gz",
         expected_sha256=digest,
         keep_previous=1,
     )
@@ -209,7 +215,7 @@ def test_headless_update_api_endpoints_and_restart_flag(
         "release_notes": "Headless self-update support",
         "platforms": {
             "linux-x86_64": {
-                "url": "https://github.com/itsrodio/lora-studio/releases/download/v9.9.0/lora-studio-headless-linux-x86_64.tar.gz",
+                "url": "https://github.com/lora-studio/lora-studio/releases/download/v9.9.0/lora-studio-headless-linux-x86_64.tar.gz",
                 "sha256": "a" * 64,
                 "size_bytes": 18_326_306,
             }
@@ -530,7 +536,7 @@ def test_release_info_endpoint_caches_validates_and_handles_errors(
         calls.append(req.full_url)
         return _FakeResponse(
             {
-                "html_url": "https://github.com/itsrodio/lora-studio/releases/tag/v1.7.0",
+                "html_url": "https://github.com/lora-studio/lora-studio/releases/tag/v1.7.0",
                 "published_at": "2026-12-20T20:36:32Z",
                 "body": "### 🚀 Features\n\n* **video:** add Video LoRA support",
                 "assets": [
@@ -547,7 +553,7 @@ def test_release_info_endpoint_caches_validates_and_handles_errors(
     body1 = resp1.json()
     assert body1["tag"] == "v1.7.0"
     assert body1["version"] == "1.7.0"
-    assert body1["html_url"] == "https://github.com/itsrodio/lora-studio/releases/tag/v1.7.0"
+    assert body1["html_url"] == "https://github.com/lora-studio/lora-studio/releases/tag/v1.7.0"
     assert "Video LoRA support" in body1["body"]
     if sys.platform.startswith("win"):
         assert body1["asset_name"] == "LoRA.Studio_1.7.0_x64-setup.exe"
@@ -556,7 +562,7 @@ def test_release_info_endpoint_caches_validates_and_handles_errors(
     # Second call should be served from TTL cache without a second network request
     resp2 = client.get("/api/system/update/release-info?tag=1.7.0&mode=desktop")
     assert resp2.status_code == 200
-    assert len(calls) == 1
+    assert calls == ["https://api.github.com/repos/lora-studio/lora-studio/releases/tags/v1.7.0"]
 
     # Invalid tags must return 400
     for bad_tag in ("../etc/passwd", "bad/tag", "v1.2"):

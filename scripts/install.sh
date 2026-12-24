@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="itsrodio/lora-studio"
+REPO="lora-studio/lora-studio"
 VERSION="${LORA_STUDIO_VERSION:-latest}"
 
 CUSTOM_INSTALL_DIR=0
