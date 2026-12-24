@@ -32,6 +32,8 @@ import {
   VIDEO_QUALITY_FILTER_OPTIONS,
   VIDEO_SORT_BY_OPTIONS,
 } from "@/features/dataset/studio/datasetStudioConstants";
+import { GalleryViewControls } from "../gallery/GalleryViewControls";
+import type { GalleryAspectMode, GalleryDisplayMode } from "../gallery/galleryTypes";
 
 interface DatasetSubbarProps {
   modality?: "image" | "video";
@@ -52,6 +54,12 @@ interface DatasetSubbarProps {
   onClearTagFilter: () => void;
   onClearAllFilters: () => void;
   onSortByChange: (value: string) => void;
+  tileSize: number;
+  onTileSizeChange: (size: number) => void;
+  displayMode: GalleryDisplayMode;
+  onDisplayModeChange: (mode: GalleryDisplayMode) => void;
+  aspectMode: GalleryAspectMode;
+  onAspectModeChange: (mode: GalleryAspectMode) => void;
 }
 
 export function DatasetSubbar({
@@ -73,6 +81,12 @@ export function DatasetSubbar({
   onClearTagFilter,
   onClearAllFilters,
   onSortByChange,
+  tileSize,
+  onTileSizeChange,
+  displayMode,
+  onDisplayModeChange,
+  aspectMode,
+  onAspectModeChange,
 }: DatasetSubbarProps) {
   const trimmedTrigger = triggerWord.trim();
   const isVideo = modality === "video";
@@ -264,6 +278,18 @@ export function DatasetSubbar({
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        <span className="h-4 w-px bg-border/70" aria-hidden="true" />
+
+        <GalleryViewControls
+          modality={modality}
+          tileSize={tileSize}
+          onTileSizeChange={onTileSizeChange}
+          displayMode={displayMode}
+          onDisplayModeChange={onDisplayModeChange}
+          aspectMode={aspectMode}
+          onAspectModeChange={onAspectModeChange}
+        />
       </div>
     </div>
   );

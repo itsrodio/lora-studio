@@ -3,6 +3,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { type PhotoOpenMode, VirtualGallery } from "@/features/dataset/VirtualGallery";
 import type {
+  GalleryAspectMode,
+  GalleryDisplayMode,
+} from "@/features/dataset/gallery/galleryTypes";
+import type {
   BucketDistributionResponse,
   DatasetAnalyticsResponse,
   DatasetItem,
@@ -59,6 +63,10 @@ interface DatasetViewportProps {
   onCleanVlmFiller: () => void;
   onRescanQuality: () => void;
   onFilterGallery: (filter: string) => void;
+  tileSize: number;
+  onTileSizeChange: (size: number) => void;
+  displayMode: GalleryDisplayMode;
+  aspectMode: GalleryAspectMode;
 }
 
 export function DatasetViewport({
@@ -102,6 +110,10 @@ export function DatasetViewport({
   onCleanVlmFiller,
   onRescanQuality,
   onFilterGallery,
+  tileSize,
+  onTileSizeChange,
+  displayMode,
+  aspectMode,
 }: DatasetViewportProps) {
   if (loadingItems && items.length === 0) {
     return (
@@ -142,6 +154,10 @@ export function DatasetViewport({
           importing={importing}
           hasActiveFilters={hasActiveFilters}
           onClearFilters={onClearFilters}
+          tileSize={tileSize}
+          onTileSizeChange={onTileSizeChange}
+          displayMode={displayMode}
+          aspectMode={aspectMode}
         />
       ) : (
         <ScrollArea className="h-full">

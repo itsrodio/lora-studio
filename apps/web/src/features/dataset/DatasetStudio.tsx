@@ -4,6 +4,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { DatasetInspector, type InspectorTab } from "@/features/dataset/DatasetInspector";
 import { DatasetModalsHost } from "@/features/dataset/DatasetModalsHost";
 import { VideoPreviewDialog } from "@/features/dataset/gallery/VideoPreviewDialog";
+import {
+  GALLERY_ASPECT_MODES,
+  GALLERY_DISPLAY_MODES,
+  GALLERY_TILE_SIZE_BOUNDS,
+  type GalleryAspectMode,
+  type GalleryDisplayMode,
+} from "@/features/dataset/gallery/galleryTypes";
 import { ExtractKeyframesDialog } from "@/features/dataset/video/ExtractKeyframesDialog";
 import {
   DatasetConfirmDialogs,
@@ -26,7 +33,13 @@ import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { useMediaQuery } from "@/hooks/use-mobile";
 import type { DatasetItem, DatasetSummary } from "@/lib/api";
 import { type DatasetViewMode, projectRoute, type StudioRoute } from "@/lib/router";
-import { readStoredEnum, UI_STORAGE_KEYS } from "@/lib/ui-state";
+import {
+  readStoredEnum,
+  readStoredNumber,
+  UI_STORAGE_KEYS,
+  writeStoredNumber,
+  writeStoredString,
+} from "@/lib/ui-state";
 import { useSyncedResizablePanel } from "@/lib/workspace-layout";
 
 interface DatasetStudioProps {
@@ -67,6 +80,44 @@ export function DatasetStudio({
   const [inspectorSheetOpen, setInspectorSheetOpen] = useState(false);
   const [previewVideoItem, setPreviewVideoItem] = useState<DatasetItem | null>(null);
   const [keyframesItem, setKeyframesItem] = useState<DatasetItem | null>(null);
+  const [galleryDisplayMode, setGalleryDisplayMode] = useState<GalleryDisplayMode>(() =>
+    readStoredEnum(UI_STORAGE_KEYS.galleryDisplayMode, GALLERY_DISPLAY_MODES, "caption"),
+  );
+  const [galleryAspectMode, setGalleryAspectMode] = useState<GalleryAspectMode>(() =>
+    readStoredEnum(UI_STORAGE_KEYS.galleryAspectMode, GALLERY_ASPECT_MODES, "square"),
+  );
+  const [imageTileSize, setImageTileSize] = useState<number>(() =>
+    readStoredNumber(
+      UI_STORAGE_KEYS.galleryTileSizeImage,
+      GALLERY_TILE_SIZE_BOUNDS.image.min,
+      GALLERY_TILE_SIZE_BOUNDS.image.max,
+      GALLERY_TILE_SIZE_BOUNDS.image.default,
+    ),
+  );
+  const [videoTileSize, setVideoTileSize] = useState<number>(() =>
+    readStoredNumber(
+      UI_STORAGE_KEYS.galleryTileSizeVideo,
+      GALLERY_TILE_SIZE_BOUNDS.video.min,
+      GALLERY_TILE_SIZE_BOUNDS.video.max,
+      GALLERY_TILE_SIZE_BOUNDS.video.default,
+    ),
+  );
+
+  useEffect(() => {
+    writeStoredString(UI_STORAGE_KEYS.galleryDisplayMode, galleryDisplayMode);
+  }, [galleryDisplayMode]);
+
+  useEffect(() => {
+    writeStoredString(UI_STORAGE_KEYS.galleryAspectMode, galleryAspectMode);
+  }, [galleryAspectMode]);
+
+  useEffect(() => {
+    writeStoredNumber(UI_STORAGE_KEYS.galleryTileSizeImage, imageTileSize);
+  }, [imageTileSize]);
+
+  useEffect(() => {
+    writeStoredNumber(UI_STORAGE_KEYS.galleryTileSizeVideo, videoTileSize);
+  }, [videoTileSize]);
 
   const isGalleryView = !routeItemId;
   const onPruneSelectionRef = useRef<((validIds: Set<string>) => void) | null>(null);
@@ -381,6 +432,10 @@ export function DatasetStudio({
     />
   ) : null;
 
+  const activeModality = data.activeDataset?.modality ?? "image";
+  const currentTileSize = activeModality === "video" ? videoTileSize : imageTileSize;
+  const setCurrentTileSize = activeModality === "video" ? setVideoTileSize : setImageTileSize;
+
   const workspaceMain = (
     <section
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
@@ -472,6 +527,12 @@ export function DatasetStudio({
               onClearTagFilter={() => data.setActiveTagFilter(null)}
               onClearAllFilters={() => data.resetFilters(true)}
               onSortByChange={data.setSortBy}
+              tileSize={currentTileSize}
+              onTileSizeChange={setCurrentTileSize}
+              displayMode={galleryDisplayMode}
+              onDisplayModeChange={setGalleryDisplayMode}
+              aspectMode={galleryAspectMode}
+              onAspectModeChange={setGalleryAspectMode}
             />
           )}
 
@@ -531,6 +592,10 @@ export function DatasetStudio({
             }
             onRescanQuality={() => void mutations.handleRescanQuality()}
             onFilterGallery={handleFilterGallery}
+            tileSize={currentTileSize}
+            onTileSizeChange={setCurrentTileSize}
+            displayMode={galleryDisplayMode}
+            aspectMode={galleryAspectMode}
           />
         </>
       )}
