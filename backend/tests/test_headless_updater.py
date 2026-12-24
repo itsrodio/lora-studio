@@ -305,10 +305,19 @@ def test_install_script_and_release_workflow_support_headless_self_update() -> N
 
     release_yml = _REPO_ROOT / ".github" / "workflows" / "release.yml"
     workflow = yaml.safe_load(release_yml.read_text(encoding="utf-8"))
+    desktop_job = workflow["jobs"]["build-desktop"]
+    desktop_build_step = next(
+        step
+        for step in desktop_job["steps"]
+        if step.get("name") == "Build & upload Tauri installers"
+    )
+    assert "releaseBody" in desktop_build_step["with"]
     headless_job = workflow["jobs"]["build-headless"]
     steps_text = "\n".join(str(step.get("run", "")) for step in headless_job["steps"])
     assert "headless-latest.json" in steps_text
     assert "sha256" in steps_text
+    assert "size_bytes" in steps_text
+    assert "release_notes" in steps_text
 
 
 def test_install_script_cli_ui_and_no_color_support() -> None:

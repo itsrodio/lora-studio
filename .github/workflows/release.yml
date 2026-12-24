@@ -150,6 +150,13 @@ jobs:
             ID=$(gh release view "$TAG_NAME" --json databaseId --jq '.databaseId')
             echo "release_id=$ID" >> "$GITHUB_OUTPUT"
           fi
+          BODY=$(gh release view "$TAG_NAME" --json body --jq '.body' 2>/dev/null || true)
+          DELIM="EOF_RELEASE_BODY_$(openssl rand -hex 8)"
+          {
+            echo "release_body<<${DELIM}"
+            printf '%s\n' "$BODY"
+            echo "${DELIM}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build & upload Tauri installers
         uses: tauri-apps/tauri-action@v1
@@ -161,6 +168,7 @@ jobs:
           projectPath: apps/desktop
           tauriScript: pnpm exec tauri
           releaseId: ${{ steps.resolve_release.outputs.release_id }}
+          releaseBody: ${{ steps.resolve_release.outputs.release_body }}
           uploadUpdaterJson: true
           args: --config tauri.bundle-uv.conf.json ${{ matrix.args }}
 
@@ -204,6 +212,8 @@ jobs:
         run: pnpm run build:web
 
       - name: Package headless tar.gz bundles
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for ARCH in x86_64 aarch64; do
             STAGE="headless-stage-${ARCH}"
@@ -225,6 +235,7 @@ jobs:
             tar -czf "lora-studio-headless-linux-${ARCH}.tar.gz" -C "$STAGE" .
           done
 
+          export RELEASE_NOTES="$(gh release view "$TAG_NAME" --json body --jq '.body' 2>/dev/null || true)"
           python3 - <<'PY'
           import datetime
           import hashlib
@@ -235,13 +246,16 @@ jobs:
           tag = os.environ["TAG_NAME"]
           repo = os.environ["GITHUB_REPOSITORY"]
           version = tag.lstrip("vV")
+          notes = os.environ.get("RELEASE_NOTES", "").strip()
           platforms = {}
           for arch in ("x86_64", "aarch64"):
               filename = f"lora-studio-headless-linux-{arch}.tar.gz"
-              digest = hashlib.sha256(Path(filename).read_bytes()).hexdigest()
+              file_bytes = Path(filename).read_bytes()
+              digest = hashlib.sha256(file_bytes).hexdigest()
               platforms[f"linux-{arch}"] = {
                   "url": f"https://github.com/{repo}/releases/download/{tag}/{filename}",
                   "sha256": digest,
+                  "size_bytes": len(file_bytes),
               }
           manifest = {
               "version": version,
@@ -249,6 +263,8 @@ jobs:
               "published_at": datetime.datetime.now(datetime.UTC).isoformat(),
               "platforms": platforms,
           }
+          if notes:
+              manifest["release_notes"] = notes
           Path("headless-latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           PY
 
