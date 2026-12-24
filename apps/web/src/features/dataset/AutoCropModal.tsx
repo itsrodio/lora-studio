@@ -1,5 +1,7 @@
+import { cn } from "cn";
 import { Crop } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -235,6 +237,7 @@ export function AutoCropModal({
     }
   };
 
+  const imageTheme = getModalityTheme("image");
   const isRunning = jobStatus?.status === "running";
   const isEmptyJobStatus = jobStatus?.status === "completed" && jobStatus.total === 0;
   const isCompleted = jobStatus?.status === "completed" && jobStatus.total > 0;
@@ -248,7 +251,7 @@ export function AutoCropModal({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Crop className="size-4 text-primary" />
+            <Crop className={cn("size-4", imageTheme.iconClass)} />
             Smart Auto-Crop
           </DialogTitle>
           <DialogDescription>
@@ -403,7 +406,10 @@ export function AutoCropModal({
           )}
 
           {jobStatus && jobStatus.status !== "idle" && !(isEmptyJobStatus && noMatchingTargets) && (
-            <WorkerJobProgressCard jobStatus={jobStatus} />
+            <WorkerJobProgressCard
+              jobStatus={jobStatus}
+              runningIndicatorClass={imageTheme.progressIndicatorClass}
+            />
           )}
 
           {error && (

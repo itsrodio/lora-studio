@@ -1,4 +1,5 @@
 import { ArrowLeft, Check, ChevronDown, FileCode2, Flame, Play, Plus } from "lucide-react";
+import { ModalityBadge } from "@/components/ModalityBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +21,7 @@ import type {
   TrainingPresetsResponse,
 } from "@/lib/api";
 import { formatGb } from "@/lib/format";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { statusDotClass } from "./trainingConfigHelpers";
 
 interface TrainingWorkspaceToolbarProps {
@@ -51,7 +53,8 @@ export function TrainingWorkspaceToolbar({
   onSelectJob,
   onPreviewYaml,
 }: TrainingWorkspaceToolbarProps) {
-  const newRunLabel = modality === "video" ? "New Video LoRA Run" : "New Photo LoRA Run";
+  const modalityTheme = getModalityTheme(modality);
+  const newRunLabel = `New ${modalityTheme.label} Run`;
 
   return (
     <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/80 px-3 sm:px-4">
@@ -157,6 +160,7 @@ export function TrainingWorkspaceToolbar({
             </DropdownMenuContent>
           </DropdownMenu>
         </h1>
+        <ModalityBadge modality={modality} className="hidden sm:inline-flex" />
         {isMonitorMode && selectedJob ? (
           <Badge
             variant={selectedJob.status === "failed" ? "destructive" : "secondary"}

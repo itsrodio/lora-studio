@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ModalityBadge } from "@/components/ModalityBadge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -269,8 +270,9 @@ export function EditDatasetDialog({
     <Dialog open={Boolean(dataset)} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>
-            {isImportSetup ? "Complete Collection Setup" : "Edit Dataset Collection"}
+          <DialogTitle className="flex flex-wrap items-center gap-2">
+            <span>{isImportSetup ? "Complete Collection Setup" : "Edit Dataset Collection"}</span>
+            {dataset && <ModalityBadge modality={dataset.modality} />}
           </DialogTitle>
           <DialogDescription>
             {importSetup

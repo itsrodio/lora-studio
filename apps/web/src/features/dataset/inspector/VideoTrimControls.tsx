@@ -1,5 +1,7 @@
+import { cn } from "cn";
 import { Repeat, RotateCcw, Scissors } from "lucide-react";
 import { type RefObject, useState } from "react";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
@@ -178,7 +180,10 @@ export function VideoTrimControls({
     <div className="space-y-2.5 rounded-lg border border-border/70 bg-muted/20 p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-medium">
-          <Scissors className="size-3.5 text-violet-500" aria-hidden="true" />
+          <Scissors
+            className={cn("size-3.5", getModalityTheme("video").iconClass)}
+            aria-hidden="true"
+          />
           <span>Trim Range</span>
         </div>
         <Button

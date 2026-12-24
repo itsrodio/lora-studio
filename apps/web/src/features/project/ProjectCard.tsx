@@ -3,10 +3,8 @@ import {
   CheckCircle2,
   Copy,
   Download,
-  Film,
   Flame,
   FolderOpen,
-  Image,
   MoreHorizontal,
   PackageCheck,
   Pencil,
@@ -14,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ModalityBadge } from "@/components/ModalityBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +34,7 @@ import type { ProjectStep } from "@/features/project/ProjectStepper";
 import { getProjectStatus } from "@/features/project/projectStatus";
 import type { DatasetSummary } from "@/lib/api";
 import { formatRelativeDate } from "@/lib/format";
+import { getModalityTheme } from "@/lib/modality-theme";
 
 interface ProjectCardProps {
   project: DatasetSummary;
@@ -64,6 +64,7 @@ export function ProjectCard({
   const hasTrigger = project.trigger_word.trim().length > 0;
   const updatedLabel = formatRelativeDate(project.updated_at);
   const status = getProjectStatus(project);
+  const modalityTheme = getModalityTheme(project.modality);
 
   const handleCopyTrigger = () => {
     void navigator.clipboard.writeText(project.trigger_word);
@@ -146,7 +147,10 @@ export function ProjectCard({
         render={
           <Card
             size="sm"
-            className="group relative transition focus-within:ring-2 focus-within:ring-primary hover:border-primary/50 hover:bg-accent/40"
+            className={cn(
+              "group relative transition focus-within:ring-2",
+              modalityTheme.cardHoverClass,
+            )}
           />
         }
       >
@@ -160,20 +164,7 @@ export function ProjectCard({
         <CardHeader className="space-y-2 pb-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
-              {project.modality === "video" ? (
-                <Badge
-                  variant="outline"
-                  className="h-5 gap-1 border-violet-500/35 bg-violet-500/10 px-1.5 text-[10px] text-violet-700 dark:text-violet-300"
-                >
-                  <Film className="size-2.5" aria-hidden="true" />
-                  Video LoRA
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
-                  <Image className="size-2.5" aria-hidden="true" />
-                  Image LoRA
-                </Badge>
-              )}
+              <ModalityBadge modality={project.modality} />
               {statusBadge}
             </div>
 
@@ -200,7 +191,9 @@ export function ProjectCard({
           </div>
 
           <div className="space-y-0.5">
-            <CardTitle className="min-w-0 truncate text-sm group-hover:text-primary">
+            <CardTitle
+              className={cn("min-w-0 truncate text-sm", modalityTheme.cardTitleHoverClass)}
+            >
               {project.name}
             </CardTitle>
             {project.description ? (
@@ -247,8 +240,8 @@ export function ProjectCard({
 
           <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums text-muted-foreground">
             <span>
-              {project.item_count} {project.modality === "video" ? "clips" : "img"} ·{" "}
-              {project.tagged_count} captioned · {runCount} runs
+              {project.item_count} {modalityTheme.itemUnitShort} · {project.tagged_count} captioned
+              · {runCount} runs
             </span>
             {hasTrigger ? (
               <Badge variant="secondary" className="h-4.5 max-w-28 truncate px-1.5 text-[10px]">

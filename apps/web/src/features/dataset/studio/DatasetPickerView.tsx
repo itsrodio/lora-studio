@@ -167,8 +167,8 @@ export function DatasetPickerView({
               </EmptyMedia>
               <EmptyTitle className="text-lg">Welcome to LoRA Studio</EmptyTitle>
               <EmptyDescription>
-                Create your first Image LoRA project to curate images, prepare captions, train
-                weights, and export checkpoints in one guided workspace.
+                Create your first LoRA project to curate datasets, prepare captions, train weights,
+                and export checkpoints in one guided workspace.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>

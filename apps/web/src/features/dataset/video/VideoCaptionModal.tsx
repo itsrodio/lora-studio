@@ -1,5 +1,7 @@
+import { cn } from "cn";
 import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { QualitySpeedControl } from "@/components/QualitySpeedControl";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -202,7 +204,13 @@ export function VideoCaptionModal({
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Video Captioning Worker</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <Sparkles
+              className={cn("size-4", getModalityTheme("video").iconClass)}
+              aria-hidden="true"
+            />
+            Video Captioning Worker
+          </DialogTitle>
           <DialogDescription>
             Samples ordered frames from each clip and captions subject, scene, and motion in an
             isolated subprocess.
@@ -368,7 +376,7 @@ export function VideoCaptionModal({
           {jobStatus && jobStatus.status !== "idle" && (
             <WorkerJobProgressCard
               jobStatus={jobStatus}
-              runningIndicatorClass="[&_[data-slot=progress-indicator]]:bg-sky-500"
+              runningIndicatorClass={getModalityTheme("video").progressIndicatorClass}
               onOpenSettings={onOpenSettings ? () => onOpenSettings("huggingface") : undefined}
             />
           )}

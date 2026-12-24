@@ -1,4 +1,6 @@
+import { cn } from "cn";
 import { Images, Scissors } from "lucide-react";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,7 +50,12 @@ export function VideoPreviewDialog({
                 {formatDurationSec(item.effective_duration_sec ?? item.duration_sec)}
               </Badge>
               {item.is_trimmed && (
-                <Badge className="h-5 gap-1 border-0 bg-violet-600/85 px-1.5 text-[10px] tabular-nums text-white">
+                <Badge
+                  className={cn(
+                    "h-5 gap-1 px-1.5 text-[10px] tabular-nums",
+                    getModalityTheme("video").solidBadgeClass,
+                  )}
+                >
                   <Scissors className="size-2.5" aria-hidden="true" />
                   Trim: {formatDurationSec(item.trim_start_sec ?? 0)}–
                   {formatDurationSec(item.trim_end_sec ?? item.duration_sec)}

@@ -1,4 +1,5 @@
-import { Check, ChevronDown, ChevronRight, Film, FolderKanban, Image } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FolderKanban } from "lucide-react";
+import { ModalityIcon } from "@/components/ModalityBadge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,11 +55,7 @@ export function ProjectHeaderBreadcrumb({
             />
           }
         >
-          {activeProject?.modality === "video" ? (
-            <Film className="size-3.5 shrink-0 text-violet-500" aria-hidden="true" />
-          ) : (
-            <Image className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-          )}
+          <ModalityIcon modality={activeProject?.modality} className="size-3.5 shrink-0" />
           <span className="truncate">{displayName}</span>
           <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden="true" />
         </DropdownMenuTrigger>
@@ -74,11 +71,7 @@ export function ProjectHeaderBreadcrumb({
                   className="flex items-center justify-between gap-2 text-xs"
                 >
                   <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                    {project.modality === "video" ? (
-                      <Film className="size-3 shrink-0 text-violet-500" aria-hidden="true" />
-                    ) : (
-                      <Image className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    )}
+                    <ModalityIcon modality={project.modality} className="size-3 shrink-0" />
                     <span className={`min-w-0 truncate ${active ? "font-semibold" : ""}`}>
                       {project.name}
                     </span>

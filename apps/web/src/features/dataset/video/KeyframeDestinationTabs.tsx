@@ -1,4 +1,5 @@
-import { Download, FolderOutput, Images } from "lucide-react";
+import { Download, FolderOutput } from "lucide-react";
+import { ModalityIcon } from "@/components/ModalityBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -74,7 +75,7 @@ export function KeyframeDestinationTabs({
     >
       <TabsList className="grid w-full grid-cols-2">
         <TabsTrigger value="project" className="text-xs">
-          <Images className="size-3.5" />
+          <ModalityIcon modality="image" className="size-3.5" />
           Image LoRA Project
         </TabsTrigger>
         <TabsTrigger value="export" className="text-xs">

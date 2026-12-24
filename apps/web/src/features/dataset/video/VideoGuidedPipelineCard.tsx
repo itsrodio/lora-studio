@@ -1,4 +1,5 @@
 import { CheckCircle2, Gauge, Scissors, Sparkles } from "lucide-react";
+import { ModalityBadge } from "@/components/ModalityBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,7 +31,8 @@ export function VideoGuidedPipelineCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <Sparkles className="size-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="text-sm font-semibold text-foreground">Video Prepare Pipeline</span>
+            <span className="text-sm font-semibold text-foreground">Prepare Pipeline</span>
+            <ModalityBadge modality="video" short />
             <Badge
               variant="secondary"
               className={

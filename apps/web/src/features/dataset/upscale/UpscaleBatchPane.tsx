@@ -37,6 +37,7 @@ import { WorkerTaskPresets } from "@/features/dataset/WorkerTaskPresets";
 import type { WorkerJobStatus } from "@/hooks/useDatasetWorkerJob";
 import type { SettingsScope } from "@/features/settings/SettingsModal";
 import type { RuntimeInstallStatus } from "@/lib/api";
+import { getModalityTheme } from "@/lib/modality-theme";
 
 interface UpscaleBatchPaneProps {
   shared: ReturnType<typeof useUpscaleSharedSettings>;
@@ -101,6 +102,7 @@ export function UpscaleBatchPane({
   onStart,
   onStop,
 }: UpscaleBatchPaneProps) {
+  const imageTheme = getModalityTheme("image");
   const effectiveScale = shared.manualScale ?? targets.recommendedScale;
   const selectedModelCap = shared.modelCapMap.get(shared.effectiveModel);
   const selectedModelOption = UPSCALE_MODELS.find((o) => o.value === shared.effectiveModel);
@@ -390,7 +392,10 @@ export function UpscaleBatchPane({
           {jobStatus &&
             jobStatus.status !== "idle" &&
             !(isEmptyJobStatus && targets.noMatchingTargets) && (
-              <WorkerJobProgressCard jobStatus={jobStatus} />
+              <WorkerJobProgressCard
+                jobStatus={jobStatus}
+                runningIndicatorClass={imageTheme.progressIndicatorClass}
+              />
             )}
 
           {error && (

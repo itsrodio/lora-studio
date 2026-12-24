@@ -1,4 +1,5 @@
 import { type ActiveTaskInfo, api } from "@/lib/api";
+import { getModalityTheme } from "@/lib/modality-theme";
 import { projectRoute, type StudioRoute } from "@/lib/router";
 
 export interface DatasetTaskAction {
@@ -94,21 +95,20 @@ export function taskStopTooltip(kind: ActiveTaskInfo["kind"]): string {
 
 export function progressBarClass(kind: ActiveTaskInfo["kind"], indeterminate: boolean): string {
   const pulse = indeterminate ? " animate-pulse" : "";
+  const imageBar = getModalityTheme("image").progressIndicatorClass;
+  const videoBar = getModalityTheme("video").progressIndicatorClass;
+
   switch (kind) {
     case "training":
       return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-orange-500${pulse}`;
     case "autotag":
-      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-sky-500${pulse}`;
     case "autocrop":
-      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-emerald-500${pulse}`;
     case "upscale":
-      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-violet-500${pulse}`;
+      return `[&_[data-slot=progress-track]]:h-1.5 ${imageBar}${pulse}`;
     case "video_split":
-      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-emerald-500${pulse}`;
     case "video_fps":
-      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-violet-500${pulse}`;
     case "video_caption":
-      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-sky-500${pulse}`;
+      return `[&_[data-slot=progress-track]]:h-1.5 ${videoBar}${pulse}`;
     case "runtime_install":
       return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-amber-500${pulse}`;
     case "engine_install":
