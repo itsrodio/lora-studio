@@ -1,6 +1,7 @@
 import { cn } from "cn";
-import { Download, Flame, Image, Package, PackageCheck, RefreshCw } from "lucide-react";
+import { Download, Flame, Package, PackageCheck, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { ModalityBadge } from "@/components/ModalityBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +33,7 @@ import {
   type TrainingJob,
 } from "@/lib/api";
 import { PROJECT_SUMMARY_CHANGED_EVENT, type ProjectSummaryChangedDetail } from "@/lib/jobs-events";
+import { getModalityTheme } from "@/lib/modality-theme";
 
 interface ProjectExportViewProps {
   projectId: string;
@@ -74,6 +76,7 @@ export function ProjectExportView({
   };
 
   const resolvedProject = project ?? loadedProject;
+  const modalityTheme = getModalityTheme(resolvedProject?.modality);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -154,10 +157,7 @@ export function ProjectExportView({
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg font-semibold tracking-tight">Test &amp; Export</h1>
-              <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]">
-                <Image className="size-3" aria-hidden="true" />
-                Image LoRA
-              </Badge>
+              <ModalityBadge modality={resolvedProject?.modality} />
               {resolvedProject?.trigger_word && (
                 <Badge variant="secondary" className="h-5 px-1.5 font-mono text-[10px]">
                   {resolvedProject.trigger_word}
@@ -326,7 +326,8 @@ export function ProjectExportView({
                   {resolvedProject?.name ?? "Project Dataset"}
                 </div>
                 <div className="text-[11px] tabular-nums text-muted-foreground">
-                  {activeCount} active images · {resolvedProject?.tagged_count ?? 0} captioned ·{" "}
+                  {activeCount} active {modalityTheme.itemUnitPlural} ·{" "}
+                  {resolvedProject?.tagged_count ?? 0} captioned ·{" "}
                   {resolvedProject?.target_resolution ?? 1024}px
                 </div>
               </div>
