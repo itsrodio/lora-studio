@@ -252,7 +252,7 @@ export function ImageCompareCanvas({
     return (
       <div
         ref={viewportRef}
-        className="relative grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-hidden bg-zinc-950/90 p-4 select-none"
+        className="relative grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-hidden bg-muted/55 p-4 select-none dark:bg-zinc-950/90"
         onWheel={handleWheel}
         onPointerMove={movePanDrag}
         onPointerUp={endPanDrag}
@@ -279,7 +279,7 @@ export function ImageCompareCanvas({
             <div
               key={key}
               ref={outerRef}
-              className="relative flex min-h-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-zinc-950/70"
+              className="relative flex min-h-0 items-center justify-center overflow-hidden rounded-lg border border-border/60 bg-muted/40 dark:border-white/10 dark:bg-zinc-950/70"
               onPointerDown={startPanDrag}
             >
               <div
@@ -287,7 +287,7 @@ export function ImageCompareCanvas({
                 onPointerMove={(e) =>
                   updateHoverMetrics(ref.current, outerRef.current, e.clientX, e.clientY)
                 }
-                className={`relative overflow-hidden rounded shadow-2xl transition-transform duration-75 motion-reduce:transition-none ${
+                className={`relative overflow-hidden rounded shadow-lg ring-1 ring-border/50 transition-transform duration-75 motion-reduce:transition-none dark:shadow-2xl dark:ring-white/10 ${
                   zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"
                 }`}
                 style={{
@@ -342,7 +342,7 @@ export function ImageCompareCanvas({
   return (
     <div
       ref={viewportRef}
-      className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950/90 p-4 select-none"
+      className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted/55 p-4 select-none dark:bg-zinc-950/90"
       onWheel={handleWheel}
       onPointerDown={startPanDrag}
       onPointerMove={movePanDrag}
@@ -378,7 +378,7 @@ export function ImageCompareCanvas({
           setDraggingSplit(false);
         }}
         onLostPointerCapture={() => setDraggingSplit(false)}
-        className={`relative overflow-hidden rounded shadow-2xl transition-transform duration-75 motion-reduce:transition-none ${
+        className={`relative overflow-hidden rounded shadow-lg ring-1 ring-border/50 transition-transform duration-75 motion-reduce:transition-none dark:shadow-2xl dark:ring-white/10 ${
           zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-ew-resize"
         }`}
         style={{

@@ -42,7 +42,7 @@ export function PhotoViewCanvas({
   return (
     <div
       ref={stageViewportRef}
-      className="group/stage relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950/85 p-4 select-none"
+      className="group/stage relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted/55 p-4 select-none dark:bg-zinc-950/85"
       onWheel={onWheel}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -51,7 +51,7 @@ export function PhotoViewCanvas({
     >
       <div
         onDoubleClick={onDoubleClick}
-        className={`relative overflow-hidden rounded shadow-2xl transition-transform duration-75 motion-reduce:transition-none ${
+        className={`relative overflow-hidden rounded shadow-lg ring-1 ring-border/50 transition-transform duration-75 motion-reduce:transition-none dark:shadow-2xl dark:ring-white/10 ${
           zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
         }`}
         style={{
