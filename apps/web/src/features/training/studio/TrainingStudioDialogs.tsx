@@ -17,8 +17,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { EditDatasetDialog } from "@/features/dataset/EditDatasetDialog";
 import { YamlCodeBlock } from "@/features/training/YamlCodeBlock";
-import type { TrainingJob, YamlPreviewResponse } from "@/lib/api";
+import type { DatasetSummary, DatasetUpdate, TrainingJob, YamlPreviewResponse } from "@/lib/api";
 
 interface TrainingStudioDialogsProps {
   yamlOpen: boolean;
@@ -27,6 +28,9 @@ interface TrainingStudioDialogsProps {
   deleteJobTarget: TrainingJob | null;
   onCloseDeleteDialog: () => void;
   onConfirmDeleteJob: () => void;
+  editDatasetTarget: DatasetSummary | null;
+  onCloseEditDataset: () => void;
+  onUpdateDataset: (datasetId: string, payload: DatasetUpdate) => Promise<void>;
 }
 
 export function TrainingStudioDialogs({
@@ -36,6 +40,9 @@ export function TrainingStudioDialogs({
   deleteJobTarget,
   onCloseDeleteDialog,
   onConfirmDeleteJob,
+  editDatasetTarget,
+  onCloseEditDataset,
+  onUpdateDataset,
 }: TrainingStudioDialogsProps) {
   return (
     <>
@@ -87,6 +94,13 @@ export function TrainingStudioDialogs({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <EditDatasetDialog
+        dataset={editDatasetTarget}
+        focusTrigger
+        onClose={onCloseEditDataset}
+        onUpdate={onUpdateDataset}
+      />
     </>
   );
 }

@@ -223,13 +223,13 @@ export function TrainingSamplesCard({
             />
             {config.trigger_word?.trim() ? (
               <FieldDescription className="text-[11px]">
-                Trigger word <code>{config.trigger_word.trim()}</code> is synced from the dataset
-                and automatically prepended to any prompt line that omits it.
+                Trigger word <code>{config.trigger_word.trim()}</code> is synced from project
+                settings and automatically prepended to any prompt line that omits it.
               </FieldDescription>
             ) : (
               <FieldDescription className="text-[11px]">
-                Set a Trigger Word above (or in your dataset) to include it in validation samples
-                automatically.
+                Set a project trigger word above (or in project settings) to include it in
+                validation samples automatically.
               </FieldDescription>
             )}
           </Field>

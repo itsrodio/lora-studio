@@ -43,6 +43,7 @@ export interface PendingImportSetup {
 interface EditDatasetDialogProps {
   dataset: DatasetSummary | null;
   importSetup?: PendingImportSetup | null;
+  focusTrigger?: boolean;
   onClose: () => void;
   onUpdate: (datasetId: string, payload: DatasetUpdate) => Promise<void>;
   onDiscardImport?: (datasetId: string) => Promise<void>;
@@ -51,6 +52,7 @@ interface EditDatasetDialogProps {
 interface EditDatasetFormProps {
   dataset: DatasetSummary;
   isImportSetup: boolean;
+  focusTrigger?: boolean;
   onClose: () => void;
   onUpdate: (datasetId: string, payload: DatasetUpdate) => Promise<void>;
   onDiscard?: () => Promise<void>;
@@ -61,6 +63,7 @@ interface EditDatasetFormProps {
 function EditDatasetForm({
   dataset,
   isImportSetup,
+  focusTrigger = false,
   onClose,
   onUpdate,
   onDiscard,
@@ -95,7 +98,8 @@ function EditDatasetForm({
   const canSave = Boolean(trimmedName) && !triggerError && !busy && (isImportSetup || hasChanges);
 
   const focusTriggerFirst =
-    isImportSetup && Boolean(dataset.name.trim()) && !dataset.trigger_word.trim();
+    Boolean(focusTrigger) ||
+    (isImportSetup && Boolean(dataset.name.trim()) && !dataset.trigger_word.trim());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,6 +242,7 @@ function EditDatasetForm({
 export function EditDatasetDialog({
   dataset,
   importSetup,
+  focusTrigger = false,
   onClose,
   onUpdate,
   onDiscardImport,
@@ -281,6 +286,7 @@ export function EditDatasetDialog({
             key={`${dataset.id}:${isImportSetup ? "import" : "edit"}`}
             dataset={dataset}
             isImportSetup={isImportSetup}
+            focusTrigger={focusTrigger}
             onClose={onClose}
             onUpdate={onUpdate}
             onDiscard={

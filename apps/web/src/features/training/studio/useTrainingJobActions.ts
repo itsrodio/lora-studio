@@ -16,6 +16,7 @@ import { buildFinalTrainingConfig, buildQuickFixResult } from "./trainingConfigH
 
 interface UseTrainingJobActionsParams {
   projectId: string;
+  projectTriggerWord: string;
   config: TrainingConfig;
   setConfig: Dispatch<SetStateAction<TrainingConfig>>;
   effectivePromptsText: string;
@@ -34,6 +35,7 @@ interface UseTrainingJobActionsParams {
 
 export function useTrainingJobActions({
   projectId,
+  projectTriggerWord,
   config,
   setConfig,
   effectivePromptsText,
@@ -59,6 +61,8 @@ export function useTrainingJobActions({
       appliedSmartDefaultRef.current = true;
       setConfig({
         ...sourceJob.config,
+        dataset_id: projectId,
+        trigger_word: projectTriggerWord,
         name:
           sourceJob.status === "completed" ? `${sourceJob.config.name}-v2` : sourceJob.config.name,
       });
@@ -67,7 +71,15 @@ export function useTrainingJobActions({
       openConfigureMode();
       toast.info(`Loaded configuration from "${sourceJob.name}"`);
     },
-    [appliedSmartDefaultRef, openConfigureMode, setConfig, setCustomPromptsText, setError],
+    [
+      appliedSmartDefaultRef,
+      openConfigureMode,
+      projectId,
+      projectTriggerWord,
+      setConfig,
+      setCustomPromptsText,
+      setError,
+    ],
   );
 
   const handleApplyQuickFix = useCallback(
@@ -79,19 +91,32 @@ export function useTrainingJobActions({
       }
       const next = buildQuickFixResult(sourceJob, fix, presetsData);
       if (next.presetId !== undefined) setActivePresetId(next.presetId);
-      setConfig(next.config);
+      setConfig({
+        ...next.config,
+        dataset_id: projectId,
+        trigger_word: projectTriggerWord,
+      });
       setCustomPromptsText((sourceJob.config.sample_prompts ?? []).join("\n"));
       setError(null);
       openConfigureMode();
       toast.success(next.message);
     },
-    [openConfigureMode, presetsData, setActivePresetId, setConfig, setCustomPromptsText, setError],
+    [
+      openConfigureMode,
+      presetsData,
+      projectId,
+      projectTriggerWord,
+      setActivePresetId,
+      setConfig,
+      setCustomPromptsText,
+      setError,
+    ],
   );
 
   const handlePreflightAction = useCallback(
     (action: NonNullable<TrainingPreflightCheck["action"]>) => {
       if (action === "open_dataset") {
-        onNavigateRoute(projectRoute(config.dataset_id || projectId, "prepare"));
+        onNavigateRoute(projectRoute(projectId, "prepare"));
       } else if (action === "switch_sdxl") {
         const sdxlMeta = (presetsData?.models ?? []).find((m) => m.id === "sdxl");
         setConfig((prev) => ({
@@ -119,7 +144,7 @@ export function useTrainingJobActions({
         toast.info("Click 'Install ai-toolkit' in the Training Engine banner above");
       }
     },
-    [applyPreset, config.dataset_id, onNavigateRoute, presetsData, projectId, setConfig],
+    [applyPreset, onNavigateRoute, presetsData, projectId, setConfig],
   );
 
   const handlePreviewYaml = async (effectiveConfig: TrainingConfig) => {
