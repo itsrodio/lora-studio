@@ -3,6 +3,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { type PhotoOpenMode, VirtualGallery } from "@/features/dataset/VirtualGallery";
 import type {
+  GalleryAspectMode,
+  GalleryDisplayMode,
+} from "@/features/dataset/gallery/galleryTypes";
+import type {
   BucketDistributionResponse,
   DatasetAnalyticsResponse,
   DatasetItem,
@@ -41,6 +45,7 @@ interface DatasetViewportProps {
   onResampleFps?: (itemIds: string[]) => void;
   onCaptionVideos?: (itemIds: string[]) => void;
   onToggleExclude: (item: DatasetItem) => void;
+  onToggleExcludeItems?: (itemIds: string[]) => void;
   onTransformImage: (id: string, req: ImageTransformRequest) => void;
   onAutotagItems: (ids: string[]) => void;
   onAutoCropItems: (ids: string[]) => void;
@@ -49,6 +54,8 @@ interface DatasetViewportProps {
   onDeleteItems: (ids: string[]) => void;
   onSelectAll: () => void;
   onClearSelection: () => void;
+  onSetSelection?: (ids: Set<string>, activeId: string | null) => void;
+  keyboardEnabled?: boolean;
   onRefresh: () => void;
   onSwitchToBuckets: () => void;
   onPickFiles: () => void;
@@ -59,6 +66,10 @@ interface DatasetViewportProps {
   onCleanVlmFiller: () => void;
   onRescanQuality: () => void;
   onFilterGallery: (filter: string) => void;
+  tileSize: number;
+  onTileSizeChange: (size: number) => void;
+  displayMode: GalleryDisplayMode;
+  aspectMode: GalleryAspectMode;
 }
 
 export function DatasetViewport({
@@ -84,6 +95,7 @@ export function DatasetViewport({
   onResampleFps,
   onCaptionVideos,
   onToggleExclude,
+  onToggleExcludeItems,
   onTransformImage,
   onAutotagItems,
   onAutoCropItems,
@@ -92,6 +104,8 @@ export function DatasetViewport({
   onDeleteItems,
   onSelectAll,
   onClearSelection,
+  onSetSelection,
+  keyboardEnabled = true,
   onRefresh,
   onSwitchToBuckets,
   onPickFiles,
@@ -102,6 +116,10 @@ export function DatasetViewport({
   onCleanVlmFiller,
   onRescanQuality,
   onFilterGallery,
+  tileSize,
+  onTileSizeChange,
+  displayMode,
+  aspectMode,
 }: DatasetViewportProps) {
   if (loadingItems && items.length === 0) {
     return (
@@ -127,6 +145,7 @@ export function DatasetViewport({
           onResampleFps={onResampleFps}
           onCaptionVideos={onCaptionVideos}
           onToggleExclude={onToggleExclude}
+          onToggleExcludeItems={onToggleExcludeItems}
           onTransformImage={onTransformImage}
           onAutotagItems={onAutotagItems}
           onAutoCropItems={onAutoCropItems}
@@ -135,6 +154,8 @@ export function DatasetViewport({
           onDeleteItems={onDeleteItems}
           onSelectAll={onSelectAll}
           onClearSelection={onClearSelection}
+          onSetSelection={onSetSelection}
+          keyboardEnabled={keyboardEnabled}
           onRefresh={onRefresh}
           onSwitchToBuckets={onSwitchToBuckets}
           onPickFiles={onPickFiles}
@@ -142,6 +163,10 @@ export function DatasetViewport({
           importing={importing}
           hasActiveFilters={hasActiveFilters}
           onClearFilters={onClearFilters}
+          tileSize={tileSize}
+          onTileSizeChange={onTileSizeChange}
+          displayMode={displayMode}
+          aspectMode={aspectMode}
         />
       ) : (
         <ScrollArea className="h-full">

@@ -17,6 +17,7 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
@@ -58,7 +59,7 @@ export function GalleryBackgroundMenuContent({
   onRefresh,
 }: GalleryBackgroundMenuProps) {
   return (
-    <ContextMenuContent className="w-52">
+    <ContextMenuContent className="w-56">
       {onPickFiles && (
         <ContextMenuItem disabled={importing} onClick={onPickFiles}>
           <FileArchive />
@@ -90,13 +91,14 @@ export function GalleryBackgroundMenuContent({
           onClick={onSelectAll}
         >
           <CheckSquare />
-          Select All ({itemsCount})
+          Select All ({itemsCount})<ContextMenuShortcut>Ctrl+A</ContextMenuShortcut>
         </ContextMenuItem>
       )}
       {onClearSelection && (
         <ContextMenuItem disabled={selectedCount === 0} onClick={onClearSelection}>
           <X />
           Clear Selection
+          <ContextMenuShortcut>Esc</ContextMenuShortcut>
         </ContextMenuItem>
       )}
       {(onSwitchToBuckets || onRefresh) && <ContextMenuSeparator />}

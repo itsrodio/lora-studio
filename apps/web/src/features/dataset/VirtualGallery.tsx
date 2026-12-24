@@ -8,6 +8,14 @@ import {
   GalleryFilteredEmptyState,
 } from "./gallery/GalleryBackgroundMenu";
 import { GalleryPhotoCard } from "./gallery/GalleryPhotoCard";
+import {
+  GALLERY_TILE_SIZE_BOUNDS,
+  type GalleryAspectMode,
+  type GalleryDisplayMode,
+  getGalleryFooterHeight,
+} from "./gallery/galleryTypes";
+import { useGalleryKeyboardNav } from "./gallery/useGalleryKeyboardNav";
+import { useRubberBandSelection } from "./gallery/useRubberBandSelection";
 import { VideoGalleryCard } from "./gallery/VideoGalleryCard";
 
 export type PhotoOpenMode = "view" | "crop";
@@ -25,6 +33,7 @@ interface VirtualGalleryProps {
   onResampleFps?: (itemIds: string[]) => void;
   onCaptionVideos?: (itemIds: string[]) => void;
   onToggleExclude?: (item: DatasetItem) => void;
+  onToggleExcludeItems?: (itemIds: string[]) => void;
   onTransformImage?: (itemId: string, req: ImageTransformRequest) => void;
   onAutotagItems?: (itemIds: string[]) => void;
   onAutoCropItems?: (itemIds: string[]) => void;
@@ -33,6 +42,8 @@ interface VirtualGalleryProps {
   onDeleteItems?: (itemIds: string[]) => void;
   onSelectAll?: () => void;
   onClearSelection?: () => void;
+  onSetSelection?: (ids: Set<string>, activeId: string | null) => void;
+  keyboardEnabled?: boolean;
   onRefresh?: () => void;
   onSwitchToBuckets?: () => void;
   onPickFiles?: () => void;
@@ -40,22 +51,19 @@ interface VirtualGalleryProps {
   importing?: boolean;
   hasActiveFilters?: boolean;
   onClearFilters?: () => void;
+  tileSize?: number;
+  onTileSizeChange?: (size: number) => void;
+  displayMode?: GalleryDisplayMode;
+  aspectMode?: GalleryAspectMode;
 }
 
-const GRID_GAP = 12;
-const CARD_FOOTER_HEIGHT = 64;
+const GRID_GAP = 14;
 
-function computeColumns(width: number, modality: "image" | "video"): number {
+function computeColumns(width: number, modality: "image" | "video", tileSize: number): number {
+  const maxCols = modality === "video" ? 6 : 10;
   if (width <= 0) return modality === "video" ? 2 : 3;
-  if (modality === "video") {
-    if (width < 480) return 1;
-    if (width < 760) return 2;
-    return Math.max(2, Math.min(6, Math.floor((width + GRID_GAP) / 260)));
-  }
-  if (width < 380) return 1;
-  if (width < 560) return 2;
-  // Aim for ~190–230px cards, scaling smoothly up to 8 columns on ultrawide displays
-  return Math.max(2, Math.min(8, Math.floor((width + GRID_GAP) / 205)));
+  if (width < 320) return 1;
+  return Math.max(1, Math.min(maxCols, Math.round((width + GRID_GAP) / (tileSize + GRID_GAP))));
 }
 
 export function VirtualGallery({
@@ -71,6 +79,7 @@ export function VirtualGallery({
   onResampleFps,
   onCaptionVideos,
   onToggleExclude,
+  onToggleExcludeItems,
   onTransformImage,
   onAutotagItems,
   onAutoCropItems,
@@ -79,6 +88,8 @@ export function VirtualGallery({
   onDeleteItems,
   onSelectAll,
   onClearSelection,
+  onSetSelection,
+  keyboardEnabled = true,
   onRefresh,
   onSwitchToBuckets,
   onPickFiles,
@@ -86,8 +97,14 @@ export function VirtualGallery({
   importing = false,
   hasActiveFilters = false,
   onClearFilters,
+  tileSize,
+  onTileSizeChange,
+  displayMode = "caption",
+  aspectMode = "square",
 }: VirtualGalleryProps) {
   "use no memo";
+  const bounds = GALLERY_TILE_SIZE_BOUNDS[modality];
+  const resolvedTileSize = tileSize ?? bounds.default;
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentWidth, setContentWidth] = useState(800);
@@ -105,14 +122,33 @@ export function VirtualGallery({
     return () => observer.disconnect();
   }, [items.length]);
 
-  const columns = useMemo(() => computeColumns(contentWidth, modality), [contentWidth, modality]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !onTileSizeChange) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? bounds.step : -bounds.step;
+      const next = Math.max(bounds.min, Math.min(bounds.max, resolvedTileSize + delta));
+      if (next !== resolvedTileSize) onTileSizeChange(next);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [bounds.max, bounds.min, bounds.step, onTileSizeChange, resolvedTileSize]);
+
+  const columns = useMemo(
+    () => computeColumns(contentWidth, modality, resolvedTileSize),
+    [contentWidth, modality, resolvedTileSize],
+  );
+
+  const footerHeight = getGalleryFooterHeight(displayMode);
 
   const estimatedRowHeight = useMemo(() => {
     const usableWidth = Math.max(160, contentWidth);
     const cardWidth = (usableWidth - GRID_GAP * (columns - 1)) / columns;
     const mediaHeight = modality === "video" ? cardWidth * (9 / 16) : cardWidth;
-    return Math.ceil(mediaHeight + CARD_FOOTER_HEIGHT + GRID_GAP);
-  }, [contentWidth, columns, modality]);
+    return Math.ceil(mediaHeight + footerHeight + GRID_GAP);
+  }, [contentWidth, columns, modality, footerHeight]);
 
   const rowCount = Math.ceil(items.length / columns);
   const virtualizer = useVirtualizer({
@@ -122,10 +158,41 @@ export function VirtualGallery({
     overscan: 3,
   });
 
-  // Re-measure virtual rows whenever container width or column count changes
+  // Re-measure virtual rows whenever container width, column count, or layout mode changes
   useEffect(() => {
     virtualizer.measure();
-  }, [columns, estimatedRowHeight, virtualizer]);
+  }, [columns, estimatedRowHeight, displayMode, aspectMode, virtualizer]);
+
+  useGalleryKeyboardNav({
+    enabled: keyboardEnabled,
+    modality,
+    items,
+    columns,
+    selectedIds,
+    activeItemId,
+    scrollRef,
+    scrollToRow: (rowIndex) => virtualizer.scrollToIndex(rowIndex, { align: "auto" }),
+    onSelect,
+    onOpenPhoto,
+    onToggleExclude,
+    onToggleExcludeItems,
+    onDeleteItems,
+  });
+
+  const { marqueeRect, onCanvasPointerDown } = useRubberBandSelection({
+    scrollRef,
+    contentRef,
+    items,
+    columns,
+    contentWidth,
+    rowHeight: estimatedRowHeight,
+    gridGap: GRID_GAP,
+    selectedIds,
+    onSetSelection: (ids, activeId) => {
+      onSetSelection?.(ids, activeId);
+    },
+    onClearSelection,
+  });
 
   const bgMenuProps = {
     modality,
@@ -155,12 +222,18 @@ export function VirtualGallery({
         render={
           <div
             ref={scrollRef}
+            onPointerDown={onCanvasPointerDown}
             className="h-full overflow-y-auto overscroll-contain p-3 sm:p-4 [scrollbar-gutter:stable]"
           />
         }
       >
         <div
           ref={contentRef}
+          role="grid"
+          aria-label={modality === "video" ? "Video clips gallery" : "Dataset images gallery"}
+          aria-multiselectable="true"
+          aria-rowcount={rowCount}
+          aria-colcount={columns}
           className="relative w-full"
           style={{ height: `${virtualizer.getTotalSize()}px` }}
         >
@@ -170,27 +243,36 @@ export function VirtualGallery({
             return (
               <div
                 key={virtualRow.key}
+                role="row"
+                aria-rowindex={virtualRow.index + 1}
                 data-index={virtualRow.index}
                 ref={virtualizer.measureElement}
-                className="absolute top-0 left-0 grid w-full gap-3 pb-3"
+                className="absolute top-0 left-0 grid w-full gap-3.5 pb-3.5"
                 style={{
                   transform: `translateY(${virtualRow.start}px)`,
                   gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
                 }}
               >
-                {rowItems.map((item) => {
+                {rowItems.map((item, idxInRow) => {
                   const isSelected = selectedIds.has(item.id);
                   const isMultiSelected = isSelected && selectedIds.size > 1;
                   const bulkTargetIds = isMultiSelected ? Array.from(selectedIds) : [item.id];
+                  const isFocusable = activeItemId
+                    ? activeItemId === item.id
+                    : startIdx + idxInRow === 0;
                   return item.media_type === "video" ? (
                     <VideoGalleryCard
                       key={item.id}
                       item={item}
                       isSelected={isSelected}
                       isActive={activeItemId === item.id}
+                      isFocusable={isFocusable}
+                      colIndex={idxInRow + 1}
+                      hasAnySelection={selectedIds.size > 0}
                       isMultiSelected={isMultiSelected}
                       bulkTargetIds={bulkTargetIds}
                       imageRevision={imageRevisions?.[item.id] ?? 0}
+                      displayMode={displayMode}
                       onSelect={onSelect}
                       onPlayVideo={(clip) => onOpenPhoto(clip, "view")}
                       onExtractKeyframes={onExtractKeyframes}
@@ -198,6 +280,7 @@ export function VirtualGallery({
                       onResampleFps={onResampleFps}
                       onCaptionVideos={onCaptionVideos}
                       onToggleExclude={onToggleExclude}
+                      onToggleExcludeItems={onToggleExcludeItems}
                       onDeleteItems={onDeleteItems}
                     />
                   ) : (
@@ -206,12 +289,18 @@ export function VirtualGallery({
                       item={item}
                       isSelected={isSelected}
                       isActive={activeItemId === item.id}
+                      isFocusable={isFocusable}
+                      colIndex={idxInRow + 1}
+                      hasAnySelection={selectedIds.size > 0}
                       isMultiSelected={isMultiSelected}
                       bulkTargetIds={bulkTargetIds}
                       imageRevision={imageRevisions?.[item.id] ?? 0}
+                      displayMode={displayMode}
+                      aspectMode={aspectMode}
                       onSelect={onSelect}
                       onOpenPhoto={onOpenPhoto}
                       onToggleExclude={onToggleExclude}
+                      onToggleExcludeItems={onToggleExcludeItems}
                       onTransformImage={onTransformImage}
                       onAutotagItems={onAutotagItems}
                       onAutoCropItems={onAutoCropItems}
@@ -223,6 +312,18 @@ export function VirtualGallery({
               </div>
             );
           })}
+          {marqueeRect && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute z-20 rounded-xs border border-primary/80 bg-primary/15"
+              style={{
+                left: `${marqueeRect.left}px`,
+                top: `${marqueeRect.top}px`,
+                width: `${marqueeRect.width}px`,
+                height: `${marqueeRect.height}px`,
+              }}
+            />
+          )}
         </div>
       </ContextMenuTrigger>
       <GalleryBackgroundMenuContent {...bgMenuProps} />

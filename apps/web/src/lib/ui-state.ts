@@ -11,6 +11,10 @@ export const UI_STORAGE_KEYS = {
   datasetItemId: "lora-studio:datasetItemId",
   datasetViewMode: "lora-studio:datasetViewMode",
   datasetInspectorTab: "lora-studio:datasetInspectorTab",
+  galleryDisplayMode: "lora-studio:galleryDisplayMode",
+  galleryAspectMode: "lora-studio:galleryAspectMode",
+  galleryTileSizeImage: "lora-studio:galleryTileSizeImage",
+  galleryTileSizeVideo: "lora-studio:galleryTileSizeVideo",
   trainingMode: "lora-studio:trainingMode",
   trainingJobId: "lora-studio:trainingJobId",
   rightInspectorWidth: "lora-studio:rightInspectorWidth",
@@ -65,4 +69,16 @@ export function readStoredBoolean(key: string, fallback: boolean): boolean {
 
 export function writeStoredBoolean(key: string, value: boolean): void {
   writeStoredString(key, value ? "true" : "false");
+}
+
+export function readStoredNumber(key: string, min: number, max: number, fallback: number): number {
+  const raw = readStoredString(key);
+  if (raw === null) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(parsed)));
+}
+
+export function writeStoredNumber(key: string, value: number): void {
+  writeStoredString(key, String(Math.round(value)));
 }
