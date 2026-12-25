@@ -50,6 +50,23 @@ if TYPE_CHECKING:
     from backend.runners.ai_toolkit.manager import TrainingManager, _ActiveJob
 
 
+def apply_cuda_alloc_env(
+    env: dict[str, str],
+    *,
+    is_amd_rocm: bool = False,
+    platform_name: str | None = None,
+) -> dict[str, str]:
+    """Set a safe default PyTorch CUDA allocator config to curb multi-bucket VRAM fragmentation."""
+    if env.get("PYTORCH_CUDA_ALLOC_CONF") or env.get("PYTORCH_ALLOC_CONF"):
+        return env
+    plat = platform_name or sys.platform
+    if plat == "win32" or is_amd_rocm:
+        env["PYTORCH_CUDA_ALLOC_CONF"] = "max_split_size_mb:128"
+    else:
+        env["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+    return env
+
+
 def run_ai_toolkit_subprocess(
     manager: TrainingManager,
     loop: asyncio.AbstractEventLoop,
@@ -68,7 +85,10 @@ def run_ai_toolkit_subprocess(
             return 0
         use_rocm = is_rocm or active.is_rocm
 
-    env = apply_rocm_runtime_env(apply_no_color_env(build_hf_env()), is_amd_rocm=use_rocm)
+    env = apply_cuda_alloc_env(
+        apply_rocm_runtime_env(apply_no_color_env(build_hf_env()), is_amd_rocm=use_rocm),
+        is_amd_rocm=use_rocm,
+    )
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     if venv_dir is not None:

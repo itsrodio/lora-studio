@@ -152,13 +152,20 @@ def build_ai_toolkit_yaml(
         "dtype": config.dtype,
     }
     schedule = resolve_checkpoint_schedule(config)
-    if config.preview_mode in ("post_training", "off"):
+    sampling_disabled = config.preview_mode in ("post_training", "off")
+    if sampling_disabled:
         train_section["disable_sampling"] = True
     elif config.low_vram:
         train_section["skip_first_sample"] = True
     # ai-toolkit replaces unloaded text encoders with FakeTextEncoder, which breaks
     # StableDiffusionXLPipeline sampling (missing text_encoder_2.config.projection_dim).
-    if config.cache_text_embeddings and tpl.supports_text_embedding_cache:
+    # When in-training sampling is disabled (preview_mode="post_training" | "off"),
+    # SDXL never invokes StableDiffusionXLPipeline during training, so caching and
+    # unloading both CLIP encoders is safe and frees ~1.6 GB VRAM on 8 GB GPUs.
+    allow_text_embed_cache = tpl.supports_text_embedding_cache or (
+        sampling_disabled and effective_arch == "sdxl"
+    )
+    if config.cache_text_embeddings and allow_text_embed_cache:
         train_section["cache_text_embeddings"] = True
 
     if is_video:
