@@ -2,6 +2,7 @@ import { AlertTriangle, Eye, EyeOff, Images, Maximize2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { VideoPlayer, type VideoTrimRange } from "@/components/video-player";
 import { type DatasetItem, resolveApiUrl } from "@/lib/api";
 import { formatDurationSec, formatFileSize, formatFps } from "@/lib/format";
 import { VideoTrimControls } from "./VideoTrimControls";
@@ -31,10 +32,17 @@ export function VideoInspectorSection({
 }: VideoInspectorSectionProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [loopTrim, setLoopTrim] = useState(false);
-  const draftRangeRef = useRef<{ start: number; end: number }>({
+  const itemTrimKey = `${activeItem.id}:${activeItem.trim_start_sec ?? 0}:${activeItem.trim_end_sec ?? activeItem.duration_sec ?? 0}:${activeItem.duration_sec ?? 0}`;
+  const savedRange: VideoTrimRange = {
     start: activeItem.trim_start_sec ?? 0,
     end: activeItem.trim_end_sec ?? activeItem.duration_sec ?? 0,
-  });
+  };
+  const draftRangeRef = useRef<VideoTrimRange>(savedRange);
+  const [draftOverride, setDraftOverride] = useState<{
+    key: string;
+    range: VideoTrimRange;
+  } | null>(null);
+  const draftRange = draftOverride?.key === itemTrimKey ? draftOverride.range : savedRange;
 
   useEffect(() => {
     draftRangeRef.current = {
@@ -43,9 +51,14 @@ export function VideoInspectorSection({
     };
   }, [activeItem.id, activeItem.trim_start_sec, activeItem.trim_end_sec, activeItem.duration_sec]);
 
-  const handleDraftRangeChange = useCallback((start: number, end: number) => {
-    draftRangeRef.current = { start, end };
-  }, []);
+  const handleDraftRangeChange = useCallback(
+    (start: number, end: number) => {
+      const nextRange: VideoTrimRange = { start, end };
+      draftRangeRef.current = nextRange;
+      setDraftOverride({ key: itemTrimKey, range: nextRange });
+    },
+    [itemTrimKey],
+  );
 
   const revisionQuery = imageRevision > 0 ? `?v=${imageRevision}` : "";
   const posterSrc = `${resolveApiUrl(activeItem.thumb_url)}${revisionQuery}`;
@@ -58,26 +71,26 @@ export function VideoInspectorSection({
   return (
     <div className="space-y-4">
       {mediaSrc && (
-        <video
-          ref={videoRef}
+        <VideoPlayer
           key={mediaSrc}
-          controls
-          preload="metadata"
-          playsInline
+          videoRef={videoRef}
+          src={mediaSrc}
+          poster={posterSrc}
           width={activeItem.width}
           height={activeItem.height}
-          poster={posterSrc}
-          src={mediaSrc}
-          onTimeUpdate={() => {
-            if (!loopTrim) return;
-            const el = videoRef.current;
-            if (!el || el.paused) return;
+          fps={activeItem.fps}
+          frameCount={activeItem.frame_count}
+          durationHint={activeItem.duration_sec}
+          trimRange={draftRange}
+          compact
+          videoClassName="max-h-48"
+          onTimeUpdate={(el) => {
+            if (!loopTrim || el.paused) return;
             const { start, end } = draftRangeRef.current;
             if (end > start && (el.currentTime < start || el.currentTime >= end)) {
               el.currentTime = start;
             }
           }}
-          className="max-h-48 w-full rounded-lg border border-border bg-black object-contain"
         />
       )}
 
