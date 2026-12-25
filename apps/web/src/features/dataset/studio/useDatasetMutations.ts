@@ -491,6 +491,7 @@ export function useDatasetMutations({
   const handleDeleteSinglePhoto = async (itemId: string) => {
     if (!activeDatasetId) return;
     const idx = items.findIndex((it) => it.id === itemId);
+    const deletedItem = idx >= 0 ? items[idx] : null;
     const nextPhoto = items[idx + 1] ?? items[idx - 1] ?? null;
     try {
       await api.deleteItems(activeDatasetId, [itemId]);
@@ -501,7 +502,11 @@ export function useDatasetMutations({
       });
       if (activeItemId === itemId) setActiveItemId(null);
       await Promise.all([loadDatasets(), loadDatasetContents(activeDatasetId)]);
-      toast.success("Removed image from dataset");
+      toast.success(
+        deletedItem?.media_type === "video"
+          ? "Removed clip from dataset"
+          : "Removed photo from dataset",
+      );
       onNavigateRoute(
         nextPhoto
           ? projectRoute(activeDatasetId, "data", { itemId: nextPhoto.id })

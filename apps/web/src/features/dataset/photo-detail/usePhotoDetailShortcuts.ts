@@ -5,8 +5,9 @@ import type { CropOrientation } from "@/lib/crop";
 interface UsePhotoDetailShortcutsParams {
   isActiveTab: boolean;
   isModalOpen: boolean;
-  toolMode: "view" | "crop" | "compare";
-  cropOrientation: CropOrientation;
+  isVideo?: boolean;
+  toolMode?: "view" | "crop" | "compare";
+  cropOrientation?: CropOrientation;
   item: DatasetItem;
   prevItemId: string | null;
   nextItemId: string | null;
@@ -14,23 +15,24 @@ interface UsePhotoDetailShortcutsParams {
   onSaveAndNext: () => Promise<void>;
   onSelectPhoto: (itemId: string) => void;
   onBack: () => void;
-  onToggleToolMode: () => void;
-  onExitCropMode: () => void;
+  onToggleToolMode?: () => void;
+  onExitCropMode?: () => void;
   onOpenDeleteConfirm: () => void;
-  onChangeOrientation: (orientation: CropOrientation) => void;
+  onChangeOrientation?: (orientation: CropOrientation) => void;
   onToggleExclude: (item: DatasetItem) => Promise<void>;
-  onRunTransform: (req: ImageTransformRequest) => Promise<void>;
-  onResetZoom: () => void;
-  onAdjustZoom: (delta: number) => void;
+  onRunTransform?: (req: ImageTransformRequest) => Promise<void>;
+  onResetZoom?: () => void;
+  onAdjustZoom?: (delta: number) => void;
 }
 
 /**
- * Bind keyboard shortcuts for PhotoDetailView navigation, transforms, zoom, and caption saving.
+ * Bind keyboard shortcuts for media detail navigation, transforms, zoom, and caption saving.
  */
 export function usePhotoDetailShortcuts({
   isActiveTab,
   isModalOpen,
-  toolMode,
+  isVideo = false,
+  toolMode = "view",
   cropOrientation,
   item,
   prevItemId,
@@ -51,7 +53,7 @@ export function usePhotoDetailShortcuts({
   useEffect(() => {
     if (!isActiveTab) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isModalOpen) return;
+      if (isModalOpen || e.defaultPrevented) return;
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -68,7 +70,10 @@ export function usePhotoDetailShortcuts({
       const target = e.target as HTMLElement | null;
       const isEditable =
         target &&
-        (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable);
+        (target.tagName === "TEXTAREA" ||
+          target.tagName === "INPUT" ||
+          target.isContentEditable ||
+          target.matches('input[type="range"], [role="slider"], select'));
       if (isEditable || e.ctrlKey || e.metaKey || e.altKey) return;
 
       const key = e.key.toLowerCase();
@@ -79,8 +84,9 @@ export function usePhotoDetailShortcuts({
         e.preventDefault();
         onSelectPhoto(nextItemId);
       } else if (e.key === "Escape") {
+        if (document.fullscreenElement) return;
         e.preventDefault();
-        if (toolMode === "crop" || toolMode === "compare") {
+        if (!isVideo && (toolMode === "crop" || toolMode === "compare") && onExitCropMode) {
           onExitCropMode();
         } else {
           onBack();
@@ -88,34 +94,38 @@ export function usePhotoDetailShortcuts({
       } else if (e.key === "Delete") {
         e.preventDefault();
         onOpenDeleteConfirm();
-      } else if (key === "c") {
-        e.preventDefault();
-        onToggleToolMode();
-      } else if (toolMode === "crop" && key === "x") {
-        e.preventDefault();
-        onChangeOrientation(cropOrientation === "portrait" ? "landscape" : "portrait");
       } else if (key === "e") {
         e.preventDefault();
         void onToggleExclude(item);
-      } else if (e.key === "[") {
+      } else if (isVideo) {
+        return;
+      } else if (key === "c" && onToggleToolMode) {
+        e.preventDefault();
+        onToggleToolMode();
+      } else if (toolMode === "crop" && key === "x" && onChangeOrientation && cropOrientation) {
+        e.preventDefault();
+        onChangeOrientation(cropOrientation === "portrait" ? "landscape" : "portrait");
+      } else if (e.key === "[" && onRunTransform) {
         e.preventDefault();
         void onRunTransform({ operation: "rotate_ccw" });
-      } else if (e.key === "]") {
+      } else if (e.key === "]" && onRunTransform) {
         e.preventDefault();
         void onRunTransform({ operation: "rotate_cw" });
       } else if (
         (toolMode === "view" || toolMode === "compare") &&
-        (key === "f" || e.key === "0")
+        (key === "f" || e.key === "0") &&
+        onResetZoom
       ) {
         e.preventDefault();
         onResetZoom();
       } else if (
         (toolMode === "view" || toolMode === "compare") &&
-        (e.key === "+" || e.key === "=")
+        (e.key === "+" || e.key === "=") &&
+        onAdjustZoom
       ) {
         e.preventDefault();
         onAdjustZoom(0.25);
-      } else if ((toolMode === "view" || toolMode === "compare") && e.key === "-") {
+      } else if ((toolMode === "view" || toolMode === "compare") && e.key === "-" && onAdjustZoom) {
         e.preventDefault();
         onAdjustZoom(-0.25);
       }
@@ -126,6 +136,7 @@ export function usePhotoDetailShortcuts({
     cropOrientation,
     isActiveTab,
     isModalOpen,
+    isVideo,
     item,
     nextItemId,
     onAdjustZoom,

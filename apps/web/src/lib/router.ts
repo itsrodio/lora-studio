@@ -113,7 +113,7 @@ export function formatRoute(route: StudioRoute): string {
   const id = encodeURIComponent(route.projectId);
   if (route.step === "data") {
     return route.itemId
-      ? `/projects/${id}/data/photos/${encodeURIComponent(route.itemId)}`
+      ? `/projects/${id}/data/items/${encodeURIComponent(route.itemId)}`
       : `/projects/${id}/data`;
   }
   if (route.step === "prepare") {

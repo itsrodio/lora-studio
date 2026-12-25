@@ -6,6 +6,7 @@ import {
   CarouselItem,
 } from "@/components/ui/carousel";
 import { type DatasetItem, resolveApiUrl } from "@/lib/api";
+import { formatDurationSec } from "@/lib/format";
 
 interface PhotoFilmstripProps {
   items: DatasetItem[];
@@ -86,6 +87,7 @@ export function PhotoFilmstrip({
           <CarouselContent className="-ml-1 items-center py-2">
             {items.map((entry, idx) => {
               const isCurrent = entry.id === activeItemId;
+              const isVideo = entry.media_type === "video";
               const rev = imageRevisions?.[entry.id] ?? 0;
               const src = `${resolveApiUrl(entry.thumb_url)}${rev > 0 ? `?v=${rev}` : ""}`;
               return (
@@ -100,9 +102,13 @@ export function PhotoFilmstrip({
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={() => onSelectPhoto(entry.id)}
                     className={`relative block shrink-0 cursor-pointer overflow-hidden bg-muted transition-[opacity,box-shadow,transform] duration-150 ease-out outline-none motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
-                      isCurrent
-                        ? "mx-2 size-11 rounded-md opacity-100 shadow-md ring-2 ring-primary ring-offset-1 ring-offset-background"
-                        : "h-10 w-9 rounded-[4px] opacity-65 ring-1 ring-border/60 hover:opacity-100 hover:ring-foreground/40"
+                      isVideo
+                        ? isCurrent
+                          ? "mx-2 h-11 w-16 rounded-md opacity-100 shadow-md ring-2 ring-primary ring-offset-1 ring-offset-background"
+                          : "h-10 w-14 rounded-[4px] opacity-65 ring-1 ring-border/60 hover:opacity-100 hover:ring-foreground/40"
+                        : isCurrent
+                          ? "mx-2 size-11 rounded-md opacity-100 shadow-md ring-2 ring-primary ring-offset-1 ring-offset-background"
+                          : "h-10 w-9 rounded-[4px] opacity-65 ring-1 ring-border/60 hover:opacity-100 hover:ring-foreground/40"
                     } ${entry.status === "excluded" ? "grayscale" : ""}`}
                   >
                     <img
@@ -113,7 +119,21 @@ export function PhotoFilmstrip({
                       draggable={false}
                       className="block size-full object-cover"
                     />
-                    {entry.crop && (
+                    {isVideo && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-0.5 bottom-0.5 rounded-xs bg-black/70 px-1 py-0.5 text-[9px] leading-none text-white/95 tabular-nums"
+                      >
+                        {formatDurationSec(entry.effective_duration_sec ?? entry.duration_sec)}
+                      </span>
+                    )}
+                    {isVideo && entry.is_trimmed && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-violet-400 shadow"
+                      />
+                    )}
+                    {!isVideo && entry.crop && (
                       <span
                         aria-hidden="true"
                         className="absolute right-0.5 bottom-0.5 size-1.5 rounded-full bg-primary shadow"
@@ -138,7 +158,7 @@ export function PhotoFilmstrip({
 
       <p className="sr-only" role="status" aria-live="polite">
         {hasChangedPhoto && activeItem
-          ? `Photo ${activeIndex + 1} of ${items.length}: ${activeItem.filename}`
+          ? `${activeItem.media_type === "video" ? "Clip" : "Photo"} ${activeIndex + 1} of ${items.length}: ${activeItem.filename}`
           : ""}
       </p>
     </div>

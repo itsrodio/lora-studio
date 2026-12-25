@@ -3,7 +3,6 @@ import type { DatasetTaskAction } from "@/components/active-jobs/task-dock-helpe
 import { Spinner } from "@/components/ui/spinner";
 import { DatasetInspector, type InspectorTab } from "@/features/dataset/DatasetInspector";
 import { DatasetModalsHost } from "@/features/dataset/DatasetModalsHost";
-import { VideoPreviewDialog } from "@/features/dataset/gallery/VideoPreviewDialog";
 import {
   GALLERY_ASPECT_MODES,
   GALLERY_DISPLAY_MODES,
@@ -78,7 +77,6 @@ export function DatasetStudio({
     readStoredEnum(UI_STORAGE_KEYS.datasetInspectorTab, ["item", "batch", "tags"] as const, "item"),
   );
   const [inspectorSheetOpen, setInspectorSheetOpen] = useState(false);
-  const [previewVideoItem, setPreviewVideoItem] = useState<DatasetItem | null>(null);
   const [keyframesItem, setKeyframesItem] = useState<DatasetItem | null>(null);
   const [galleryDisplayMode, setGalleryDisplayMode] = useState<GalleryDisplayMode>(() =>
     readStoredEnum(UI_STORAGE_KEYS.galleryDisplayMode, GALLERY_DISPLAY_MODES, "caption"),
@@ -154,8 +152,7 @@ export function DatasetStudio({
 
   const { requestDatasetModal } = modalState;
 
-  const hasBlockingModal =
-    modalState.hasBlockingModal || Boolean(previewVideoItem) || Boolean(keyframesItem);
+  const hasBlockingModal = modalState.hasBlockingModal || Boolean(keyframesItem);
 
   const selection = useDatasetSelection({
     activeDatasetId,
@@ -204,14 +201,6 @@ export function DatasetStudio({
     },
     [activeDatasetId, data, onNavigateRoute, selection],
   );
-
-  const closeDataset = useCallback(() => {
-    data.clearDatasetContents();
-    selection.clearSelection();
-    data.resetFilters(true);
-    setInspectorSheetOpen(false);
-    onNavigateRoute({ view: "projects" });
-  }, [data, onNavigateRoute, selection]);
 
   const navigateDatasetView = useCallback(
     (view: DatasetViewMode) => {
@@ -307,41 +296,50 @@ export function DatasetStudio({
   );
 
   const modalsHostNode = data.activeDataset ? (
-    <DatasetModalsHost
-      dataset={data.activeDataset}
-      items={data.allItems}
-      detailItem={data.detailItem}
-      imageRevisions={data.imageRevisions}
-      analytics={data.analytics}
-      selectedIds={activeModalSelectedIds}
-      exportOpen={modalState.exportOpen}
-      duplicatesOpen={modalState.duplicatesOpen}
-      autotagOpen={modalState.autotagOpen}
-      autoCropOpen={modalState.autoCropOpen}
-      upscaleOpen={modalState.upscaleOpen}
-      videoSplitOpen={modalState.videoSplitOpen}
-      videoFpsOpen={modalState.videoFpsOpen}
-      videoCaptionOpen={modalState.videoCaptionOpen}
-      autotagOverrideIds={modalState.autotagOverrideIds}
-      autoCropOverrideIds={modalState.autoCropOverrideIds}
-      upscaleOverrideIds={modalState.upscaleOverrideIds}
-      videoSplitOverrideIds={modalState.videoSplitOverrideIds}
-      videoFpsOverrideIds={modalState.videoFpsOverrideIds}
-      videoCaptionOverrideIds={modalState.videoCaptionOverrideIds}
-      onCloseExport={() => modalState.setExportOpen(false)}
-      onCloseDuplicates={() => modalState.setDuplicatesOpen(false)}
-      onCloseAutotag={modalState.closeAutotag}
-      onCloseAutoCrop={modalState.closeAutoCrop}
-      onCloseUpscale={modalState.closeUpscale}
-      onCloseVideoSplit={modalState.closeVideoSplit}
-      onCloseVideoFps={modalState.closeVideoFps}
-      onCloseVideoCaption={modalState.closeVideoCaption}
-      onOpenSettings={onOpenSettings}
-      onItemUpdated={modalState.handleModalItemUpdated}
-      onUpscaleItemUpdated={modalState.handleUpscaleModalItemUpdated}
-      onCompletedWithDatasets={modalState.handleModalCompletedWithDatasets}
-      onCompletedContentsOnly={modalState.handleModalCompletedContentsOnly}
-    />
+    <>
+      <DatasetModalsHost
+        dataset={data.activeDataset}
+        items={data.allItems}
+        detailItem={data.detailItem}
+        imageRevisions={data.imageRevisions}
+        analytics={data.analytics}
+        selectedIds={activeModalSelectedIds}
+        exportOpen={modalState.exportOpen}
+        duplicatesOpen={modalState.duplicatesOpen}
+        autotagOpen={modalState.autotagOpen}
+        autoCropOpen={modalState.autoCropOpen}
+        upscaleOpen={modalState.upscaleOpen}
+        videoSplitOpen={modalState.videoSplitOpen}
+        videoFpsOpen={modalState.videoFpsOpen}
+        videoCaptionOpen={modalState.videoCaptionOpen}
+        autotagOverrideIds={modalState.autotagOverrideIds}
+        autoCropOverrideIds={modalState.autoCropOverrideIds}
+        upscaleOverrideIds={modalState.upscaleOverrideIds}
+        videoSplitOverrideIds={modalState.videoSplitOverrideIds}
+        videoFpsOverrideIds={modalState.videoFpsOverrideIds}
+        videoCaptionOverrideIds={modalState.videoCaptionOverrideIds}
+        onCloseExport={() => modalState.setExportOpen(false)}
+        onCloseDuplicates={() => modalState.setDuplicatesOpen(false)}
+        onCloseAutotag={modalState.closeAutotag}
+        onCloseAutoCrop={modalState.closeAutoCrop}
+        onCloseUpscale={modalState.closeUpscale}
+        onCloseVideoSplit={modalState.closeVideoSplit}
+        onCloseVideoFps={modalState.closeVideoFps}
+        onCloseVideoCaption={modalState.closeVideoCaption}
+        onOpenSettings={onOpenSettings}
+        onItemUpdated={modalState.handleModalItemUpdated}
+        onUpscaleItemUpdated={modalState.handleUpscaleModalItemUpdated}
+        onCompletedWithDatasets={modalState.handleModalCompletedWithDatasets}
+        onCompletedContentsOnly={modalState.handleModalCompletedContentsOnly}
+      />
+      <ExtractKeyframesDialog
+        item={keyframesItem ? (data.allItemsById.get(keyframesItem.id) ?? keyframesItem) : null}
+        datasets={data.datasets}
+        onClose={() => setKeyframesItem(null)}
+        onRefreshDatasets={data.loadDatasets}
+        onOpenDataset={(id) => navigateToDataset(id)}
+      />
+    </>
   ) : null;
 
   if (routeDatasetId && !data.datasetsLoaded) {
@@ -363,7 +361,7 @@ export function DatasetStudio({
         tags={data.tags}
         imageRevisions={data.imageRevisions}
         isActiveTab={isActiveTab}
-        isExternalModalOpen={modalState.hasBlockingModal}
+        isExternalModalOpen={hasBlockingModal}
         initialToolMode={modalState.photoInitialToolMode}
         returnView={modalState.photoReturnView}
         onBack={() => {
@@ -372,22 +370,25 @@ export function DatasetStudio({
             projectRoute(dsId, modalState.photoReturnView === "buckets" ? "prepare" : "data"),
           );
         }}
-        onBackToGallery={() => {
-          modalState.setPhotoInitialToolMode("view");
-          onNavigateRoute(projectRoute(dsId, "data"));
-        }}
-        onCloseDataset={closeDataset}
         onSelectPhoto={(id) =>
           navigateToPhoto(id, "view", { returnView: modalState.photoReturnView, replace: true })
         }
         onSaveCaption={mutations.handleSaveItemCaption}
         onSaveCrop={mutations.handleSaveCrop}
         onTransformImage={mutations.handleTransformImage}
+        onSaveVideoTrim={mutations.handleSaveVideoTrim}
+        onResetVideoTrim={mutations.handleResetVideoTrim}
+        onApplyVideoTrim={mutations.handleApplyVideoTrim}
+        onRevertVideoOriginal={mutations.handleRevertVideoOriginal}
         onToggleExclude={mutations.handleToggleExclude}
         onDeletePhoto={mutations.handleDeleteSinglePhoto}
         onOpenAutotagSingle={(id) => modalState.openAutotag([id])}
         onOpenAutoCropSingle={(id) => modalState.openAutoCrop([id])}
         onOpenUpscaleSingle={(id) => modalState.openUpscale([id])}
+        onExtractKeyframes={(item) => setKeyframesItem(item)}
+        onOpenVideoSplitSingle={(id) => modalState.openVideoSplit([id])}
+        onOpenVideoFpsSingle={(id) => modalState.openVideoFps([id])}
+        onOpenVideoCaptionSingle={(id) => modalState.openVideoCaption([id])}
         modalsHostNode={modalsHostNode}
       />
     );
@@ -410,12 +411,7 @@ export function DatasetStudio({
       undoStatus={data.undoStatus}
       onUndoBatch={mutations.handleUndoBatch}
       onOpenPhoto={(itemId, mode) => {
-        const target = data.allItemsById.get(itemId);
-        if (target?.media_type === "video") {
-          setPreviewVideoItem(target);
-        } else {
-          navigateToPhoto(itemId, mode);
-        }
+        navigateToPhoto(itemId, mode);
       }}
       onUpscaleItem={(id) => modalState.openUpscale([id])}
       onToggleExclude={mutations.handleToggleExclude}
@@ -558,11 +554,7 @@ export function DatasetStudio({
             onClearFilters={() => data.resetFilters(true)}
             onSelect={selection.handleSelect}
             onOpenPhoto={(item, mode) => {
-              if (item.media_type === "video") {
-                setPreviewVideoItem(item);
-              } else {
-                navigateToPhoto(item.id, mode);
-              }
+              navigateToPhoto(item.id, mode);
             }}
             onExtractKeyframes={(item) => setKeyframesItem(item)}
             onSplitScenes={(ids) => modalState.openVideoSplit(ids.length > 0 ? ids : null)}
@@ -651,23 +643,6 @@ export function DatasetStudio({
           onImportCollectionEntries={importState.handleImportCollectionEntries}
         >
           {modalsHostNode}
-          <VideoPreviewDialog
-            item={
-              previewVideoItem
-                ? (data.allItemsById.get(previewVideoItem.id) ?? previewVideoItem)
-                : null
-            }
-            imageRevision={previewVideoItem ? (data.imageRevisions[previewVideoItem.id] ?? 0) : 0}
-            onClose={() => setPreviewVideoItem(null)}
-            onExtractKeyframes={(item) => setKeyframesItem(item)}
-          />
-          <ExtractKeyframesDialog
-            item={keyframesItem ? (data.allItemsById.get(keyframesItem.id) ?? keyframesItem) : null}
-            datasets={data.datasets}
-            onClose={() => setKeyframesItem(null)}
-            onRefreshDatasets={data.loadDatasets}
-            onOpenDataset={(id) => navigateToDataset(id)}
-          />
         </DatasetConfirmDialogs>
       }
     />

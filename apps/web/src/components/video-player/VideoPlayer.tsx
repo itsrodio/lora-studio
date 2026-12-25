@@ -31,6 +31,7 @@ export interface VideoPlayerProps {
   autoPlay?: boolean;
   defaultLoop?: boolean;
   defaultMuted?: boolean;
+  disableArrowSeek?: boolean;
   preload?: "none" | "metadata" | "auto";
   compact?: boolean;
   videoRef?: RefObject<HTMLVideoElement | null>;
@@ -51,6 +52,7 @@ export function VideoPlayer({
   autoPlay = false,
   defaultLoop = false,
   defaultMuted = false,
+  disableArrowSeek = false,
   preload = "metadata",
   compact = false,
   videoRef,
@@ -68,6 +70,7 @@ export function VideoPlayer({
     autoPlay,
     defaultLoop,
     defaultMuted,
+    disableArrowSeek,
     onTimeUpdate,
   });
 
