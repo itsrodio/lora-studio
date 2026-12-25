@@ -3,6 +3,7 @@ import { Images, Scissors } from "lucide-react";
 import { getModalityTheme } from "@/lib/modality-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { VideoPlayer } from "@/components/video-player";
 import {
   Dialog,
   DialogContent,
@@ -85,16 +86,24 @@ export function VideoPreviewDialog({
 
         {item && mediaSrc && (
           <div className="space-y-3">
-            <video
+            <VideoPlayer
               key={mediaSrc}
-              controls
-              preload="metadata"
-              playsInline
+              src={mediaSrc}
+              poster={posterSrc}
               width={item.width}
               height={item.height}
-              poster={posterSrc}
-              src={mediaSrc}
-              className="max-h-[65dvh] w-full rounded-lg bg-black object-contain"
+              fps={item.fps}
+              frameCount={item.frame_count}
+              durationHint={item.duration_sec}
+              trimRange={
+                item.is_trimmed
+                  ? {
+                      start: item.trim_start_sec ?? 0,
+                      end: item.trim_end_sec ?? item.duration_sec ?? 0,
+                    }
+                  : null
+              }
+              videoClassName="max-h-[62dvh]"
             />
             {item.caption ? (
               <p className="rounded-lg border border-border/60 bg-muted/30 p-3 text-xs leading-relaxed text-foreground">

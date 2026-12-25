@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
+import { VideoPlayer } from "@/components/video-player";
 import { resolveApiUrl, type ComparisonItem, type TrainingCheckpoint } from "@/lib/api";
 
 interface TrainingComparisonGridProps {
@@ -224,14 +225,12 @@ export function TrainingComparisonGrid({
           {activeLightboxItem?.url && (
             <div className="space-y-3">
               {activeLightboxItem.media_type === "video" ? (
-                <video
+                <VideoPlayer
                   key={activeLightboxItem.url}
                   src={resolveApiUrl(activeLightboxItem.url)}
-                  controls
                   autoPlay
-                  loop
-                  playsInline
-                  className="mx-auto max-h-[65vh] w-full rounded-lg bg-black object-contain"
+                  defaultLoop
+                  videoClassName="max-h-[62vh]"
                 />
               ) : (
                 <img

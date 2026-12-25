@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
+import { VideoPlayer } from "@/components/video-player";
 import { resolveApiUrl, type SampleImage, type TrainingPreviewMode } from "@/lib/api";
 
 function isVideoSample(sample: SampleImage): boolean {
@@ -132,16 +133,14 @@ export function TrainingSampleGalleryCard({
           </DialogHeader>
           {lightboxSample &&
             (isVideoSample(lightboxSample) ? (
-              <video
+              <VideoPlayer
                 key={lightboxSample.url}
                 src={resolveApiUrl(lightboxSample.url)}
-                controls
-                autoPlay
-                loop
-                playsInline
                 width={832}
                 height={480}
-                className="mx-auto max-h-[70vh] w-full rounded-lg bg-black object-contain"
+                autoPlay
+                defaultLoop
+                videoClassName="max-h-[65vh]"
               />
             ) : (
               <img
