@@ -16,6 +16,8 @@ export function taskKindLabel(kind: ActiveTaskInfo["kind"]): string {
       return "Video Caption";
     case "training":
       return "LoRA Training";
+    case "comparison":
+      return "Checkpoint Previews";
     case "runtime_install":
       return "ML Runtime";
     case "engine_install":
@@ -27,6 +29,8 @@ export function formatTaskTitle(task: ActiveTaskInfo): string {
   switch (task.kind) {
     case "training":
       return `Training: ${task.label}`;
+    case "comparison":
+      return `Checkpoint Previews: ${task.label}`;
     case "autotag":
       return `Auto-Tagging (${task.subtitle || "VLM"}): ${task.label}`;
     case "autocrop":

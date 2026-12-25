@@ -20,6 +20,7 @@ def collect_active_tasks() -> ActiveTasksResponse:
     from backend.dataset.video_fps_manager import video_fps_manager
     from backend.dataset.video_split_manager import video_split_manager
     from backend.runners.ai_toolkit import training_manager
+    from backend.runners.compare.manager import training_comparison_manager
     from backend.runners.engine_installer import training_engine_manager
 
     tasks: list[ActiveTaskInfo] = []
@@ -59,6 +60,38 @@ def collect_active_tasks() -> ActiveTasksResponse:
                 current=current_count,
                 total=total_count,
                 dataset_id=job.dataset_id,
+            )
+        )
+
+    for cmp in training_comparison_manager.list_active_comparisons():
+        job = training_manager.get_job(cmp.job_id)
+        label = job.name if job is not None else cmp.job_id
+        subtitle = job.base_model if job is not None else "Comparison"
+        running_item = next((it for it in cmp.items if it.status == "running"), None)
+        if running_item is not None:
+            detail = f"Rendering {running_item.checkpoint_label}..."
+        else:
+            detail = cmp.message or (
+                f"{cmp.completed_items}/{cmp.total_items} previews"
+                if cmp.total_items > 0
+                else "Starting checkpoint comparison..."
+            )
+        progress = (
+            max(0, min(100, int(cmp.progress)))
+            if cmp.total_items > 0 and cmp.completed_items > 0
+            else None
+        )
+        tasks.append(
+            ActiveTaskInfo(
+                kind="comparison",
+                id=cmp.job_id,
+                label=label,
+                subtitle=subtitle,
+                detail=detail,
+                progress=progress,
+                current=cmp.completed_items if cmp.total_items > 0 else None,
+                total=cmp.total_items if cmp.total_items > 0 else None,
+                dataset_id=job.dataset_id if job is not None else None,
             )
         )
 
@@ -269,10 +302,12 @@ async def stop_all_active_tasks() -> ActiveTasksResponse:
     from backend.dataset.video_fps_manager import video_fps_manager
     from backend.dataset.video_split_manager import video_split_manager
     from backend.runners.ai_toolkit import training_manager
+    from backend.runners.compare.manager import training_comparison_manager
     from backend.runners.engine_installer import training_engine_manager
 
     await asyncio.gather(
         training_manager.stop_all_active(),
+        training_comparison_manager.stop_all_active(),
         autotag_manager.stop_all_active(),
         autocrop_manager.stop_all_active(),
         upscale_manager.stop_all_active(),

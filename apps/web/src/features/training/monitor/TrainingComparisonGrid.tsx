@@ -94,10 +94,19 @@ export function TrainingComparisonGrid({
         </Empty>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full min-w-[520px] border-collapse text-xs">
+          <table
+            className="w-full table-fixed border-collapse text-xs"
+            style={{ minWidth: `${208 + columns.length * 200}px` }}
+          >
+            <colgroup>
+              <col className="w-52" />
+              {columns.map((col) => (
+                <col key={col.key} />
+              ))}
+            </colgroup>
             <thead>
               <tr className="border-b border-border bg-muted/40">
-                <th className="w-52 px-3 py-2 text-left font-medium text-muted-foreground">
+                <th className="px-3 py-2 text-left font-medium text-muted-foreground">
                   Prompt / Seed
                 </th>
                 {columns.map((col) => {
@@ -105,10 +114,7 @@ export function TrainingComparisonGrid({
                     ? checkpoints.find((c) => c.filename === col.filename)
                     : undefined;
                   return (
-                    <th
-                      key={col.key}
-                      className="min-w-[160px] px-2.5 py-2 text-left font-medium text-foreground"
-                    >
+                    <th key={col.key} className="px-2.5 py-2 text-left font-medium text-foreground">
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate">{col.label}</span>
                         {cp && (
@@ -152,7 +158,7 @@ export function TrainingComparisonGrid({
                         >
                           <AspectRatio
                             ratio={isVideo ? 16 / 9 : 1}
-                            className="relative overflow-hidden bg-muted/40"
+                            className="relative w-full overflow-hidden bg-muted/40"
                           >
                             {cell.status === "ready" && cell.url ? (
                               isVideo ? (
@@ -163,7 +169,7 @@ export function TrainingComparisonGrid({
                                     loop
                                     playsInline
                                     preload="metadata"
-                                    className="size-full bg-black object-cover"
+                                    className="absolute inset-0 block size-full bg-black object-cover"
                                   />
                                   <Badge className="pointer-events-none absolute top-1.5 right-1.5 h-4.5 gap-1 border-0 bg-black/75 px-1.5 text-[10px] text-white">
                                     <Film className="size-2.5" aria-hidden="true" />
@@ -175,15 +181,15 @@ export function TrainingComparisonGrid({
                                   src={resolveApiUrl(cell.url)}
                                   alt={`${cell.checkpoint_label} — ${cell.prompt}`}
                                   loading="lazy"
-                                  className="size-full object-cover transition duration-300 group-hover:scale-105"
+                                  className="absolute inset-0 block size-full object-cover transition duration-300 group-hover:scale-105"
                                 />
                               )
                             ) : cell.status === "failed" ? (
-                              <div className="flex size-full items-center justify-center p-2 text-center text-[10px] text-destructive">
+                              <div className="absolute inset-0 flex items-center justify-center p-2 text-center text-[10px] text-destructive">
                                 {cell.error || "Failed"}
                               </div>
                             ) : (
-                              <div className="flex size-full flex-col items-center justify-center gap-1.5 text-[10px] text-muted-foreground">
+                              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[10px] text-muted-foreground">
                                 {cell.status === "running" && <Spinner className="size-4" />}
                                 <span>{cell.status === "running" ? "Rendering..." : "Queued"}</span>
                               </div>

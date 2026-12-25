@@ -7,6 +7,7 @@ import {
   type TrainingComparisonState,
   type TrainingJob,
 } from "@/lib/api";
+import { notifyActiveJobsChanged } from "@/lib/jobs-events";
 
 interface ComparisonStreamEvent {
   type: "snapshot" | "item" | "status" | "log" | "error";
@@ -114,6 +115,7 @@ export function useTrainingComparison(job: TrainingJob) {
               completed_items: msg.completed_items ?? prev.completed_items,
               total_items: msg.total_items ?? prev.total_items,
               progress: msg.progress ?? prev.progress,
+              message: msg.message ?? prev.message,
             };
           });
         } else if (msg.type === "status" && msg.status) {
@@ -124,6 +126,7 @@ export function useTrainingComparison(job: TrainingJob) {
             })
             .catch(() => {});
           if (msg.status === "completed" || msg.status === "stopped" || msg.status === "failed") {
+            notifyActiveJobsChanged();
             es.close();
           }
         }
