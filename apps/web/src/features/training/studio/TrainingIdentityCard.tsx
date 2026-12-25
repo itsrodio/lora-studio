@@ -1,3 +1,4 @@
+import { Pencil } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { ModalityBadge } from "@/components/ModalityBadge";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +24,6 @@ import type {
   TrainingConfig,
 } from "@/lib/api";
 import { CustomModelSourceField } from "./CustomModelSourceField";
-import { getModalityTheme } from "@/lib/modality-theme";
 import {
   applyBaseModelSelection,
   buildBaseModelChips,
@@ -58,7 +58,6 @@ interface TrainingIdentityCardProps {
   modality: "image" | "video";
   config: TrainingConfig;
   setConfig: Dispatch<SetStateAction<TrainingConfig>>;
-  datasets: DatasetSummary[];
   selectedDataset?: DatasetSummary;
   models: BaseModelOption[];
   visibleModels: Array<BaseModelOption & { value: string }>;
@@ -67,6 +66,7 @@ interface TrainingIdentityCardProps {
   selectedBaseModel?: BaseModelOption;
   baseModelCapMap: Map<string, OptionCapability>;
   selectedModelCap?: OptionCapability;
+  onEditProject?: () => void;
   onOpenSettings?: (scope: SettingsScope) => void;
 }
 
@@ -74,7 +74,6 @@ export function TrainingIdentityCard({
   modality,
   config,
   setConfig,
-  datasets,
   selectedDataset,
   models,
   visibleModels,
@@ -83,29 +82,73 @@ export function TrainingIdentityCard({
   selectedBaseModel,
   baseModelCapMap,
   selectedModelCap,
+  onEditProject,
   onOpenSettings,
 }: TrainingIdentityCardProps) {
   const isVideo = modality === "video";
-  const modalityDatasets = datasets.filter((d) => (d.modality ?? "image") === modality);
-  const selectableDatasets = modalityDatasets.length > 0 ? modalityDatasets : datasets;
+  const trimmedTrigger = selectedDataset?.trigger_word.trim() ?? "";
 
   return (
     <Card>
       <CardHeader className="space-y-3">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <CardTitle className="text-sm">Run Identity &amp; Source</CardTitle>
-            <ModalityBadge modality={modality} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle className="text-sm">Run Identity &amp; Model</CardTitle>
+              <ModalityBadge modality={modality} />
+            </div>
+            {selectedDataset &&
+              (trimmedTrigger ? (
+                <Badge
+                  variant="outline"
+                  render={
+                    onEditProject ? <button type="button" onClick={onEditProject} /> : undefined
+                  }
+                  className={
+                    onEditProject
+                      ? "h-5 max-w-52 cursor-pointer gap-1 truncate px-1.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                      : "h-5 max-w-52 gap-1 truncate px-1.5 text-[10px] font-medium text-muted-foreground"
+                  }
+                  title={
+                    onEditProject
+                      ? `Project trigger word: ${trimmedTrigger} (click to edit)`
+                      : `Project trigger word: ${trimmedTrigger}`
+                  }
+                >
+                  <span className="truncate">trigger: {trimmedTrigger}</span>
+                  {onEditProject && (
+                    <Pencil className="size-2.5 shrink-0 opacity-70" aria-hidden="true" />
+                  )}
+                </Badge>
+              ) : (
+                <Badge
+                  variant="outline"
+                  render={
+                    onEditProject ? <button type="button" onClick={onEditProject} /> : undefined
+                  }
+                  className={
+                    onEditProject
+                      ? "h-5 cursor-pointer gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                      : "h-5 gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                  }
+                  title="Set project trigger word"
+                >
+                  <span>Set trigger word</span>
+                  {onEditProject && (
+                    <Pencil className="size-2.5 shrink-0 opacity-75" aria-hidden="true" />
+                  )}
+                </Badge>
+              ))}
           </div>
           <CardDescription className="text-xs">
             {isVideo
-              ? "Select the video clip project and target Video LoRA foundation model."
-              : "Select the curated photo dataset and target base architecture."}
+              ? "Name this training run and choose the target Video LoRA foundation model."
+              : "Name this training run and choose the target base architecture."}
           </CardDescription>
         </div>
       </CardHeader>
       <CardContent>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid items-start gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="train-name" className="text-xs">
               Run Name
@@ -117,40 +160,6 @@ export function TrainingIdentityCard({
               value={config.name}
               onChange={(e) => setConfig((c) => ({ ...c, name: e.target.value }))}
             />
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor="train-dataset" className="text-xs">
-              Source Dataset
-            </FieldLabel>
-            <Select
-              value={config.dataset_id}
-              onValueChange={(value) => {
-                if (!value) return;
-                const ds = datasets.find((d) => d.id === value);
-                setConfig((c) => ({
-                  ...c,
-                  dataset_id: value,
-                  trigger_word: ds?.trigger_word ?? "",
-                }));
-              }}
-            >
-              <SelectTrigger id="train-dataset" className="w-full">
-                <SelectValue placeholder="Select dataset...">
-                  {selectedDataset
-                    ? `${selectedDataset.name} (${selectedDataset.item_count} ${getModalityTheme(selectedDataset.modality).itemUnitShort} · ${selectedDataset.tagged_count} captioned)`
-                    : "Select dataset..."}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {selectableDatasets.map((ds) => (
-                  <SelectItem key={ds.id} value={ds.id}>
-                    {ds.name} ({ds.item_count} {getModalityTheme(ds.modality).itemUnitShort} ·{" "}
-                    {ds.tagged_count} captioned)
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </Field>
 
           <Field>
@@ -226,19 +235,6 @@ export function TrainingIdentityCard({
                 {selectedModelCap.reason}
               </p>
             )}
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor="train-trigger" className="text-xs">
-              Trigger Word
-            </FieldLabel>
-            <Input
-              id="train-trigger"
-              type="text"
-              value={config.trigger_word ?? ""}
-              onChange={(e) => setConfig((c) => ({ ...c, trigger_word: e.target.value }))}
-              placeholder="e.g. ohwx person"
-            />
           </Field>
         </div>
 

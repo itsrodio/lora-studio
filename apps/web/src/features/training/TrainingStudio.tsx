@@ -53,7 +53,7 @@ export function TrainingStudio({
     appliedSmartDefaultRef,
   });
 
-  const selectedDataset = studio.datasets.find((d) => d.id === studio.config.dataset_id);
+  const selectedDataset = studio.datasets.find((d) => d.id === projectId);
   const activeModality: "image" | "video" =
     selectedDataset?.modality === "video" ? "video" : "image";
 
@@ -211,7 +211,6 @@ export function TrainingStudio({
                   modality={activeModality}
                   config={studio.config}
                   setConfig={studio.setConfig}
-                  datasets={studio.datasets}
                   selectedDataset={selectedDataset}
                   models={studio.presetsData?.models ?? []}
                   visibleModels={caps.filteredModels.visible}
@@ -220,6 +219,7 @@ export function TrainingStudio({
                   selectedBaseModel={selectedBaseModel}
                   baseModelCapMap={caps.baseModelCapMap}
                   selectedModelCap={caps.selectedModelCap}
+                  onEditProject={() => studio.setEditProjectOpen(true)}
                   onOpenSettings={onOpenSettings}
                 />
 
@@ -340,6 +340,9 @@ export function TrainingStudio({
         deleteJobTarget={studio.deleteJobTarget}
         onCloseDeleteDialog={() => studio.setDeleteJobTarget(null)}
         onConfirmDeleteJob={() => void studio.handleConfirmDeleteJob()}
+        editDatasetTarget={studio.editProjectOpen ? (selectedDataset ?? null) : null}
+        onCloseEditDataset={() => studio.setEditProjectOpen(false)}
+        onUpdateDataset={studio.handleUpdateProjectDataset}
       />
     </div>
   );

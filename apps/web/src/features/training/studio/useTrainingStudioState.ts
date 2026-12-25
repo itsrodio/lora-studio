@@ -1,7 +1,9 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   api,
   type DatasetSummary,
+  type DatasetUpdate,
   type IndexedModelInfo,
   type RemoteServerConfigResponse,
   type TrainingConfig,
@@ -11,6 +13,7 @@ import {
   type TrainingPresetsResponse,
   type VramPreset,
 } from "@/lib/api";
+import { notifyProjectSummaryChanged } from "@/lib/jobs-events";
 import { projectRoute, type StudioRoute } from "@/lib/router";
 import { UI_STORAGE_KEYS, writeStoredString } from "@/lib/ui-state";
 import {
@@ -65,10 +68,10 @@ export function useTrainingStudioState({
   const [error, setError] = useState<string | null>(null);
   const [preflight, setPreflight] = useState<TrainingPreflightResponse | null>(null);
   const [engineRefreshNonce, setEngineRefreshNonce] = useState(0);
+  const [editProjectOpen, setEditProjectOpen] = useState(false);
 
   const selectedJobIdRef = useRef(selectedJobId);
   const activePresetIdRef = useRef(activePresetId);
-  const datasetsRef = useRef(datasets);
   const wasActiveTabRef = useRef(isActiveTab);
   const explicitConfigureRef = useRef(false);
   const isActiveTabRef = useRef(isActiveTab);
@@ -78,7 +81,6 @@ export function useTrainingStudioState({
   useEffect(() => {
     selectedJobIdRef.current = selectedJobId;
     activePresetIdRef.current = activePresetId;
-    datasetsRef.current = datasets;
     isActiveTabRef.current = isActiveTab;
     routeJobIdRef.current = routeJobId;
   });
@@ -265,7 +267,7 @@ export function useTrainingStudioState({
           ...updated,
           name: defaultName,
           dataset_id: projectId,
-          trigger_word: prev.trigger_word || chosenDs?.trigger_word || "",
+          trigger_word: chosenDs ? chosenDs.trigger_word : (prev.trigger_word ?? ""),
         };
       });
     } catch {
@@ -320,7 +322,6 @@ export function useTrainingStudioState({
     void Promise.all([api.listDatasets(), api.listTrainingJobs()])
       .then(([dsList, jobList]) => {
         if (cancelled) return;
-        const prevById = new Map(datasetsRef.current.map((d) => [d.id, d]));
         setDatasets(dsList);
         setJobs(jobList);
         if (!routeJobIdRef.current && !explicitConfigureRef.current) {
@@ -334,17 +335,12 @@ export function useTrainingStudioState({
           }
         }
         setConfig((prev) => {
-          const currentId = prev.dataset_id || dsList[0]?.id || "";
-          const freshDs = dsList.find((d) => d.id === currentId);
+          const freshDs = dsList.find((d) => d.id === projectId);
           if (!freshDs) return prev;
-          const prevDs = prevById.get(currentId);
-          const currentTrigger = prev.trigger_word ?? "";
-          const prevTrigger = prevDs?.trigger_word ?? "";
-          const shouldSyncTrigger = currentTrigger === "" || currentTrigger === prevTrigger;
           return {
             ...prev,
-            dataset_id: currentId,
-            trigger_word: shouldSyncTrigger ? freshDs.trigger_word : prev.trigger_word,
+            dataset_id: projectId,
+            trigger_word: freshDs.trigger_word,
           };
         });
         setEngineRefreshNonce((n) => n + 1);
@@ -377,6 +373,29 @@ export function useTrainingStudioState({
     [onNavigateRoute, projectId],
   );
 
+  const handleUpdateProjectDataset = useCallback(
+    async (datasetId: string, payload: DatasetUpdate) => {
+      try {
+        const updated = await api.updateDataset(datasetId, payload);
+        setDatasets((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+        setConfig((prev) => ({
+          ...prev,
+          dataset_id: updated.id,
+          trigger_word: updated.trigger_word,
+        }));
+        setEngineRefreshNonce((n) => n + 1);
+        notifyProjectSummaryChanged(updated.id);
+        toast.success(`Updated project "${updated.name}"`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to update project");
+        throw err;
+      }
+    },
+    [],
+  );
+
+  const projectTriggerWord = datasets.find((d) => d.id === projectId)?.trigger_word ?? "";
+
   const projectJobs = useMemo(
     () => jobs.filter((j) => j.dataset_id === projectId),
     [jobs, projectId],
@@ -392,6 +411,7 @@ export function useTrainingStudioState({
 
   const actions = useTrainingJobActions({
     projectId,
+    projectTriggerWord,
     config,
     setConfig,
     effectivePromptsText,
@@ -427,6 +447,9 @@ export function useTrainingStudioState({
     preflight,
     setPreflight,
     engineRefreshNonce,
+    editProjectOpen,
+    setEditProjectOpen,
+    handleUpdateProjectDataset,
     handleEngineHealthChanged,
     handleJobUpdated,
     applyPreset,

@@ -13,8 +13,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { persistMissingProjectTrigger } from "@/features/dataset/persistProjectTrigger";
 import {
   WorkerEmptyTargetsNotice,
   WorkerJobProgressCard,
@@ -183,6 +184,7 @@ export function VideoCaptionModal({
         item_ids: onlySelected && selectedIds.length > 0 ? selectedIds : undefined,
       });
       setJobStatus(status);
+      await persistMissingProjectTrigger(datasetId, defaultTriggerWord, triggerWord);
       if (status.status === "running") {
         onClose();
       } else {
@@ -260,6 +262,11 @@ export function VideoCaptionModal({
                 placeholder="e.g. vtok"
                 onChange={(e) => setTriggerWord(e.target.value)}
               />
+              {!defaultTriggerWord.trim() && (
+                <FieldDescription className="text-[11px]">
+                  Optional. Entering a trigger word here also saves it to project settings.
+                </FieldDescription>
+              )}
             </Field>
             <Field>
               <FieldLabel>Frames per Clip</FieldLabel>
