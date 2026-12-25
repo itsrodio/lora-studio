@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.9.0](https://github.com/lora-studio/lora-studio/compare/v1.8.0...v1.9.0) (2026-12-25)
+
+
+### 🚀 Features
+
+* **training:** replace speed-quality slider with model-aware training presets ([#123](https://github.com/lora-studio/lora-studio/issues/123)) ([68603a5](https://github.com/lora-studio/lora-studio/commit/68603a5ff24cc9df15e9275b1444b6e759e54362))
+* **training:** warn in preflight on caption style mismatch ([#125](https://github.com/lora-studio/lora-studio/issues/125)) ([743ade9](https://github.com/lora-studio/lora-studio/commit/743ade9d3bc457b2e56506236da96456af102644))
+
+
+### 🐛 Bug Fixes
+
+* **training:** reset stale base model when switching projects ([#124](https://github.com/lora-studio/lora-studio/issues/124)) ([c2d2812](https://github.com/lora-studio/lora-studio/commit/c2d2812583b971f61a8c4ff7857f95d9723b0b00))
+* **training:** track checkpoint comparisons in active jobs dock and fix preview grid layout ([#127](https://github.com/lora-studio/lora-studio/issues/127)) ([05e9cf0](https://github.com/lora-studio/lora-studio/commit/05e9cf042ca38c05d1bcc3d6426bc8094f582940))
+
+
+### 🎨 UI
+
+* **dataset:** unify image and video detail views and remove legacy breadcrumbs ([#121](https://github.com/lora-studio/lora-studio/issues/121)) ([60949a2](https://github.com/lora-studio/lora-studio/commit/60949a2ae489bcd6efbc9f8f9e137cab5f2ff3d1))
+* **training:** remove source dataset picker and unify trigger word at project level ([#118](https://github.com/lora-studio/lora-studio/issues/118)) ([ec5ec21](https://github.com/lora-studio/lora-studio/commit/ec5ec212f479554dc1531368b19fba384ca04a88))
+* **web:** replace native video controls with studio player ([#120](https://github.com/lora-studio/lora-studio/issues/120)) ([b4f43bd](https://github.com/lora-studio/lora-studio/commit/b4f43bd17a42d7ac9ad981966fee629266900b7e))
+* **web:** stabilize hardware bar metric widths ([#122](https://github.com/lora-studio/lora-studio/issues/122)) ([c4ec5a2](https://github.com/lora-studio/lora-studio/commit/c4ec5a24c2b5761efa100dad5c7bdabce973e82d))
+
+
+### ⚡ Performance
+
+* **training:** cache SDXL text embeddings when sampling is disabled and configure CUDA allocator ([#126](https://github.com/lora-studio/lora-studio/issues/126)) ([b3ef0ab](https://github.com/lora-studio/lora-studio/commit/b3ef0abda115336f84af05c349a9cdeb0dde56d4))
+
 ## [1.8.0](https://github.com/lora-studio/lora-studio/compare/v1.7.0...v1.8.0) (2026-12-24)
 
 
