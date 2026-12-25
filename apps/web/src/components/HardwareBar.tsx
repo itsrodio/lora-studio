@@ -18,6 +18,28 @@ interface HardwareBarProps {
   onOpenRemoteSettings?: () => void;
 }
 
+interface StableValueProps {
+  value: string;
+  sample: string;
+  align?: "left" | "right";
+  className?: string;
+}
+
+function StableValue({ value, sample, align = "right", className }: StableValueProps) {
+  return (
+    <span className={cn("inline-grid whitespace-nowrap tabular-nums", className)}>
+      <span className="invisible col-start-1 row-start-1 select-none" aria-hidden="true">
+        {sample}
+      </span>
+      <span
+        className={cn("col-start-1 row-start-1", align === "left" ? "text-left" : "text-right")}
+      >
+        {value}
+      </span>
+    </span>
+  );
+}
+
 export function HardwareBar({
   systemInfo,
   connected,
@@ -29,7 +51,16 @@ export function HardwareBar({
   const gpu = systemInfo?.gpus?.[0] ?? null;
   const vendorTheme = getGpuVendorTheme(gpu?.vendor);
   const vramPct = getVramUsagePct(gpu);
+  const vramTotalLabel = gpu ? formatGb(gpu.vram_total_mb, 1) : "";
+  const vramUsedLabel = gpu ? formatGb(gpu.vram_used_mb, 1) : "";
+  const ramTotalLabel = systemInfo ? formatGb(systemInfo.memory.total_mb, 1) : "";
+  const ramUsedLabel = systemInfo ? formatGb(systemInfo.memory.used_mb, 1) : "";
   const ramPct = systemInfo ? Math.round(systemInfo.memory.usage_pct) : 0;
+  const cpuPct = systemInfo ? Math.round(systemInfo.cpu.usage_pct) : 0;
+  const powerWatts =
+    gpu?.power_watts !== null && gpu?.power_watts !== undefined
+      ? Math.round(gpu.power_watts)
+      : null;
 
   const remoteEnabled = Boolean(remoteStatus?.config?.enabled && remoteStatus.config?.url);
   const remoteProbe = remoteStatus?.probe ?? null;
@@ -49,7 +80,7 @@ export function HardwareBar({
                 aria-label="Open System & Diagnostics"
                 aria-expanded={systemDrawerOpen}
                 className={cn(
-                  "flex min-w-0 cursor-pointer items-center gap-2.5 rounded px-1.5 py-0.5 text-left transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  "flex min-w-0 cursor-pointer items-center gap-3 rounded px-1.5 py-0.5 text-left transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                   systemDrawerOpen && "bg-muted text-foreground",
                 )}
               />
@@ -79,22 +110,31 @@ export function HardwareBar({
                       getVramProgressIndicatorClass(vramPct),
                     )}
                   />
-                  <span className="tabular-nums text-foreground">
-                    {formatGb(gpu.vram_used_mb, 1)} / {formatGb(gpu.vram_total_mb, 1)}
+                  <span className="inline-flex items-baseline tabular-nums text-foreground">
+                    <StableValue value={vramUsedLabel} sample={vramTotalLabel} align="right" />
+                    <span>&nbsp;/&nbsp;{vramTotalLabel}</span>
                   </span>
                 </span>
 
                 {gpu.utilization_pct !== null && gpu.utilization_pct !== undefined && (
-                  <span className="hidden shrink-0 items-center gap-1 tabular-nums sm:inline-flex">
-                    <Gauge className="size-3" aria-hidden="true" />
-                    {gpu.utilization_pct}%
+                  <span className="hidden shrink-0 items-center gap-1 sm:inline-flex">
+                    <Gauge className="size-3 shrink-0" aria-hidden="true" />
+                    <StableValue
+                      value={`${Math.round(gpu.utilization_pct)}%`}
+                      sample="100%"
+                      align="left"
+                    />
                   </span>
                 )}
 
                 {gpu.temperature_c !== null && gpu.temperature_c !== undefined && (
-                  <span className="hidden shrink-0 items-center gap-1 tabular-nums md:inline-flex">
-                    <Thermometer className="size-3" aria-hidden="true" />
-                    {gpu.temperature_c}°C
+                  <span className="hidden shrink-0 items-center gap-1 md:inline-flex">
+                    <Thermometer className="size-3 shrink-0" aria-hidden="true" />
+                    <StableValue
+                      value={`${Math.round(gpu.temperature_c)}°C`}
+                      sample="100°C"
+                      align="left"
+                    />
                   </span>
                 )}
 
@@ -216,25 +256,30 @@ export function HardwareBar({
         aria-label="Open System & Diagnostics"
         aria-expanded={systemDrawerOpen}
         className={cn(
-          "flex shrink-0 cursor-pointer items-center gap-2.5 rounded px-1.5 py-0.5 tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          "flex shrink-0 cursor-pointer items-center gap-3 rounded px-1.5 py-0.5 tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
           systemDrawerOpen && "bg-muted text-foreground",
         )}
       >
         {systemInfo && (
           <>
             <span className="hidden items-center gap-1 sm:inline-flex">
-              <HardDrive className="size-3" aria-hidden="true" />
-              RAM {formatGb(systemInfo.memory.used_mb, 1)} /{" "}
-              {formatGb(systemInfo.memory.total_mb, 1)} ({ramPct}%)
+              <HardDrive className="size-3 shrink-0" aria-hidden="true" />
+              <span>RAM</span>
+              <span className="inline-flex items-baseline tabular-nums">
+                <StableValue value={ramUsedLabel} sample={ramTotalLabel} align="right" />
+                <span>&nbsp;/&nbsp;{ramTotalLabel}</span>
+              </span>
+              <StableValue value={`(${ramPct}%)`} sample="(100%)" align="right" />
             </span>
             <span className="hidden items-center gap-1 xl:inline-flex">
-              <Cpu className="size-3" aria-hidden="true" />
-              CPU {Math.round(systemInfo.cpu.usage_pct)}%
+              <Cpu className="size-3 shrink-0" aria-hidden="true" />
+              <span>CPU</span>
+              <StableValue value={`${cpuPct}%`} sample="100%" align="right" />
             </span>
-            {gpu?.power_watts !== null && gpu?.power_watts !== undefined && (
+            {powerWatts !== null && (
               <span className="hidden items-center gap-1 xl:inline-flex">
-                <Zap className="size-3" aria-hidden="true" />
-                {gpu.power_watts}W
+                <Zap className="size-3 shrink-0" aria-hidden="true" />
+                <StableValue value={`${powerWatts}W`} sample="999W" align="right" />
               </span>
             )}
           </>
