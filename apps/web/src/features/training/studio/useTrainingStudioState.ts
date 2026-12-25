@@ -23,6 +23,7 @@ import {
   findActiveProjectJob,
   resolveCustomModelArch,
 } from "./trainingConfigHelpers";
+import type { TrainingTaskPresetId } from "./trainingTaskPresets";
 import { useTrainingJobActions } from "./useTrainingJobActions";
 
 interface UseTrainingStudioStateParams {
@@ -65,6 +66,7 @@ export function useTrainingStudioState({
   );
   const [customPromptsText, setCustomPromptsText] = useState<string | null>(null);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [activeTaskPresetId, setActiveTaskPresetId] = useState<TrainingTaskPresetId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preflight, setPreflight] = useState<TrainingPreflightResponse | null>(null);
   const [engineRefreshNonce, setEngineRefreshNonce] = useState(0);
@@ -77,6 +79,7 @@ export function useTrainingStudioState({
   const isActiveTabRef = useRef(isActiveTab);
   const routeJobIdRef = useRef(routeJobId);
   const lastNavStateRef = useRef({ isActiveTab, routeJobId, projectId });
+  const prevProjectModalityRef = useRef<"image" | "video" | null>(null);
 
   useEffect(() => {
     selectedJobIdRef.current = selectedJobId;
@@ -129,6 +132,9 @@ export function useTrainingStudioState({
         : (presetsData?.models.find((m) => m.id === "sdxl") ??
           presetsData?.models.find((m) => (m.modality ?? "image") === "image"))
       : undefined;
+    if (needsModelSwitch) {
+      setActiveTaskPresetId(null);
+    }
     setConfig((prev) => {
       const next = fallbackModel
         ? applyBaseModelSelection(prev, fallbackModel, fallbackModel.id, targetModality)
@@ -182,6 +188,7 @@ export function useTrainingStudioState({
 
   const applyPreset = useCallback((preset: VramPreset) => {
     setActivePresetId(preset.id);
+    setActiveTaskPresetId(null);
     setConfig((prev) => ({ ...prev, ...preset.overrides }));
   }, []);
 
@@ -274,6 +281,19 @@ export function useTrainingStudioState({
       // handled globally
     }
   }, [onNavigateRoute, projectId]);
+
+  useEffect(() => {
+    const ds = datasets.find((d) => d.id === projectId);
+    if (!ds) return;
+    const nextModality: "image" | "video" = ds.modality === "video" ? "video" : "image";
+    if (
+      prevProjectModalityRef.current !== null &&
+      prevProjectModalityRef.current !== nextModality
+    ) {
+      appliedSmartDefaultRef.current = false;
+    }
+    prevProjectModalityRef.current = nextModality;
+  }, [appliedSmartDefaultRef, datasets, projectId]);
 
   useEffect(() => {
     const prev = lastNavStateRef.current;
@@ -420,6 +440,7 @@ export function useTrainingStudioState({
     selectedJobId,
     setJobs,
     setActivePresetId,
+    setActiveTaskPresetId,
     setError,
     appliedSmartDefaultRef,
     applyPreset,
@@ -443,6 +464,8 @@ export function useTrainingStudioState({
     effectivePromptsText,
     activePresetId,
     setActivePresetId,
+    activeTaskPresetId,
+    setActiveTaskPresetId,
     error,
     preflight,
     setPreflight,

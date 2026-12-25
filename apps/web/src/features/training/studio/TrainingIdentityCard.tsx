@@ -66,6 +66,7 @@ interface TrainingIdentityCardProps {
   selectedBaseModel?: BaseModelOption;
   baseModelCapMap: Map<string, OptionCapability>;
   selectedModelCap?: OptionCapability;
+  onSelectBaseModel?: (modelId: NonNullable<TrainingConfig["base_model"]>) => void;
   onEditProject?: () => void;
   onOpenSettings?: (scope: SettingsScope) => void;
 }
@@ -82,6 +83,7 @@ export function TrainingIdentityCard({
   selectedBaseModel,
   baseModelCapMap,
   selectedModelCap,
+  onSelectBaseModel,
   onEditProject,
   onOpenSettings,
 }: TrainingIdentityCardProps) {
@@ -170,7 +172,11 @@ export function TrainingIdentityCard({
               value={effectiveBaseModel}
               onValueChange={(value) => {
                 if (!value) return;
-                const modelId = value as TrainingConfig["base_model"];
+                const modelId = value as NonNullable<TrainingConfig["base_model"]>;
+                if (onSelectBaseModel) {
+                  onSelectBaseModel(modelId);
+                  return;
+                }
                 const nextModel = models.find((m) => m.id === modelId);
                 setConfig((c) => applyBaseModelSelection(c, nextModel, modelId, modality));
               }}
