@@ -601,3 +601,92 @@ def test_mocked_mflux_comparison_runner_flags(
     assert "--lora-paths" in captured_args[1]
     assert str(ckpt) in captured_args[1]
     assert "--lora-scales" in captured_args[1]
+
+
+def test_active_comparison_reported_and_stopped_via_system_active_tasks(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    import backend.runners.compare.manager as cmp_manager
+
+    ds_id = _create_dataset_with_image(client, tmp_path, modality="image")
+    resp = client.post(
+        "/api/training/jobs",
+        json={
+            "name": "cmp-active-task-test",
+            "dataset_id": ds_id,
+            "base_model": "sdxl",
+            "trigger_word": "ohwx",
+            "steps": 100,
+            "checkpoint_count": 2,
+            "preview_mode": "post_training",
+            "dry_run": True,
+        },
+    )
+    assert resp.status_code == 201
+    job_id = resp.json()["id"]
+    job = _wait_for_job(client, job_id)
+    assert job["status"] == "completed", job.get("error_message")
+
+    from collections.abc import Callable
+
+    async def _stub_dry_run(
+        *,
+        items: list[ComparisonItem],
+        is_cancelled: Callable[[], bool],
+        on_item_update: Callable[[ComparisonItem], None],
+        **_kwargs: object,
+    ) -> None:
+        first = items[0].model_copy(update={"status": "running"})
+        on_item_update(first)
+        deadline = time.monotonic() + 10.0
+        while not is_cancelled() and time.monotonic() < deadline:
+            await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(cmp_manager, "run_dry_run_comparison", _stub_dry_run)
+
+    start_resp = client.post(
+        f"/api/training/jobs/{job_id}/compare",
+        json={
+            "prompts": ["ohwx portrait"],
+            "checkpoint_filenames": [cp["filename"] for cp in job["checkpoints"]],
+            "include_base": False,
+            "seed": 42,
+        },
+    )
+    assert start_resp.status_code == 200
+    expected_total = len(start_resp.json()["items"])
+    first_label = start_resp.json()["items"][0]["checkpoint_label"]
+
+    try:
+        deadline = time.monotonic() + 5.0
+        cmp_state: dict = {}
+        while time.monotonic() < deadline:
+            cmp_state = client.get(f"/api/training/jobs/{job_id}/compare").json()
+            if any(it["status"] == "running" for it in cmp_state.get("items", [])):
+                break
+            time.sleep(0.05)
+
+        assert first_label in cmp_state.get("message", "")
+
+        active_resp = client.get("/api/system/active-tasks")
+        assert active_resp.status_code == 200
+        active_data = active_resp.json()
+        assert active_data["has_active_tasks"] is True
+        cmp_tasks = [t for t in active_data["tasks"] if t["kind"] == "comparison"]
+        assert len(cmp_tasks) == 1
+        task = cmp_tasks[0]
+        assert task["id"] == job_id
+        assert task["dataset_id"] == ds_id
+        assert task["total"] == expected_total
+        assert first_label in task["detail"]
+
+        stop_resp = client.post("/api/system/stop-active-tasks")
+        assert stop_resp.status_code == 200
+        assert stop_resp.json()["has_active_tasks"] is False
+
+        stopped = _wait_for_compare(client, job_id)
+        assert stopped["status"] == "stopped"
+    finally:
+        client.post(f"/api/training/jobs/{job_id}/compare/stop")

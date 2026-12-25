@@ -97,12 +97,24 @@ class TrainingComparisonManager:
             completed = sum(1 for it in items if it.status in ("ready", "failed"))
             total = len(items)
             progress = int(round((completed / total) * 100)) if total > 0 else 0
+            running_item = (
+                updated
+                if updated.status == "running"
+                else next((it for it in items if it.status == "running"), None)
+            )
+            if running_item is not None:
+                message = f"Rendering {running_item.checkpoint_label}..."
+            elif completed < total:
+                message = f"Rendered {completed}/{total} previews..."
+            else:
+                message = active.state.message
             active.state = active.state.model_copy(
                 update={
                     "items": items,
                     "completed_items": completed,
                     "total_items": total,
                     "progress": progress,
+                    "message": message,
                     "updated_at": _now_iso(),
                 }
             )
@@ -116,6 +128,7 @@ class TrainingComparisonManager:
                 "completed_items": snap.completed_items,
                 "total_items": snap.total_items,
                 "progress": snap.progress,
+                "message": snap.message,
             },
         )
 
@@ -388,6 +401,18 @@ class TrainingComparisonManager:
                     self._finalize, active, "stopped", message="Comparison stopped."
                 )
         return await asyncio.to_thread(self.get_state, job_id)
+
+    def list_active_comparisons(self) -> list[TrainingComparisonState]:
+        with self._guard:
+            entries = list(self._active.values())
+        result: list[TrainingComparisonState] = []
+        for entry in entries:
+            if not self._is_live(entry):
+                continue
+            with entry.lock:
+                if entry.state.status == "running":
+                    result.append(entry.state.model_copy(deep=True))
+        return result
 
     async def stop_all_active(self) -> int:
         with self._guard:

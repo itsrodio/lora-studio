@@ -1694,7 +1694,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "training" | "autotag" | "autocrop" | "upscale" | "video_split" | "video_fps" | "video_caption" | "runtime_install" | "engine_install";
+            kind: "training" | "comparison" | "autotag" | "autocrop" | "upscale" | "video_split" | "video_fps" | "video_caption" | "runtime_install" | "engine_install";
             /** Id */
             id: string;
             /** Label */

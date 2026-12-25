@@ -193,6 +193,7 @@ class AppSettingsUpdate(BaseModel):
 
 ActiveTaskKind = Literal[
     "training",
+    "comparison",
     "autotag",
     "autocrop",
     "upscale",

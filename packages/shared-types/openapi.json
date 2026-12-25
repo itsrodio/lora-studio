@@ -4700,6 +4700,7 @@
             "type": "string",
             "enum": [
               "training",
+              "comparison",
               "autotag",
               "autocrop",
               "upscale",
