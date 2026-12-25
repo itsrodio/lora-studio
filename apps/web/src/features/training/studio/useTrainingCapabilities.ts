@@ -267,6 +267,7 @@ export function useTrainingCapabilities({
 
   const handleSelectBaseModel = useCallback(
     (modelId: NonNullable<TrainingConfig["base_model"]>) => {
+      appliedSmartDefaultRef.current = true;
       const nextModel = (presetsData?.models ?? []).find((m) => m.id === modelId);
       setActivePresetId(null);
       setConfig((prev) => {
@@ -335,25 +336,21 @@ export function useTrainingCapabilities({
       presetsData?.models,
       setActivePresetId,
       setConfig,
+      appliedSmartDefaultRef,
     ],
   );
 
   // Auto-apply recommended base model + default recipe preset once both capabilities and presets load
   useEffect(() => {
     if (appliedSmartDefaultRef.current || !capabilities || !presetsData) return;
-    appliedSmartDefaultRef.current = true;
     const defaultPresetId = getDefaultTrainingPresetId(modality);
-    const chosenModelId = (
-      filteredModels.visible.length === 0 ||
-      filteredModels.visible.some((m) => m.id === config.base_model)
-        ? config.base_model
-        : (pickRecommendedOption(filteredModels.visible, baseModelCapMap) ?? config.base_model)
-    ) as NonNullable<TrainingConfig["base_model"]>;
+    const chosenModelId = (pickRecommendedOption(filteredModels.visible, baseModelCapMap) ??
+      config.base_model) as NonNullable<TrainingConfig["base_model"]>;
     const chosenModel = presetsData.models.find((m) => m.id === chosenModelId);
     const chosenCustomArch =
       chosenModelId === "custom"
         ? resolveCustomModelArch(config.custom_model_arch, modality)
-        : config.custom_model_arch;
+        : undefined;
     const overrides = buildTrainingPresetOverrides({
       presetId: defaultPresetId,
       model: chosenModel,
@@ -364,12 +361,12 @@ export function useTrainingCapabilities({
       datasetItemCount,
     });
     const timer = window.setTimeout(() => {
+      appliedSmartDefaultRef.current = true;
       setActivePresetId(null);
       setActiveTaskPresetId(defaultPresetId);
       setConfig((prev) => ({
-        ...prev,
-        base_model: chosenModelId,
-        custom_model_arch: chosenCustomArch,
+        ...applyBaseModelSelection(prev, chosenModel, chosenModelId, modality),
+        ...(chosenModelId === "custom" ? { custom_model_arch: chosenCustomArch } : {}),
         ...overrides,
       }));
     }, 0);

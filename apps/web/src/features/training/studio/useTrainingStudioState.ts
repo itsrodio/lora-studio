@@ -43,6 +43,12 @@ function filterTrainableIndexedModels(models: IndexedModelInfo[]): IndexedModelI
   );
 }
 
+function resolveDefaultRunName(name: string, targetModality: "image" | "video"): string {
+  if (targetModality === "video" && name === "my-photo-lora-v1") return "my-video-lora-v1";
+  if (targetModality === "image" && name === "my-video-lora-v1") return "my-photo-lora-v1";
+  return name;
+}
+
 export function useTrainingStudioState({
   projectId,
   routeJobId,
@@ -118,13 +124,17 @@ export function useTrainingStudioState({
   const [prevProjectId, setPrevProjectId] = useState<string>(projectId);
   if (projectId !== prevProjectId) {
     setPrevProjectId(projectId);
+    const prevDs = datasets.find((d) => d.id === prevProjectId);
     const ds = datasets.find((d) => d.id === projectId);
+    const prevModality = prevDs?.modality ?? null;
     const targetModality = ds?.modality ?? "image";
+    const modalityChanged = prevModality !== null && prevModality !== targetModality;
     const curModel = presetsData?.models.find((m) => m.id === config.base_model);
     const needsModelSwitch =
-      Boolean(curModel) &&
-      curModel?.modality !== "both" &&
-      (curModel?.modality ?? "image") !== targetModality;
+      modalityChanged ||
+      (Boolean(curModel) &&
+        curModel?.modality !== "both" &&
+        (curModel?.modality ?? "image") !== targetModality);
     const fallbackModel = needsModelSwitch
       ? targetModality === "video"
         ? (presetsData?.models.find((m) => m.id === "wan21-1.3b") ??
@@ -134,7 +144,9 @@ export function useTrainingStudioState({
       : undefined;
     if (needsModelSwitch) {
       setActiveTaskPresetId(null);
+      setActivePresetId(null);
     }
+    setCustomPromptsText(null);
     setConfig((prev) => {
       const next = fallbackModel
         ? applyBaseModelSelection(prev, fallbackModel, fallbackModel.id, targetModality)
@@ -146,6 +158,7 @@ export function useTrainingStudioState({
           : prev;
       return {
         ...next,
+        name: resolveDefaultRunName(prev.name, targetModality),
         dataset_id: projectId,
         trigger_word: ds?.trigger_word ?? "",
       };
@@ -244,11 +257,15 @@ export function useTrainingStudioState({
       setConfig((prev) => {
         const chosenDs = dsList.find((d) => d.id === projectId);
         const targetModality = chosenDs?.modality ?? "image";
+        const modalityChanged =
+          prevProjectModalityRef.current !== null &&
+          prevProjectModalityRef.current !== targetModality;
         const curModel = presetRes.models.find((m) => m.id === prev.base_model);
         const needsModelSwitch =
-          Boolean(curModel) &&
-          curModel?.modality !== "both" &&
-          (curModel?.modality ?? "image") !== targetModality;
+          modalityChanged ||
+          (Boolean(curModel) &&
+            curModel?.modality !== "both" &&
+            (curModel?.modality ?? "image") !== targetModality);
         const nextBase = needsModelSwitch
           ? targetModality === "video"
             ? (presetRes.models.find((m) => m.id === "wan21-1.3b") ??
@@ -264,15 +281,9 @@ export function useTrainingStudioState({
                 custom_model_arch: resolveCustomModelArch(prev.custom_model_arch, targetModality),
               }
             : prev;
-        const defaultName =
-          targetModality === "video" && prev.name === "my-photo-lora-v1"
-            ? "my-video-lora-v1"
-            : targetModality === "image" && prev.name === "my-video-lora-v1"
-              ? "my-photo-lora-v1"
-              : prev.name;
         return {
           ...updated,
-          name: defaultName,
+          name: resolveDefaultRunName(prev.name, targetModality),
           dataset_id: projectId,
           trigger_word: chosenDs ? chosenDs.trigger_word : (prev.trigger_word ?? ""),
         };
