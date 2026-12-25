@@ -73,6 +73,13 @@ export function useActiveJobs(
             onClick: () => navigateToTask(task),
           },
         });
+      } else if (task.kind === "comparison") {
+        toast.success(`Checkpoint previews ready: ${task.label}`, {
+          action: {
+            label: "Open Comparison",
+            onClick: () => navigateToTask(task),
+          },
+        });
       } else {
         toast.success(`${taskKindLabel(task.kind)} finished: ${task.label}`);
       }

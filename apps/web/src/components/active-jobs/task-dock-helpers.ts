@@ -72,6 +72,8 @@ export function taskDestinationLabel(task: ActiveTaskInfo): string {
       return "Open Resample FPS";
     case "video_caption":
       return "Open Video Caption";
+    case "comparison":
+      return "Open Comparison";
     case "training":
     case "engine_install":
       return "Go to Training";
@@ -87,6 +89,9 @@ export function taskStopTooltip(kind: ActiveTaskInfo["kind"]): string {
   if (kind === "autocrop" || kind === "video_split" || kind === "video_fps") {
     return "Stop worker";
   }
+  if (kind === "comparison") {
+    return "Stop preview generation & release VRAM";
+  }
   if (kind === "training") {
     return "Stop training job";
   }
@@ -101,6 +106,8 @@ export function progressBarClass(kind: ActiveTaskInfo["kind"], indeterminate: bo
   switch (kind) {
     case "training":
       return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-orange-500${pulse}`;
+    case "comparison":
+      return `[&_[data-slot=progress-track]]:h-1.5 [&_[data-slot=progress-indicator]]:bg-sky-500${pulse}`;
     case "autotag":
     case "autocrop":
     case "upscale":
@@ -131,7 +138,7 @@ export function taskToStudioRoute(task: ActiveTaskInfo): StudioRoute | null {
   ) {
     return projectRoute(task.dataset_id ?? task.id, "data");
   }
-  if (task.kind === "training") {
+  if (task.kind === "training" || task.kind === "comparison") {
     return task.dataset_id
       ? projectRoute(task.dataset_id, "train", { jobId: task.id })
       : { view: "projects" };
@@ -187,6 +194,14 @@ export async function resolveEndedTaskOutcome(
         status = "failed";
         errorDetail = job.error_message ?? null;
       } else if (job.status === "stopped") {
+        status = "stopped";
+      }
+    } else if (task.kind === "comparison") {
+      const st = await api.getTrainingComparison(task.id);
+      if (st.status === "failed") {
+        status = "failed";
+        errorDetail = st.error ?? st.message ?? null;
+      } else if (st.status === "stopped") {
         status = "stopped";
       }
     } else if (task.kind === "engine_install") {
@@ -293,6 +308,10 @@ export async function stopTaskByKind(task: ActiveTaskInfo): Promise<string> {
   if (task.kind === "training") {
     await api.stopTrainingJob(task.id);
     return `Training stopped: "${task.label}"`;
+  }
+  if (task.kind === "comparison") {
+    await api.stopTrainingComparison(task.id);
+    return `Checkpoint previews stopped: "${task.label}"`;
   }
   if (task.kind === "engine_install") {
     await api.stopTrainingEngineInstall();

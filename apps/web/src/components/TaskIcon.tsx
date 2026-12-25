@@ -1,4 +1,4 @@
-import { Crop, Flame, Gauge, Maximize2, Package, Scissors, Sparkles } from "lucide-react";
+import { Crop, Flame, Gauge, Grid2x2, Maximize2, Package, Scissors, Sparkles } from "lucide-react";
 import type { ActiveTaskInfo } from "@/lib/api";
 import { getModalityTheme } from "@/lib/modality-theme";
 
@@ -15,6 +15,8 @@ export function TaskIcon({
   switch (kind) {
     case "training":
       return <Flame className={`${className} shrink-0 text-orange-500`} />;
+    case "comparison":
+      return <Grid2x2 className={`${className} shrink-0 text-sky-500`} />;
     case "autotag":
       return <Sparkles className={`${className} shrink-0 ${imageIcon}`} />;
     case "autocrop":
