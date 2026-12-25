@@ -377,10 +377,13 @@ def test_real_subprocess_phase_and_metric_streaming(
     # Create a fake ai-toolkit dir with a real runnable run.py and fake ready venv metadata
     engine_dir = tmp_path / "app_data" / "engines" / "ai-toolkit"
     engine_dir.mkdir(parents=True, exist_ok=True)
+    env_dump = tmp_path / "child_alloc_conf.txt"
     (engine_dir / "run.py").write_text(
         "\n".join(
             [
-                "import sys",
+                "import os, pathlib, sys",
+                f"pathlib.Path({str(env_dump)!r}).write_text("
+                "os.environ.get('PYTORCH_CUDA_ALLOC_CONF', ''), encoding='utf-8')",
                 "print('            \"cache_latents_to_disk\": true,', flush=True)",
                 "print("
                 "'Reconstructing (incomplete total...): 54%|####| '"
@@ -394,6 +397,8 @@ def test_real_subprocess_phase_and_metric_streaming(
         + "\n",
         encoding="utf-8",
     )
+    monkeypatch.delenv("PYTORCH_CUDA_ALLOC_CONF", raising=False)
+    monkeypatch.delenv("PYTORCH_ALLOC_CONF", raising=False)
     _create_fake_venv(engine_dir / ".venv", _FULL_CORE_PACKAGES)
     # Point subprocess python to the test's real Python interpreter while keeping venv health ready
     monkeypatch.setattr(
@@ -426,6 +431,10 @@ def test_real_subprocess_phase_and_metric_streaming(
     assert final_job["current_step"] == 10
     assert len(final_job["metrics"]) == 2
     assert final_job["last_loss"] == pytest.approx(0.1234)
+    expected_alloc = (
+        "max_split_size_mb:128" if sys.platform == "win32" else "expandable_segments:True"
+    )
+    assert env_dump.read_text(encoding="utf-8") == expected_alloc
 
 
 def test_orphaned_running_job_reconciled_on_startup_and_stream(
@@ -669,3 +678,107 @@ def test_sdxl_yaml_omits_cache_text_embeddings_for_ai_toolkit_compat(
     assert flux_proc["train"]["ema_config"]["use_ema"] is True
     assert "skip_first_sample" not in flux_proc["train"]
     assert flux_proc["sample"]["sampler"] == "flowmatch"
+
+
+def test_sdxl_yaml_enables_cache_text_embeddings_when_sampling_disabled(
+    client: TestClient,
+) -> None:
+    _ = client
+    import yaml
+
+    from backend.runners.ai_toolkit import build_ai_toolkit_yaml
+    from backend.runners.schemas import TrainingConfig
+
+    for mode in ("post_training", "off"):
+        cfg = TrainingConfig(
+            dataset_id="ds1",
+            name=f"sdxl-{mode}",
+            base_model="sdxl",
+            preview_mode=mode,
+            low_vram=True,
+            cache_text_embeddings=True,
+        )
+        proc = yaml.safe_load(build_ai_toolkit_yaml(cfg, "./ds", "./out").yaml_content)["config"][
+            "process"
+        ][0]
+        assert proc["train"]["disable_sampling"] is True
+        assert proc["train"]["cache_text_embeddings"] is True
+
+    no_cache_cfg = TrainingConfig(
+        dataset_id="ds1",
+        name="sdxl-no-cache",
+        base_model="sdxl",
+        preview_mode="post_training",
+        cache_text_embeddings=False,
+    )
+    no_cache_proc = yaml.safe_load(
+        build_ai_toolkit_yaml(no_cache_cfg, "./ds", "./out").yaml_content
+    )["config"]["process"][0]
+    assert no_cache_proc["train"]["disable_sampling"] is True
+    assert "cache_text_embeddings" not in no_cache_proc["train"]
+
+    pony_cfg = TrainingConfig(
+        dataset_id="ds1",
+        name="pony-post",
+        base_model="pony-v6-xl",
+        preview_mode="post_training",
+        cache_text_embeddings=True,
+    )
+    pony_proc = yaml.safe_load(build_ai_toolkit_yaml(pony_cfg, "./ds", "./out").yaml_content)[
+        "config"
+    ]["process"][0]
+    assert pony_proc["train"]["cache_text_embeddings"] is True
+
+    custom_sdxl_cfg = TrainingConfig(
+        dataset_id="ds1",
+        name="custom-sdxl-post",
+        base_model="custom",
+        custom_model_arch="sdxl",
+        custom_model_path="stabilityai/stable-diffusion-xl-base-1.0",
+        preview_mode="post_training",
+        cache_text_embeddings=True,
+    )
+    custom_proc = yaml.safe_load(
+        build_ai_toolkit_yaml(custom_sdxl_cfg, "./ds", "./out").yaml_content
+    )["config"]["process"][0]
+    assert custom_proc["train"]["cache_text_embeddings"] is True
+
+    during_cfg = TrainingConfig(
+        dataset_id="ds1",
+        name="sdxl-during",
+        base_model="sdxl",
+        preview_mode="during",
+        cache_text_embeddings=True,
+    )
+    during_proc = yaml.safe_load(build_ai_toolkit_yaml(during_cfg, "./ds", "./out").yaml_content)[
+        "config"
+    ]["process"][0]
+    assert "cache_text_embeddings" not in during_proc["train"]
+
+
+def test_apply_cuda_alloc_env_defaults_and_preserves_user_overrides() -> None:
+    from backend.runners.ai_toolkit.runner import apply_cuda_alloc_env
+
+    win_env = apply_cuda_alloc_env({}, is_amd_rocm=False, platform_name="win32")
+    assert win_env["PYTORCH_CUDA_ALLOC_CONF"] == "max_split_size_mb:128"
+
+    linux_env = apply_cuda_alloc_env({}, is_amd_rocm=False, platform_name="linux")
+    assert linux_env["PYTORCH_CUDA_ALLOC_CONF"] == "expandable_segments:True"
+
+    rocm_env = apply_cuda_alloc_env({}, is_amd_rocm=True, platform_name="linux")
+    assert rocm_env["PYTORCH_CUDA_ALLOC_CONF"] == "max_split_size_mb:128"
+
+    custom_cuda_env = apply_cuda_alloc_env(
+        {"PYTORCH_CUDA_ALLOC_CONF": "max_split_size_mb:64"},
+        is_amd_rocm=False,
+        platform_name="win32",
+    )
+    assert custom_cuda_env["PYTORCH_CUDA_ALLOC_CONF"] == "max_split_size_mb:64"
+
+    custom_alloc_env = apply_cuda_alloc_env(
+        {"PYTORCH_ALLOC_CONF": "max_split_size_mb:64"},
+        is_amd_rocm=False,
+        platform_name="linux",
+    )
+    assert "PYTORCH_CUDA_ALLOC_CONF" not in custom_alloc_env
+    assert custom_alloc_env["PYTORCH_ALLOC_CONF"] == "max_split_size_mb:64"
