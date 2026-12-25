@@ -218,18 +218,6 @@ export function TrainingIdentityCard({
                 })}
               </SelectContent>
             </Select>
-            {selectedBaseModel && (
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                  {selectedBaseModel.recommended_captioner === "wd14"
-                    ? "Recommended captioner: WD14 Tagger"
-                    : "Recommended captioner: VLM"}
-                </Badge>
-                {selectedBaseModel.captioner_hint && (
-                  <span className="leading-snug">{selectedBaseModel.captioner_hint}</span>
-                )}
-              </div>
-            )}
             {selectedModelCap?.reason && (
               <p
                 className={`text-[11px] leading-snug ${

@@ -9,6 +9,7 @@ from backend.dataset.schemas import DatasetSummary
 from backend.dataset.video_media import resolve_ffmpeg_binaries
 from backend.path_safety import resolve_local_user_path
 from backend.runners.backends import get_training_backend, resolve_training_engine
+from backend.runners.diagnostics.caption_style import build_caption_style_check
 from backend.runners.diagnostics.common import (
     _free_disk_gb_for_path,
     find_cached_base_model,
@@ -37,6 +38,7 @@ class DatasetTrainingReadiness:
     captioned_images: int
     uncaptioned_images: int
     missing_trigger_images: int
+    captions: tuple[str, ...] = ()
 
 
 def has_meaningful_caption(caption: str) -> bool:
@@ -81,6 +83,7 @@ def inspect_dataset_training_readiness(
         captioned_images=captioned_images,
         uncaptioned_images=uncaptioned_images,
         missing_trigger_images=missing_trigger_images,
+        captions=tuple(it.caption for it in captioned_items),
     )
 
 
@@ -307,6 +310,14 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
                     ),
                 )
             )
+        if not (ds_mod == "video" and model_meta.modality == "image"):
+            caption_style_check = build_caption_style_check(
+                readiness.captions,
+                model_meta,
+                trigger_word=config.trigger_word or readiness.dataset.trigger_word,
+            )
+            if caption_style_check is not None:
+                checks.append(caption_style_check)
 
     if config.engine == "remote":
         from backend.runners.remote.preflight import build_remote_preflight_response
