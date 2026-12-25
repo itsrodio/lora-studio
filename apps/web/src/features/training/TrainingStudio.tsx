@@ -1,4 +1,11 @@
-import { useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { HardwareFilterNotice } from "@/components/HardwareFilterNotice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -6,6 +13,7 @@ import type { SettingsScope } from "@/features/settings/SettingsModal";
 import { TrainingEngineCard } from "@/features/training/TrainingEngineCard";
 import { TrainingMonitor } from "@/features/training/TrainingMonitor";
 import type { RemoteServerStatusState } from "@/hooks/useRemoteServerStatus";
+import type { TrainingConfig } from "@/lib/api";
 import { isHeadlessWebRuntime } from "@/lib/backend-lifecycle";
 import { type StudioRoute } from "@/lib/router";
 import { recommendStepsForDataset } from "./studio/trainingConfigHelpers";
@@ -17,6 +25,10 @@ import { TrainingLaunchSidebar } from "./studio/TrainingLaunchSidebar";
 import { TrainingProfileCard } from "./studio/TrainingProfileCard";
 import { TrainingSamplesCard } from "./studio/TrainingSamplesCard";
 import { TrainingStudioDialogs } from "./studio/TrainingStudioDialogs";
+import {
+  hasPresetTrackedFieldChanged,
+  resolveTrainingHardwareContext,
+} from "./studio/trainingTaskPresets";
 import { TrainingWorkspaceToolbar } from "./studio/TrainingWorkspaceToolbar";
 import { useTrainingCapabilities } from "./studio/useTrainingCapabilities";
 import { useTrainingStudioState } from "./studio/useTrainingStudioState";
@@ -61,11 +73,35 @@ export function TrainingStudio({
     isActiveTab,
     modality: activeModality,
     presetsData: studio.presetsData,
+    remoteProbe: remoteStatus?.probe ?? null,
+    datasetItemCount: selectedDataset?.item_count,
     config: studio.config,
     setConfig: studio.setConfig,
     setActivePresetId: studio.setActivePresetId,
+    activeTaskPresetId: studio.activeTaskPresetId,
+    setActiveTaskPresetId: studio.setActiveTaskPresetId,
     appliedSmartDefaultRef,
   });
+
+  const configRef = useRef(studio.config);
+  useEffect(() => {
+    configRef.current = studio.config;
+  });
+
+  const { setConfig: setStudioConfig, setActiveTaskPresetId, setActivePresetId } = studio;
+  const setManualConfig: Dispatch<SetStateAction<TrainingConfig>> = useCallback(
+    (updater) => {
+      const prev = configRef.current;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      configRef.current = next;
+      setStudioConfig(next);
+      if (hasPresetTrackedFieldChanged(prev, next)) {
+        setActiveTaskPresetId(null);
+        setActivePresetId(null);
+      }
+    },
+    [setActivePresetId, setActiveTaskPresetId, setStudioConfig],
+  );
 
   const selectedJob = studio.jobs.find((j) => j.id === studio.selectedJobId) ?? null;
   const selectedBaseModel = (studio.presetsData?.models ?? []).find(
@@ -157,12 +193,21 @@ export function TrainingStudio({
                     remoteProbe={remoteStatus?.probe ?? null}
                     hasLocalGpu={(caps.capabilities?.hardware.gpu_vendor ?? "cpu") !== "cpu"}
                     onSelectTarget={(target) => {
+                      const nextIsRemote = target === "remote";
                       studio.setConfig((prev) => ({
                         ...prev,
-                        engine: target === "remote" ? "remote" : undefined,
-                        dry_run:
-                          target === "remote" ? false : !studio.presetsData?.engine_health?.ready,
+                        engine: nextIsRemote ? "remote" : undefined,
+                        dry_run: nextIsRemote ? false : !studio.presetsData?.engine_health?.ready,
                       }));
+                      if (studio.activeTaskPresetId) {
+                        const nextHw = resolveTrainingHardwareContext({
+                          hardware: caps.capabilities?.hardware,
+                          remoteProbe: remoteStatus?.probe ?? null,
+                          isRemote: nextIsRemote,
+                          supportsBnb: caps.supportsBnb,
+                        });
+                        caps.handleSelectTaskPreset(studio.activeTaskPresetId, nextHw);
+                      }
                     }}
                     onOpenSettings={onOpenSettings}
                   />
@@ -176,12 +221,31 @@ export function TrainingStudio({
                   />
                 )}
 
+                <TrainingIdentityCard
+                  modality={activeModality}
+                  config={studio.config}
+                  setConfig={studio.setConfig}
+                  selectedDataset={selectedDataset}
+                  models={studio.presetsData?.models ?? []}
+                  visibleModels={caps.filteredModels.visible}
+                  indexedModels={studio.indexedModels}
+                  effectiveBaseModel={caps.effectiveBaseModel}
+                  selectedBaseModel={selectedBaseModel}
+                  baseModelCapMap={caps.baseModelCapMap}
+                  selectedModelCap={caps.selectedModelCap}
+                  onSelectBaseModel={caps.handleSelectBaseModel}
+                  onEditProject={() => studio.setEditProjectOpen(true)}
+                  onOpenSettings={onOpenSettings}
+                />
+
                 <TrainingProfileCard
-                  hideUnsupported={caps.hideUnsupported}
-                  activeTrainingProfile={caps.activeTrainingProfile}
-                  qualityTier={caps.qualityTier}
-                  onQualityTierChange={caps.handleQualityTierChange}
-                  hardware={caps.capabilities?.hardware}
+                  modality={activeModality}
+                  effectiveHideUnsupported={caps.effectiveHideUnsupported}
+                  activeTaskPresetId={studio.activeTaskPresetId}
+                  onSelectTaskPreset={(presetId) => caps.handleSelectTaskPreset(presetId)}
+                  memoryAutoTuned={caps.memoryAutoTuned}
+                  onAutoTuneMemory={caps.handleAutoTuneMemory}
+                  targetLabel={targetLabel}
                   presetsData={studio.presetsData}
                   selectedBaseModelName={selectedBaseModel?.name}
                   effectiveBaseModel={caps.effectiveBaseModel}
@@ -207,26 +271,10 @@ export function TrainingStudio({
                   }
                 />
 
-                <TrainingIdentityCard
-                  modality={activeModality}
-                  config={studio.config}
-                  setConfig={studio.setConfig}
-                  selectedDataset={selectedDataset}
-                  models={studio.presetsData?.models ?? []}
-                  visibleModels={caps.filteredModels.visible}
-                  indexedModels={studio.indexedModels}
-                  effectiveBaseModel={caps.effectiveBaseModel}
-                  selectedBaseModel={selectedBaseModel}
-                  baseModelCapMap={caps.baseModelCapMap}
-                  selectedModelCap={caps.selectedModelCap}
-                  onEditProject={() => studio.setEditProjectOpen(true)}
-                  onOpenSettings={onOpenSettings}
-                />
-
                 {activeModality === "video" && (
                   <VideoTrainingParamsCard
                     config={studio.config}
-                    setConfig={studio.setConfig}
+                    setConfig={setManualConfig}
                     selectedBaseModel={selectedBaseModel}
                   />
                 )}
@@ -241,8 +289,9 @@ export function TrainingStudio({
                 >
                   <TrainingHyperparamsCard
                     config={studio.config}
-                    setConfig={studio.setConfig}
+                    setConfig={setManualConfig}
                     recommendedSteps={recommendedSteps}
+                    selectedBaseModelName={selectedBaseModel?.name}
                     hideUnsupported={caps.effectiveHideUnsupported}
                     hardware={caps.capabilities?.hardware}
                     loraRankMax={caps.loraRankMax}
@@ -278,7 +327,7 @@ export function TrainingStudio({
 
                   <TrainingSamplesCard
                     config={studio.config}
-                    setConfig={studio.setConfig}
+                    setConfig={setManualConfig}
                     datasetItemCount={selectedDataset?.item_count}
                     effectivePromptsText={studio.effectivePromptsText}
                     customPromptsText={studio.customPromptsText}

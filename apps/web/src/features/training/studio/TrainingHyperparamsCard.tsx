@@ -104,6 +104,7 @@ interface TrainingHyperparamsCardProps {
   config: TrainingConfig;
   setConfig: Dispatch<SetStateAction<TrainingConfig>>;
   recommendedSteps: number;
+  selectedBaseModelName?: string;
   hideUnsupported: boolean;
   hardware?: HardwareProfile;
   loraRankMax: number;
@@ -123,6 +124,7 @@ export function TrainingHyperparamsCard({
   config,
   setConfig,
   recommendedSteps,
+  selectedBaseModelName,
   hideUnsupported,
   hardware,
   loraRankMax,
@@ -219,7 +221,8 @@ export function TrainingHyperparamsCard({
               />
               {hideUnsupported && loraRankMax < MAX_LORA_DIMENSION && (
                 <p className="text-[11px] leading-snug text-muted-foreground">
-                  Smart Filter caps Rank at {loraRankMax} for this Speed / Quality preset.
+                  Smart Filter caps Rank at {loraRankMax} for{" "}
+                  {selectedBaseModelName ?? "this model"} on detected hardware.
                 </p>
               )}
               {lowVramRig && clampedRank > 32 && (
@@ -244,7 +247,8 @@ export function TrainingHyperparamsCard({
               />
               {hideUnsupported && loraAlphaMax < MAX_LORA_DIMENSION && (
                 <p className="text-[11px] leading-snug text-muted-foreground">
-                  Smart Filter caps Alpha at {loraAlphaMax} for this Speed / Quality preset.
+                  Smart Filter caps Alpha at {loraAlphaMax} for{" "}
+                  {selectedBaseModelName ?? "this model"} on detected hardware.
                 </p>
               )}
             </Field>

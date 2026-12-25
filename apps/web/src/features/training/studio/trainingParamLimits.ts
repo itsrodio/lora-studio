@@ -1,5 +1,3 @@
-import type { TrainingProfilePreset } from "@/lib/api";
-
 export const MIN_LORA_DIMENSION = 4;
 export const MAX_LORA_DIMENSION = 128;
 export const SMART_MAX_LORA_DIMENSION = 32;
@@ -23,13 +21,14 @@ export function clampLearningRate(value: number): number {
 
 export function resolveLoraDimensionLimits(
   hideUnsupported: boolean,
-  profile: TrainingProfilePreset | null,
+  maxSafeRank = SMART_MAX_LORA_DIMENSION,
 ): { rankMax: number; alphaMax: number } {
   if (!hideUnsupported) {
     return { rankMax: MAX_LORA_DIMENSION, alphaMax: MAX_LORA_DIMENSION };
   }
+  const safeMax = clampLoraDimension(maxSafeRank);
   return {
-    rankMax: clampLoraDimension(profile?.lora_rank ?? SMART_MAX_LORA_DIMENSION),
-    alphaMax: clampLoraDimension(profile?.lora_alpha ?? SMART_MAX_LORA_DIMENSION),
+    rankMax: safeMax,
+    alphaMax: safeMax,
   };
 }

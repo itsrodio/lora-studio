@@ -6,7 +6,6 @@ import type {
   TrainingConfig,
   TrainingJob,
   TrainingPresetsResponse,
-  TrainingProfilePreset,
 } from "@/lib/api";
 
 export const STEP_PRESETS = [500, 800, 1000, 1200, 1500, 2000] as const;
@@ -327,46 +326,6 @@ export function statusDotClass(status: TrainingJob["status"]): string {
     default:
       return "bg-zinc-400";
   }
-}
-
-export function applyProfileToConfig(
-  prev: TrainingConfig,
-  profile: TrainingProfilePreset,
-  modality: "image" | "video" = "image",
-): TrainingConfig {
-  if (modality === "video") {
-    return {
-      ...prev,
-      lora_rank: profile.lora_rank,
-      lora_alpha: profile.lora_alpha,
-      batch_size: profile.batch_size,
-      gradient_accumulation: profile.gradient_accumulation,
-      optimizer: profile.optimizer as TrainingConfig["optimizer"],
-      dtype: profile.dtype as TrainingConfig["dtype"],
-      quantize: profile.quantize,
-      low_vram: profile.low_vram,
-      gradient_checkpointing: profile.gradient_checkpointing,
-      cache_text_embeddings: profile.cache_text_embeddings,
-      preview_mode: profile.preview_mode ?? prev.preview_mode ?? "post_training",
-    };
-  }
-  return {
-    ...prev,
-    base_model: profile.base_model as TrainingConfig["base_model"],
-    lora_rank: profile.lora_rank,
-    lora_alpha: profile.lora_alpha,
-    steps: profile.steps,
-    batch_size: profile.batch_size,
-    gradient_accumulation: profile.gradient_accumulation,
-    resolution: profile.resolution,
-    optimizer: profile.optimizer as TrainingConfig["optimizer"],
-    dtype: profile.dtype as TrainingConfig["dtype"],
-    quantize: profile.quantize,
-    low_vram: profile.low_vram,
-    gradient_checkpointing: profile.gradient_checkpointing,
-    cache_text_embeddings: profile.cache_text_embeddings,
-    preview_mode: profile.preview_mode ?? prev.preview_mode ?? "post_training",
-  };
 }
 
 export function buildFinalTrainingConfig(

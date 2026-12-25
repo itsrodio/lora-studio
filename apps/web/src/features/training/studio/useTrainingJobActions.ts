@@ -13,6 +13,7 @@ import {
 import { notifyActiveJobsChanged, notifyProjectSummaryChanged } from "@/lib/jobs-events";
 import { projectRoute, type StudioRoute } from "@/lib/router";
 import { buildFinalTrainingConfig, buildQuickFixResult } from "./trainingConfigHelpers";
+import type { TrainingTaskPresetId } from "./trainingTaskPresets";
 
 interface UseTrainingJobActionsParams {
   projectId: string;
@@ -25,6 +26,7 @@ interface UseTrainingJobActionsParams {
   selectedJobId: string | null;
   setJobs: Dispatch<SetStateAction<TrainingJob[]>>;
   setActivePresetId: Dispatch<SetStateAction<string | null>>;
+  setActiveTaskPresetId: Dispatch<SetStateAction<TrainingTaskPresetId | null>>;
   setError: Dispatch<SetStateAction<string | null>>;
   appliedSmartDefaultRef: RefObject<boolean>;
   applyPreset: (preset: VramPreset) => void;
@@ -44,6 +46,7 @@ export function useTrainingJobActions({
   selectedJobId,
   setJobs,
   setActivePresetId,
+  setActiveTaskPresetId,
   setError,
   appliedSmartDefaultRef,
   applyPreset,
@@ -59,6 +62,8 @@ export function useTrainingJobActions({
   const handleEditJobConfig = useCallback(
     (sourceJob: TrainingJob) => {
       appliedSmartDefaultRef.current = true;
+      setActiveTaskPresetId(null);
+      setActivePresetId(null);
       setConfig({
         ...sourceJob.config,
         dataset_id: projectId,
@@ -76,6 +81,8 @@ export function useTrainingJobActions({
       openConfigureMode,
       projectId,
       projectTriggerWord,
+      setActivePresetId,
+      setActiveTaskPresetId,
       setConfig,
       setCustomPromptsText,
       setError,
@@ -90,6 +97,7 @@ export function useTrainingJobActions({
         return;
       }
       const next = buildQuickFixResult(sourceJob, fix, presetsData);
+      setActiveTaskPresetId(null);
       if (next.presetId !== undefined) setActivePresetId(next.presetId);
       setConfig({
         ...next.config,
@@ -107,6 +115,7 @@ export function useTrainingJobActions({
       projectId,
       projectTriggerWord,
       setActivePresetId,
+      setActiveTaskPresetId,
       setConfig,
       setCustomPromptsText,
       setError,
@@ -127,6 +136,7 @@ export function useTrainingJobActions({
         }));
         toast.success("Switched base model to SDXL 1.0 Base");
       } else if (action === "enable_low_vram") {
+        setActiveTaskPresetId(null);
         const lowPreset = presetsData?.presets.find((p) => p.id === "8gb");
         if (lowPreset) {
           applyPreset(lowPreset);
@@ -144,7 +154,7 @@ export function useTrainingJobActions({
         toast.info("Click 'Install ai-toolkit' in the Training Engine banner above");
       }
     },
-    [applyPreset, onNavigateRoute, presetsData, projectId, setConfig],
+    [applyPreset, onNavigateRoute, presetsData, projectId, setActiveTaskPresetId, setConfig],
   );
 
   const handlePreviewYaml = async (effectiveConfig: TrainingConfig) => {

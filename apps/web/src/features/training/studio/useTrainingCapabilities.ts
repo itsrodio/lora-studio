@@ -5,7 +5,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useState,
 } from "react";
 import {
   filterOptionsByCapability,
@@ -13,14 +12,9 @@ import {
   pickRecommendedOption,
   useHardwareCapabilities,
 } from "@/hooks/useHardwareCapabilities";
-import type {
-  QualitySpeedTier,
-  TrainingConfig,
-  TrainingPresetsResponse,
-  TrainingProfilePreset,
-} from "@/lib/api";
+import type { RemoteServerProbeResponse, TrainingConfig, TrainingPresetsResponse } from "@/lib/api";
 import {
-  applyProfileToConfig,
+  applyBaseModelSelection,
   DTYPE_OPTIONS,
   OPTIMIZER_OPTIONS,
   PREVIEW_MODE_OPTIONS,
@@ -32,14 +26,28 @@ import {
   DEFAULT_LEARNING_RATE,
   resolveLoraDimensionLimits,
 } from "./trainingParamLimits";
+import {
+  buildTrainingPresetOverrides,
+  getDefaultTrainingPresetId,
+  isMemoryProfileMatched,
+  isPresetForModality,
+  resolveModelMemoryProfile,
+  resolveModelSafeRankLimit,
+  resolveTrainingHardwareContext,
+  type TrainingTaskPresetId,
+} from "./trainingTaskPresets";
 
 interface UseTrainingCapabilitiesParams {
   isActiveTab: boolean;
   modality: "image" | "video";
   presetsData: TrainingPresetsResponse | null;
+  remoteProbe?: RemoteServerProbeResponse | null;
+  datasetItemCount?: number;
   config: TrainingConfig;
   setConfig: Dispatch<SetStateAction<TrainingConfig>>;
   setActivePresetId: Dispatch<SetStateAction<string | null>>;
+  activeTaskPresetId: TrainingTaskPresetId | null;
+  setActiveTaskPresetId: Dispatch<SetStateAction<TrainingTaskPresetId | null>>;
   appliedSmartDefaultRef: RefObject<boolean>;
 }
 
@@ -47,61 +55,38 @@ export function useTrainingCapabilities({
   isActiveTab,
   modality,
   presetsData,
+  remoteProbe,
+  datasetItemCount,
   config,
   setConfig,
   setActivePresetId,
+  activeTaskPresetId,
+  setActiveTaskPresetId,
   appliedSmartDefaultRef,
 }: UseTrainingCapabilitiesParams) {
-  const [qualityTier, setQualityTier] = useState<QualitySpeedTier>("quality");
   const { capabilities, hideUnsupported } = useHardwareCapabilities(isActiveTab);
 
   const isRemoteTarget = config.engine === "remote";
   const effectiveHideUnsupported = hideUnsupported && !isRemoteTarget;
 
-  const activeTrainingProfile = useMemo(
-    () => capabilities?.training.profiles?.find((p) => p.tier === qualityTier) ?? null,
-    [capabilities, qualityTier],
-  );
-
-  const loraLimits = useMemo(
+  const supportsBnb = useMemo(
     () =>
-      resolveLoraDimensionLimits(
-        Boolean(capabilities) && effectiveHideUnsupported,
-        activeTrainingProfile,
+      !capabilities?.training.optimizers?.some(
+        (o) => o.id === "adamw8bit" && o.support === "unsupported",
       ),
-    [activeTrainingProfile, capabilities, effectiveHideUnsupported],
+    [capabilities],
   );
 
-  const applyTrainingProfile = useCallback(
-    (profile: TrainingProfilePreset) => {
-      setActivePresetId(profile.preset_id);
-      setConfig((prev) => applyProfileToConfig(prev, profile, modality));
-    },
-    [modality, setActivePresetId, setConfig],
+  const hardwareContext = useMemo(
+    () =>
+      resolveTrainingHardwareContext({
+        hardware: capabilities?.hardware,
+        remoteProbe,
+        isRemote: isRemoteTarget,
+        supportsBnb,
+      }),
+    [capabilities?.hardware, isRemoteTarget, remoteProbe, supportsBnb],
   );
-
-  const handleQualityTierChange = useCallback(
-    (nextTier: QualitySpeedTier) => {
-      setQualityTier(nextTier);
-      const profile = capabilities?.training.profiles?.find((p) => p.tier === nextTier);
-      if (profile) {
-        applyTrainingProfile(profile);
-      }
-    },
-    [applyTrainingProfile, capabilities],
-  );
-
-  // Auto-apply the Max Quality profile tuned for the user's rig once capabilities load
-  useEffect(() => {
-    if (appliedSmartDefaultRef.current || !capabilities || !effectiveHideUnsupported) return;
-    const maxProfile = capabilities.training.profiles?.find((p) => p.tier === "quality");
-    if (!maxProfile) return;
-    appliedSmartDefaultRef.current = true;
-    const timer = window.setTimeout(() => {
-      applyTrainingProfile(maxProfile);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [appliedSmartDefaultRef, applyTrainingProfile, capabilities, effectiveHideUnsupported]);
 
   const baseModelCapMap = useMemo(
     () => indexCapabilities(isRemoteTarget ? undefined : capabilities?.training.base_models),
@@ -188,9 +173,223 @@ export function useTrainingCapabilities({
       ? resolveCustomModelArch(config.custom_model_arch, modality)
       : config.custom_model_arch;
 
+  const selectedModelMeta = useMemo(
+    () => (presetsData?.models ?? []).find((m) => m.id === effectiveBaseModel),
+    [effectiveBaseModel, presetsData?.models],
+  );
+
+  const maxSafeRank = useMemo(
+    () =>
+      resolveModelSafeRankLimit(
+        selectedModelMeta,
+        effectiveCustomModelArch,
+        modality,
+        hardwareContext,
+        effectiveHideUnsupported,
+      ),
+    [
+      effectiveCustomModelArch,
+      effectiveHideUnsupported,
+      hardwareContext,
+      modality,
+      selectedModelMeta,
+    ],
+  );
+
+  const loraLimits = useMemo(
+    () =>
+      resolveLoraDimensionLimits(Boolean(capabilities) && effectiveHideUnsupported, maxSafeRank),
+    [capabilities, effectiveHideUnsupported, maxSafeRank],
+  );
+
   const effectiveLoraRank = clampLoraDimension(config.lora_rank ?? 16, loraLimits.rankMax);
   const effectiveLoraAlpha = clampLoraDimension(config.lora_alpha ?? 16, loraLimits.alphaMax);
   const effectiveLearningRate = clampLearningRate(config.learning_rate ?? DEFAULT_LEARNING_RATE);
+
+  const recommendedMemory = useMemo(
+    () =>
+      resolveModelMemoryProfile(
+        selectedModelMeta,
+        effectiveCustomModelArch,
+        modality,
+        hardwareContext,
+        activeTaskPresetId === "max_quality",
+      ),
+    [activeTaskPresetId, effectiveCustomModelArch, hardwareContext, modality, selectedModelMeta],
+  );
+
+  const handleSelectTaskPreset = useCallback(
+    (presetId: TrainingTaskPresetId, overrideHw = hardwareContext) => {
+      const overrides = buildTrainingPresetOverrides({
+        presetId,
+        model: selectedModelMeta,
+        customArch: effectiveCustomModelArch,
+        modality,
+        hw: overrideHw,
+        hideUnsupported: overrideHw.isRemote ? false : hideUnsupported,
+        datasetItemCount,
+      });
+      setActivePresetId(null);
+      setActiveTaskPresetId(presetId);
+      setConfig((prev) => ({ ...prev, ...overrides }));
+    },
+    [
+      datasetItemCount,
+      effectiveCustomModelArch,
+      hardwareContext,
+      hideUnsupported,
+      modality,
+      selectedModelMeta,
+      setActivePresetId,
+      setActiveTaskPresetId,
+      setConfig,
+    ],
+  );
+
+  const handleAutoTuneMemory = useCallback(() => {
+    setActivePresetId(null);
+    setConfig((prev) => ({
+      ...prev,
+      dtype: recommendedMemory.dtype,
+      optimizer: recommendedMemory.optimizer,
+      quantize: recommendedMemory.quantize,
+      low_vram: recommendedMemory.low_vram,
+      gradient_checkpointing: recommendedMemory.gradient_checkpointing,
+      cache_text_embeddings: recommendedMemory.cache_text_embeddings,
+      batch_size: recommendedMemory.batch_size,
+      gradient_accumulation: recommendedMemory.gradient_accumulation,
+      preview_mode: recommendedMemory.preview_mode,
+      ...(modality === "video" && recommendedMemory.video_cache_latents !== undefined
+        ? { video_cache_latents: recommendedMemory.video_cache_latents }
+        : {}),
+    }));
+  }, [modality, recommendedMemory, setActivePresetId, setConfig]);
+
+  const handleSelectBaseModel = useCallback(
+    (modelId: NonNullable<TrainingConfig["base_model"]>) => {
+      const nextModel = (presetsData?.models ?? []).find((m) => m.id === modelId);
+      setActivePresetId(null);
+      setConfig((prev) => {
+        const withModel = applyBaseModelSelection(prev, nextModel, modelId, modality);
+        const nextArch =
+          modelId === "custom"
+            ? resolveCustomModelArch(withModel.custom_model_arch, modality)
+            : withModel.custom_model_arch;
+
+        if (activeTaskPresetId && isPresetForModality(activeTaskPresetId, modality)) {
+          const overrides = buildTrainingPresetOverrides({
+            presetId: activeTaskPresetId,
+            model: nextModel,
+            customArch: nextArch,
+            modality,
+            hw: hardwareContext,
+            hideUnsupported: effectiveHideUnsupported,
+            datasetItemCount,
+          });
+          return { ...withModel, ...overrides };
+        }
+
+        const nextMemory = resolveModelMemoryProfile(
+          nextModel,
+          nextArch,
+          modality,
+          hardwareContext,
+          false,
+        );
+        const nextRankCap = resolveModelSafeRankLimit(
+          nextModel,
+          nextArch,
+          modality,
+          hardwareContext,
+          effectiveHideUnsupported,
+        );
+        return {
+          ...prev,
+          base_model: modelId,
+          custom_model_path: modelId === "custom" ? prev.custom_model_path : undefined,
+          custom_model_arch: modelId === "custom" ? nextArch : undefined,
+          learning_rate: nextModel?.default_lr ?? prev.learning_rate,
+          resolution: nextModel?.default_resolution ?? prev.resolution,
+          ...(modality === "video" && nextModel?.toolkit
+            ? {
+                video_num_frames:
+                  nextModel.toolkit.default_num_frames ?? prev.video_num_frames ?? 49,
+                video_fps: nextModel.toolkit.default_fps ?? prev.video_fps ?? 16,
+                sample_num_frames:
+                  nextModel.toolkit.default_sample_num_frames ?? prev.sample_num_frames ?? 41,
+                sample_fps: nextModel.toolkit.default_sample_fps ?? prev.sample_fps ?? 16,
+              }
+            : {}),
+          lora_rank: clampLoraDimension(prev.lora_rank ?? 16, nextRankCap),
+          lora_alpha: clampLoraDimension(prev.lora_alpha ?? 16, nextRankCap),
+          ...nextMemory,
+        };
+      });
+    },
+    [
+      activeTaskPresetId,
+      datasetItemCount,
+      effectiveHideUnsupported,
+      hardwareContext,
+      modality,
+      presetsData?.models,
+      setActivePresetId,
+      setConfig,
+    ],
+  );
+
+  // Auto-apply recommended base model + default recipe preset once both capabilities and presets load
+  useEffect(() => {
+    if (appliedSmartDefaultRef.current || !capabilities || !presetsData) return;
+    appliedSmartDefaultRef.current = true;
+    const defaultPresetId = getDefaultTrainingPresetId(modality);
+    const chosenModelId = (
+      filteredModels.visible.length === 0 ||
+      filteredModels.visible.some((m) => m.id === config.base_model)
+        ? config.base_model
+        : (pickRecommendedOption(filteredModels.visible, baseModelCapMap) ?? config.base_model)
+    ) as NonNullable<TrainingConfig["base_model"]>;
+    const chosenModel = presetsData.models.find((m) => m.id === chosenModelId);
+    const chosenCustomArch =
+      chosenModelId === "custom"
+        ? resolveCustomModelArch(config.custom_model_arch, modality)
+        : config.custom_model_arch;
+    const overrides = buildTrainingPresetOverrides({
+      presetId: defaultPresetId,
+      model: chosenModel,
+      customArch: chosenCustomArch,
+      modality,
+      hw: hardwareContext,
+      hideUnsupported: effectiveHideUnsupported,
+      datasetItemCount,
+    });
+    const timer = window.setTimeout(() => {
+      setActivePresetId(null);
+      setActiveTaskPresetId(defaultPresetId);
+      setConfig((prev) => ({
+        ...prev,
+        base_model: chosenModelId,
+        custom_model_arch: chosenCustomArch,
+        ...overrides,
+      }));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [
+    appliedSmartDefaultRef,
+    baseModelCapMap,
+    capabilities,
+    config.base_model,
+    config.custom_model_arch,
+    datasetItemCount,
+    effectiveHideUnsupported,
+    filteredModels.visible,
+    hardwareContext,
+    modality,
+    presetsData,
+    setActivePresetId,
+    setActiveTaskPresetId,
+    setConfig,
+  ]);
 
   useEffect(() => {
     setConfig((prev) => {
@@ -240,6 +439,11 @@ export function useTrainingCapabilities({
     ],
   );
 
+  const memoryAutoTuned = useMemo(
+    () => isMemoryProfileMatched(effectiveConfig, recommendedMemory),
+    [effectiveConfig, recommendedMemory],
+  );
+
   const selectedModelCap = baseModelCapMap.get(effectiveBaseModel);
   const selectedDtypeCap = dtypeCapMap.get(effectiveDtype);
   const selectedOptimizerCap = optimizerCapMap.get(effectiveOptimizer);
@@ -262,9 +466,13 @@ export function useTrainingCapabilities({
     capabilities,
     hideUnsupported,
     effectiveHideUnsupported,
-    qualityTier,
-    activeTrainingProfile,
-    handleQualityTierChange,
+    supportsBnb,
+    hardwareContext,
+    recommendedMemory,
+    memoryAutoTuned,
+    handleSelectTaskPreset,
+    handleAutoTuneMemory,
+    handleSelectBaseModel,
     baseModelCapMap,
     presetCapMap,
     dtypeCapMap,
