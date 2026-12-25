@@ -53,8 +53,6 @@ interface PhotoDetailViewProps {
   initialToolMode?: "view" | "crop";
   returnView?: DatasetViewMode;
   onBack: () => void;
-  onBackToGallery: () => void;
-  onCloseDataset: () => void;
   onSelectPhoto: (itemId: string) => void;
   onSaveCaption: (itemId: string, caption: string) => Promise<boolean>;
   onSaveCrop: (itemId: string, crop: CropBox | null) => Promise<void>;
@@ -78,8 +76,6 @@ export function PhotoDetailView({
   initialToolMode = "view",
   returnView = "gallery",
   onBack,
-  onBackToGallery,
-  onCloseDataset,
   onSelectPhoto,
   onSaveCaption,
   onSaveCrop,
@@ -258,14 +254,6 @@ export function PhotoDetailView({
   );
 
   const guardedBack = useCallback(() => guardNavigation(onBack), [guardNavigation, onBack]);
-  const guardedBackToGallery = useCallback(
-    () => guardNavigation(onBackToGallery),
-    [guardNavigation, onBackToGallery],
-  );
-  const guardedCloseDataset = useCallback(
-    () => guardNavigation(onCloseDataset),
-    [guardNavigation, onCloseDataset],
-  );
   const guardedSelectPhoto = useCallback(
     (id: string) => guardNavigation(() => onSelectPhoto(id)),
     [guardNavigation, onSelectPhoto],
@@ -525,7 +513,6 @@ export function PhotoDetailView({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
       <PhotoDetailTopBar
-        datasetName={dataset.name}
         item={item}
         currentIndex={currentIndex}
         totalItems={items.length}
@@ -534,8 +521,6 @@ export function PhotoDetailView({
         isInspectorOpen={isLgUp ? rightPanel.isOpen : inspectorSheetOpen}
         returnView={returnView}
         onBack={guardedBack}
-        onBackToGallery={guardedBackToGallery}
-        onCloseDataset={guardedCloseDataset}
         onSelectPhoto={guardedSelectPhoto}
         onOpenAutoCropSingle={onOpenAutoCropSingle}
         onOpenUpscaleSingle={onOpenUpscaleSingle}

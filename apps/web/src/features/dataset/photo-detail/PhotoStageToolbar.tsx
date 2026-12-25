@@ -376,6 +376,7 @@ export function PhotoStageToolbar({
                   type="button"
                   size="icon-xs"
                   variant={showFilmstrip ? "secondary" : "ghost"}
+                  aria-pressed={showFilmstrip}
                   aria-label={showFilmstrip ? "Hide filmstrip" : "Show filmstrip"}
                   onClick={onToggleFilmstrip}
                 />

@@ -1,4 +1,5 @@
 import { AlertTriangle, ArrowRight, Plus, Save, Tag, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,7 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { DatasetItem, TagFrequency } from "@/lib/api";
-import { formatFileSize } from "@/lib/format";
+import { formatDurationSec, formatFileSize, formatFps } from "@/lib/format";
 
 interface PhotoMetadataInspectorProps {
   item: DatasetItem;
@@ -32,6 +33,7 @@ interface PhotoMetadataInspectorProps {
   onNewTagInputChange: (value: string) => void;
   onAppendTag: (tag: string) => void;
   onRemoveTag: (tag: string) => void;
+  trimSection?: ReactNode;
 }
 
 export function PhotoMetadataInspector({
@@ -54,7 +56,11 @@ export function PhotoMetadataInspector({
   onNewTagInputChange,
   onAppendTag,
   onRemoveTag,
+  trimSection,
 }: PhotoMetadataInspectorProps) {
+  const isVideo = item.media_type === "video";
+  const displayFrames = item.effective_frame_count ?? item.frame_count;
+
   return (
     <ScrollArea className="h-full min-h-0 flex-1 bg-card/40">
       <div className="space-y-5 p-4">
@@ -83,7 +89,11 @@ export function PhotoMetadataInspector({
             rows={7}
             value={captionDraft}
             onChange={(e) => onCaptionDraftChange(e.target.value)}
-            placeholder="Describe the photo or add comma-separated tags..."
+            placeholder={
+              isVideo
+                ? "Describe the video clip or add comma-separated tags..."
+                : "Describe the photo or add comma-separated tags..."
+            }
             className="min-h-32 text-xs leading-relaxed"
           />
 
@@ -116,7 +126,11 @@ export function PhotoMetadataInspector({
                   <ArrowRight className="size-3.5" />
                 </TooltipTrigger>
                 <TooltipContent className="flex items-center gap-2">
-                  <span>Save caption and go to next photo</span>
+                  <span>
+                    {isVideo
+                      ? "Save caption and go to next clip"
+                      : "Save caption and go to next photo"}
+                  </span>
                   <Kbd>Ctrl+Enter</Kbd>
                 </TooltipContent>
               </Tooltip>
@@ -141,6 +155,13 @@ export function PhotoMetadataInspector({
             </Button>
           )}
         </Field>
+
+        {trimSection && (
+          <>
+            <Separator />
+            {trimSection}
+          </>
+        )}
 
         <Separator />
 
@@ -216,37 +237,78 @@ export function PhotoMetadataInspector({
 
         <Card size="sm" className="bg-muted/30">
           <CardContent className="space-y-2 text-xs">
-            <div className="font-semibold text-foreground">Image Details</div>
+            <div className="font-semibold text-foreground">
+              {isVideo ? "Clip Details" : "Image Details"}
+            </div>
             <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[11px]">
               <dt className="text-muted-foreground">Resolution</dt>
               <dd className="text-right font-medium tabular-nums">
                 {item.width} × {item.height}px
               </dd>
-              <dt className="text-muted-foreground">Aspect Ratio</dt>
-              <dd className="text-right tabular-nums">{item.aspect_ratio}</dd>
-              <dt className="text-muted-foreground">File Size</dt>
-              <dd className="text-right tabular-nums">{formatFileSize(item.file_size)}</dd>
-              <dt className="text-muted-foreground">LoRA Bucket</dt>
-              <dd className="text-right font-medium">{item.bucket_label}</dd>
-              <dt className="text-muted-foreground">Crop Loss</dt>
-              <dd className="flex items-center justify-end gap-1 tabular-nums">
-                {item.crop_loss_pct >= 15 && <AlertTriangle className="size-3 text-amber-500" />}
-                <span
-                  className={
-                    item.crop_loss_pct >= 15 ? "font-medium text-amber-500 dark:text-amber-400" : ""
-                  }
-                >
-                  {item.crop_loss_pct}%
-                </span>
-              </dd>
-              <dt className="text-muted-foreground">Status</dt>
-              <dd className="text-right capitalize">{item.status}</dd>
-              <dt className="text-muted-foreground">Crop Frame</dt>
-              <dd className="text-right tabular-nums">
-                {item.crop
-                  ? `${Math.round(item.width * item.crop.width)}×${Math.round(item.height * item.crop.height)}`
-                  : "None"}
-              </dd>
+              {isVideo ? (
+                <>
+                  <dt className="text-muted-foreground">Duration</dt>
+                  <dd className="text-right tabular-nums">
+                    {formatDurationSec(item.effective_duration_sec ?? item.duration_sec)}
+                    {item.is_trimmed && item.duration_sec !== null && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        (orig {formatDurationSec(item.duration_sec)})
+                      </span>
+                    )}
+                  </dd>
+                  <dt className="text-muted-foreground">Frame Rate</dt>
+                  <dd className="text-right tabular-nums">
+                    {item.fps !== null && item.fps !== undefined && item.fps > 0
+                      ? formatFps(item.fps)
+                      : "—"}
+                  </dd>
+                  <dt className="text-muted-foreground">Frames</dt>
+                  <dd className="text-right tabular-nums">
+                    {displayFrames !== null && displayFrames !== undefined && displayFrames > 0
+                      ? displayFrames
+                      : "—"}
+                  </dd>
+                  <dt className="text-muted-foreground">File Size</dt>
+                  <dd className="text-right tabular-nums">{formatFileSize(item.file_size)}</dd>
+                  <dt className="text-muted-foreground">LoRA Bucket</dt>
+                  <dd className="text-right font-medium">{item.bucket_label}</dd>
+                  <dt className="text-muted-foreground">Status</dt>
+                  <dd className="text-right capitalize">{item.status}</dd>
+                </>
+              ) : (
+                <>
+                  <dt className="text-muted-foreground">Aspect Ratio</dt>
+                  <dd className="text-right tabular-nums">{item.aspect_ratio}</dd>
+                  <dt className="text-muted-foreground">File Size</dt>
+                  <dd className="text-right tabular-nums">{formatFileSize(item.file_size)}</dd>
+                  <dt className="text-muted-foreground">LoRA Bucket</dt>
+                  <dd className="text-right font-medium">{item.bucket_label}</dd>
+                  <dt className="text-muted-foreground">Crop Loss</dt>
+                  <dd className="flex items-center justify-end gap-1 tabular-nums">
+                    {item.crop_loss_pct >= 15 && (
+                      <AlertTriangle className="size-3 text-amber-500" aria-hidden="true" />
+                    )}
+                    <span
+                      className={
+                        item.crop_loss_pct >= 15
+                          ? "font-medium text-amber-500 dark:text-amber-400"
+                          : ""
+                      }
+                    >
+                      {item.crop_loss_pct}%
+                    </span>
+                  </dd>
+                  <dt className="text-muted-foreground">Status</dt>
+                  <dd className="text-right capitalize">{item.status}</dd>
+                  <dt className="text-muted-foreground">Crop Frame</dt>
+                  <dd className="text-right tabular-nums">
+                    {item.crop
+                      ? `${Math.round(item.width * item.crop.width)}×${Math.round(item.height * item.crop.height)}`
+                      : "None"}
+                  </dd>
+                </>
+              )}
             </dl>
           </CardContent>
         </Card>

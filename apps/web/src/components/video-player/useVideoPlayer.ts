@@ -24,6 +24,7 @@ interface UseVideoPlayerOptions {
   autoPlay?: boolean;
   defaultLoop?: boolean;
   defaultMuted?: boolean;
+  disableArrowSeek?: boolean;
   onTimeUpdate?: (video: HTMLVideoElement) => void;
 }
 
@@ -60,6 +61,7 @@ export function useVideoPlayer({
   autoPlay = false,
   defaultLoop = false,
   defaultMuted = false,
+  disableArrowSeek = false,
   onTimeUpdate,
 }: UseVideoPlayerOptions) {
   const internalVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -351,7 +353,11 @@ export function useVideoPlayer({
       } else if (e.key === " " && !isButton) {
         e.preventDefault();
         togglePlay();
-      } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !isRange) {
+      } else if (
+        (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+        !isRange &&
+        !disableArrowSeek
+      ) {
         e.preventDefault();
         const dir = e.key === "ArrowRight" ? 1 : -1;
         if (playing) {
@@ -361,7 +367,17 @@ export function useVideoPlayer({
         }
       }
     },
-    [currentTime, playing, seekTo, stepFrame, toggleFullscreen, toggleLoop, toggleMute, togglePlay],
+    [
+      currentTime,
+      disableArrowSeek,
+      playing,
+      seekTo,
+      stepFrame,
+      toggleFullscreen,
+      toggleLoop,
+      toggleMute,
+      togglePlay,
+    ],
   );
 
   return {

@@ -57,7 +57,7 @@ export function GalleryVideoContextMenu({
     <ContextMenuContent className="w-56">
       <ContextMenuItem onClick={() => onPlayVideo(item)}>
         <Play />
-        Play Clip
+        Open Video Editor
         <ContextMenuShortcut>Enter</ContextMenuShortcut>
       </ContextMenuItem>
       {onExtractKeyframes && (

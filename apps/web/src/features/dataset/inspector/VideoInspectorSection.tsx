@@ -154,7 +154,7 @@ export function VideoInspectorSection({
           onClick={() => onExpandPlayer(activeItem)}
         >
           <Maximize2 className="size-3" />
-          Expand Player
+          Open Video Editor
         </Button>
         <Button
           type="button"
