@@ -86,23 +86,17 @@ export function estimateTrainingForecast({
   }
 
   const steps = Math.max(10, config.steps ?? 1000);
-  const group = selectedBaseModel?.group ?? "sdxl";
+  const memoryClass = selectedBaseModel?.memory_class ?? (isVideo ? "video" : "medium");
   const baseSecPerStep =
-    group === "hunyuan"
-      ? 9.5
-      : group === "wan"
-        ? selectedBaseModel?.id === "wan21-14b"
-          ? 8.5
-          : 4.5
-        : group === "ltx"
-          ? 4.0
-          : group === "flux" || group === "sd35"
-            ? 3.2
-            : group === "sdxl"
-              ? 1.4
-              : group === "sd15"
-                ? 0.55
-                : 1.8;
+    memoryClass === "video"
+      ? base >= 24
+        ? 8.5
+        : 4.2
+      : memoryClass === "heavy"
+        ? 3.2
+        : memoryClass === "light"
+          ? 0.55
+          : 1.4;
   const frameFactor = isVideo ? Math.max(0.5, numFrames / 49) : 1.0;
   const resFactor = maxRes <= 512 ? 0.55 : maxRes <= 768 ? 0.8 : 1.0;
   const offloadFactor = config.low_vram ? 1.25 : 1.0;
