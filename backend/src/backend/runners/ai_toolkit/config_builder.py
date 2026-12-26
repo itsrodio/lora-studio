@@ -13,7 +13,7 @@ from backend.dataset.video_ops import export_video_clip_for_training
 from backend.path_safety import resolve_local_user_path
 from backend.runners.diagnostics import find_cached_base_model, is_hf_repo_id
 from backend.runners.engine_installer import resolve_ai_toolkit_dir
-from backend.runners.registry import BASE_MODELS, resolve_toolkit_template
+from backend.runners.registry import get_base_models, resolve_toolkit_template
 from backend.runners.schedule import resolve_checkpoint_schedule
 from backend.runners.schemas import TrainingConfig, YamlPreviewResponse
 from backend.system.profiler import collect_system_info
@@ -40,12 +40,12 @@ def _resolve_model_name_or_path(config: TrainingConfig, default_hf_repo: str) ->
 
 def is_video_training_config(config: TrainingConfig) -> bool:
     """Return True when the training config targets a video LoRA architecture."""
-    model_meta = BASE_MODELS[config.base_model]
-    if model_meta.modality == "video":
+    model_meta = get_base_models()[config.base_model]
+    if model_meta.modality == "video" or model_meta.memory_class == "video":
         return True
     if config.base_model == "custom":
-        arch = (config.custom_model_arch or "").strip().lower()
-        return arch.startswith(("wan", "ltx", "hunyuan"))
+        _, tpl = resolve_toolkit_template(model_meta, config.custom_model_arch)
+        return tpl.default_num_frames is not None
     return False
 
 
@@ -73,8 +73,8 @@ def build_ai_toolkit_yaml(
     output_dir: str,
 ) -> YamlPreviewResponse:
     """Translate clean Pydantic TrainingConfig into a valid ostris/ai-toolkit YAML."""
-    model_meta = BASE_MODELS[config.base_model]
-    effective_arch, tpl = resolve_toolkit_template(model_meta, config.custom_model_arch)
+    model_meta = get_base_models()[config.base_model]
+    _, tpl = resolve_toolkit_template(model_meta, config.custom_model_arch)
     model_path = _resolve_model_name_or_path(config, model_meta.hf_repo)
     is_video = is_video_training_config(config)
     job_slug = _slugify(config.name)
@@ -102,18 +102,18 @@ def build_ai_toolkit_yaml(
             warnings.append(
                 f"Training with {config.video_num_frames} frames increases OOM risk on <24 GB VRAM."
             )
-    elif effective_arch == "flux" and not config.quantize and vram_gb < 22:
-        warnings.append("FLUX.1 without quantization usually exceeds 16 GB VRAM.")
+    elif model_meta.memory_class == "heavy" and not config.quantize and vram_gb < 22:
+        warnings.append(f"{model_meta.name} without quantization usually exceeds 16 GB VRAM.")
     if (
         not is_video
-        and effective_arch == "flux"
+        and model_meta.memory_class == "heavy"
         and model_meta.min_ram_gb > 16
         and sys_info.memory.total_mb < (model_meta.min_ram_gb * 1024 - 2048)
     ):
         ram_gb = sys_info.memory.total_mb / 1024.0
         warnings.append(
-            f"FLUX.1 needs ~{model_meta.min_ram_gb} GB system RAM to load & quantize its "
-            f"transformer (detected {ram_gb:.1f} GB RAM). Use FLUX.1-dev (Low-RAM FP8), "
+            f"{model_meta.name} needs ~{model_meta.min_ram_gb} GB system RAM to load & quantize "
+            f"(detected {ram_gb:.1f} GB RAM). Use FLUX.1-dev (Low-RAM FP8), "
             "SDXL 1.0 Base, or increase pagefile size."
         )
 
@@ -122,11 +122,12 @@ def build_ai_toolkit_yaml(
         tw = config.trigger_word.strip()
         prompts = [p if tw.lower() in p.lower() else f"{tw}, {p}" for p in prompts]
 
+    safe_model_kwargs = {k: v for k, v in tpl.model_kwargs.items() if k != "name_or_path"}
     model_section: dict[str, Any] = {
+        **safe_model_kwargs,
         "name_or_path": model_path,
         "quantize": config.quantize,
         "low_vram": config.low_vram,
-        **tpl.model_kwargs,
     }
     if config.quantize:
         if tpl.qtype:
@@ -139,31 +140,33 @@ def build_ai_toolkit_yaml(
         model_section["layer_offloading"] = True
 
     train_section: dict[str, Any] = {
+        "train_unet": True,
+        "train_text_encoder": False,
+        "noise_scheduler": tpl.noise_scheduler,
+        "ema_config": {"use_ema": not config.low_vram, "ema_decay": 0.99},
+        **tpl.train_kwargs,
         "batch_size": config.batch_size,
         "steps": config.steps,
         "gradient_accumulation_steps": config.gradient_accumulation,
-        "train_unet": True,
-        "train_text_encoder": False,
         "gradient_checkpointing": config.gradient_checkpointing,
-        "noise_scheduler": tpl.noise_scheduler,
         "optimizer": config.optimizer,
         "lr": config.learning_rate,
-        "ema_config": {"use_ema": not config.low_vram, "ema_decay": 0.99},
         "dtype": config.dtype,
     }
     schedule = resolve_checkpoint_schedule(config)
-    sampling_disabled = config.preview_mode in ("post_training", "off")
+    sampling_disabled = (
+        config.preview_mode in ("post_training", "off")
+        or not model_meta.supports_in_training_sampling
+    )
     if sampling_disabled:
         train_section["disable_sampling"] = True
     elif config.low_vram:
         train_section["skip_first_sample"] = True
-    # ai-toolkit replaces unloaded text encoders with FakeTextEncoder, which breaks
-    # StableDiffusionXLPipeline sampling (missing text_encoder_2.config.projection_dim).
-    # When in-training sampling is disabled (preview_mode="post_training" | "off"),
-    # SDXL never invokes StableDiffusionXLPipeline during training, so caching and
-    # unloading both CLIP encoders is safe and frees ~1.6 GB VRAM on 8 GB GPUs.
+    # Some architectures (e.g. SDXL) replace unloaded text encoders with FakeTextEncoder,
+    # which breaks in-training sampling pipelines. Only enable caching when sampling is
+    # disabled if the model template declares supports_text_embedding_cache_when_sampling_disabled.
     allow_text_embed_cache = tpl.supports_text_embedding_cache or (
-        sampling_disabled and effective_arch == "sdxl"
+        sampling_disabled and tpl.supports_text_embedding_cache_when_sampling_disabled
     )
     if config.cache_text_embeddings and allow_text_embed_cache:
         train_section["cache_text_embeddings"] = True
@@ -184,7 +187,9 @@ def build_ai_toolkit_yaml(
         int(tpl.guidance_scale) if float(tpl.guidance_scale).is_integer() else tpl.guidance_scale
     )
 
+    safe_dataset_kwargs = {k: v for k, v in tpl.dataset_kwargs.items() if k != "folder_path"}
     dataset_entry: dict[str, Any] = {
+        **safe_dataset_kwargs,
         "folder_path": dataset_export_dir,
         "caption_ext": "txt",
         "caption_dropout_rate": 0.05,
@@ -197,12 +202,13 @@ def build_ai_toolkit_yaml(
         dataset_entry["shrink_video_to_frames"] = config.shrink_video_to_frames
 
     sample_entry: dict[str, Any] = {
+        "neg": "",
+        **tpl.sample_kwargs,
         "sampler": tpl.sampler,
         "sample_every": schedule.sample_every,
         "width": sample_width,
         "height": sample_height,
         "prompts": prompts,
-        "neg": "",
         "seed": config.seed,
         "walk_seed": True,
         "guidance_scale": guidance_scale,
@@ -211,6 +217,13 @@ def build_ai_toolkit_yaml(
     if is_video:
         sample_entry["num_frames"] = config.sample_num_frames
         sample_entry["fps"] = config.sample_fps
+
+    network_entry: dict[str, Any] = {
+        "type": "lora",
+        **tpl.network_kwargs,
+        "linear": config.lora_rank,
+        "linear_alpha": config.lora_alpha,
+    }
 
     payload = {
         "job": "extension",
@@ -222,11 +235,7 @@ def build_ai_toolkit_yaml(
                     "training_folder": output_dir,
                     "device": "cuda:0",
                     "trigger_word": config.trigger_word or None,
-                    "network": {
-                        "type": "lora",
-                        "linear": config.lora_rank,
-                        "linear_alpha": config.lora_alpha,
-                    },
+                    "network": network_entry,
                     "save": {
                         "dtype": "float16",
                         "save_every": schedule.save_every,

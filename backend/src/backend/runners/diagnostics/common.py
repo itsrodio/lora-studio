@@ -5,7 +5,7 @@ import re
 import shutil
 from pathlib import Path
 
-from backend.runners.presets import BASE_MODELS
+from backend.runners.registry import get_base_models
 from backend.runners.schemas import BaseModelOption
 from backend.system.models import get_effective_hf_home, resolve_local_model_path
 
@@ -31,7 +31,7 @@ def _scrub_diagnostic_line(line: str) -> str:
 
 
 def _get_model_meta(base_model: str) -> BaseModelOption | None:
-    return BASE_MODELS.get(base_model)  # type: ignore[arg-type]
+    return get_base_models().get(base_model)
 
 
 def _hf_repo_url(hf_repo: str) -> str:

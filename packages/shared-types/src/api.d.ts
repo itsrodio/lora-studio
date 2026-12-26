@@ -1477,6 +1477,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/training/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Training Catalog Status */
+        get: operations["getTrainingCatalogStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/training/catalog/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Training Catalog */
+        post: operations["syncTrainingCatalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/training/engine/status": {
         parameters: {
             query?: never;
@@ -1761,6 +1795,16 @@ export interface components {
              * @default true
              */
             hide_unsupported_options: boolean;
+            /**
+             * Model Registry Url
+             * @default https://lora-studio.github.io/lora-studio-registry/index.json
+             */
+            model_registry_url: string;
+            /**
+             * Model Registry Sync Enabled
+             * @default true
+             */
+            model_registry_sync_enabled: boolean;
         };
         /** AppSettingsUpdate */
         AppSettingsUpdate: {
@@ -1777,6 +1821,10 @@ export interface components {
             hf_disable_hub_kernels?: boolean | null;
             /** Hide Unsupported Options */
             hide_unsupported_options?: boolean | null;
+            /** Model Registry Url */
+            model_registry_url?: string | null;
+            /** Model Registry Sync Enabled */
+            model_registry_sync_enabled?: boolean | null;
         };
         /** AuthSessionLoginRequest */
         AuthSessionLoginRequest: {
@@ -2033,6 +2081,11 @@ export interface components {
         };
         /** BaseModelOption */
         BaseModelOption: {
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
             /** Id */
             id: string;
             /** Name */
@@ -2053,15 +2106,32 @@ export interface components {
             /**
              * Group
              * @default sdxl
-             * @enum {string}
              */
-            group: "flux" | "sdxl" | "sd35" | "sd15" | "wan" | "ltx" | "hunyuan" | "custom";
+            group: string;
             /**
              * Domain
              * @default general
              * @enum {string}
              */
             domain: "general" | "photorealism" | "anime" | "video" | "custom";
+            /**
+             * Memory Class
+             * @default medium
+             * @enum {string}
+             */
+            memory_class: "light" | "medium" | "heavy" | "video";
+            /**
+             * Supports In Training Sampling
+             * @default true
+             */
+            supports_in_training_sampling: boolean;
+            /**
+             * Default Quantize
+             * @default true
+             */
+            default_quantize: boolean;
+            /** Min Ai Toolkit Commit */
+            min_ai_toolkit_commit?: string | null;
             /**
              * Recommended Captioner
              * @default vlm
@@ -2292,6 +2362,60 @@ export interface components {
             max_words: number;
             /** Avg Clip Tokens */
             avg_clip_tokens: number;
+        };
+        /** CatalogStatusResponse */
+        CatalogStatusResponse: {
+            /** Schema Version */
+            schema_version: number;
+            /** Registry Url */
+            registry_url: string;
+            /** Sync Enabled */
+            sync_enabled: boolean;
+            /** Bundled Count */
+            bundled_count: number;
+            /** Remote Count */
+            remote_count: number;
+            /** Custom Count */
+            custom_count: number;
+            /** Total Count */
+            total_count: number;
+            /** Custom Dir */
+            custom_dir: string;
+            /** Etag */
+            etag?: string | null;
+            /** Last Synced At */
+            last_synced_at?: string | null;
+        };
+        /** CatalogSyncResponse */
+        CatalogSyncResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "updated" | "not_modified" | "offline_fallback" | "disabled";
+            /** Message */
+            message: string;
+            /** Registry Url */
+            registry_url: string;
+            /** Etag */
+            etag?: string | null;
+            /**
+             * Synced Models
+             * @default 0
+             */
+            synced_models: number;
+            /**
+             * Skipped Models
+             * @default 0
+             */
+            skipped_models: number;
+            /**
+             * Total Models
+             * @default 0
+             */
+            total_models: number;
+            /** Last Synced At */
+            last_synced_at?: string | null;
         };
         /** CheckpointExportZipRequest */
         CheckpointExportZipRequest: {
@@ -3907,6 +4031,22 @@ export interface components {
             model_kwargs?: {
                 [key: string]: unknown;
             };
+            /** Train Kwargs */
+            train_kwargs?: {
+                [key: string]: unknown;
+            };
+            /** Network Kwargs */
+            network_kwargs?: {
+                [key: string]: unknown;
+            };
+            /** Dataset Kwargs */
+            dataset_kwargs?: {
+                [key: string]: unknown;
+            };
+            /** Sample Kwargs */
+            sample_kwargs?: {
+                [key: string]: unknown;
+            };
             /** Qtype */
             qtype?: string | null;
             /**
@@ -3919,15 +4059,13 @@ export interface components {
             /**
              * Noise Scheduler
              * @default ddpm
-             * @enum {string}
              */
-            noise_scheduler: "flowmatch" | "ddpm";
+            noise_scheduler: string;
             /**
              * Sampler
              * @default euler_a
-             * @enum {string}
              */
-            sampler: "flowmatch" | "euler_a";
+            sampler: string;
             /**
              * Guidance Scale
              * @default 7
@@ -3948,6 +4086,11 @@ export interface components {
              * @default true
              */
             supports_text_embedding_cache: boolean;
+            /**
+             * Supports Text Embedding Cache When Sampling Disabled
+             * @default false
+             */
+            supports_text_embedding_cache_when_sampling_disabled: boolean;
             /** Default Sample Prompts */
             default_sample_prompts?: string[];
             /** Default Num Frames */
@@ -7939,6 +8082,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainingPresetsResponse"];
+                };
+            };
+        };
+    };
+    getTrainingCatalogStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogStatusResponse"];
+                };
+            };
+        };
+    };
+    syncTrainingCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogSyncResponse"];
                 };
             };
         };

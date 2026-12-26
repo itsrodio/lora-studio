@@ -4,11 +4,13 @@ import json
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 
 from backend.db import get_conn
 from backend.system.schemas import (
+    DEFAULT_MODEL_REGISTRY_URL,
     AppSettingsResponse,
     AppSettingsUpdate,
     HfTokenRevealResponse,
@@ -19,8 +21,29 @@ _KEY_HF_TOKEN = "hf_token"
 _KEY_HF_OFFLINE_FIRST = "hf_offline_first"
 _KEY_HF_DISABLE_HUB_KERNELS = "hf_disable_hub_kernels"
 _KEY_HIDE_UNSUPPORTED_OPTIONS = "hide_unsupported_options"
+_KEY_MODEL_REGISTRY_URL = "model_registry_url"
+_KEY_MODEL_REGISTRY_SYNC_ENABLED = "model_registry_sync_enabled"
 _HF_TOKEN_PATTERN = re.compile(r"^hf_[A-Za-z0-9_-]{7,}$")
 _HF_WHOAMI_URL = "https://huggingface.co/api/whoami-v2"
+
+
+def validate_registry_url(url: str) -> str:
+    """Validate a model registry URL, allowing only https:// (or localhost http:// for dev/test)."""
+    cleaned = url.strip()
+    if not cleaned:
+        return DEFAULT_MODEL_REGISTRY_URL
+    parsed = urllib.parse.urlparse(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    if scheme == "https" and host:
+        return cleaned
+    if scheme == "http" and host in {"localhost", "127.0.0.1", "::1"}:
+        return cleaned
+    if scheme not in {"https", "http"}:
+        raise ValueError("Registry URL must use https:// (or http://localhost for local testing).")
+    if not host:
+        raise ValueError("Registry URL must include a valid host.")
+    raise ValueError("Registry URL must use https:// (or http://localhost for local testing).")
 
 
 def _now_iso() -> str:
@@ -86,6 +109,7 @@ def get_app_settings() -> AppSettingsResponse:
         token_source = "none"
         token_preview = None
 
+    stored_registry_url = raw.get(_KEY_MODEL_REGISTRY_URL, "").strip()
     return AppSettingsResponse(
         hf_token_configured=token_configured,
         hf_token_source=token_source,
@@ -93,6 +117,10 @@ def get_app_settings() -> AppSettingsResponse:
         hf_offline_first=_parse_bool(raw.get(_KEY_HF_OFFLINE_FIRST), default=True),
         hf_disable_hub_kernels=_parse_bool(raw.get(_KEY_HF_DISABLE_HUB_KERNELS), default=True),
         hide_unsupported_options=_parse_bool(raw.get(_KEY_HIDE_UNSUPPORTED_OPTIONS), default=True),
+        model_registry_url=stored_registry_url or DEFAULT_MODEL_REGISTRY_URL,
+        model_registry_sync_enabled=_parse_bool(
+            raw.get(_KEY_MODEL_REGISTRY_SYNC_ENABLED), default=True
+        ),
     )
 
 
@@ -222,6 +250,19 @@ def update_app_settings(patch: AppSettingsUpdate) -> AppSettingsResponse:
     if patch.hide_unsupported_options is not None:
         _upsert_setting(
             _KEY_HIDE_UNSUPPORTED_OPTIONS, "1" if patch.hide_unsupported_options else "0"
+        )
+
+    if patch.model_registry_url is not None:
+        cleaned_url = validate_registry_url(patch.model_registry_url)
+        if cleaned_url == DEFAULT_MODEL_REGISTRY_URL:
+            _delete_setting(_KEY_MODEL_REGISTRY_URL)
+        else:
+            _upsert_setting(_KEY_MODEL_REGISTRY_URL, cleaned_url)
+
+    if patch.model_registry_sync_enabled is not None:
+        _upsert_setting(
+            _KEY_MODEL_REGISTRY_SYNC_ENABLED,
+            "1" if patch.model_registry_sync_enabled else "0",
         )
 
     return get_app_settings()

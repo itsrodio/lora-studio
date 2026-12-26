@@ -147,6 +147,9 @@ class SystemInfoResponse(BaseModel):
     timestamp: str
 
 
+DEFAULT_MODEL_REGISTRY_URL = "https://lora-studio.github.io/lora-studio-registry/index.json"
+
+
 class AppSettingsResponse(BaseModel):
     hf_token_configured: bool = False
     hf_token_source: Literal["settings", "env", "none"] = "none"
@@ -154,6 +157,8 @@ class AppSettingsResponse(BaseModel):
     hf_offline_first: bool = True
     hf_disable_hub_kernels: bool = True
     hide_unsupported_options: bool = True
+    model_registry_url: str = DEFAULT_MODEL_REGISTRY_URL
+    model_registry_sync_enabled: bool = True
 
 
 class HfTokenRevealResponse(BaseModel):
@@ -189,6 +194,8 @@ class AppSettingsUpdate(BaseModel):
     hf_offline_first: bool | None = None
     hf_disable_hub_kernels: bool | None = None
     hide_unsupported_options: bool | None = None
+    model_registry_url: str | None = None
+    model_registry_sync_enabled: bool | None = None
 
 
 ActiveTaskKind = Literal[

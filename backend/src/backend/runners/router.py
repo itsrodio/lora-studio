@@ -17,7 +17,10 @@ from backend.runners.compare.manager import training_comparison_manager
 from backend.runners.diagnostics import run_training_preflight
 from backend.runners.engine_installer import training_engine_manager
 from backend.runners.presets import build_training_presets
+from backend.runners.registry_sync import get_catalog_status, sync_remote_catalog
 from backend.runners.schemas import (
+    CatalogStatusResponse,
+    CatalogSyncResponse,
     CheckpointExportZipRequest,
     TrainingComparisonStartRequest,
     TrainingComparisonState,
@@ -39,6 +42,24 @@ router = APIRouter(prefix="/api/training", tags=["training"])
 @router.get("/presets", response_model=TrainingPresetsResponse, operation_id="getTrainingPresets")
 def get_training_presets() -> TrainingPresetsResponse:
     return build_training_presets()
+
+
+@router.get(
+    "/catalog",
+    response_model=CatalogStatusResponse,
+    operation_id="getTrainingCatalogStatus",
+)
+def get_training_catalog_status() -> CatalogStatusResponse:
+    return get_catalog_status()
+
+
+@router.post(
+    "/catalog/sync",
+    response_model=CatalogSyncResponse,
+    operation_id="syncTrainingCatalog",
+)
+async def sync_training_catalog() -> CatalogSyncResponse:
+    return await asyncio.to_thread(sync_remote_catalog)
 
 
 @router.get(

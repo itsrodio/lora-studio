@@ -20,7 +20,7 @@ from backend.runners.diagnostics.preflight_hardware import (
     append_model_weight_checks,
     append_vram_ram_and_disk_checks,
 )
-from backend.runners.presets import BASE_MODELS
+from backend.runners.registry import get_base_models
 from backend.runners.schemas import (
     BaseModelCacheStatus,
     TrainingConfig,
@@ -227,7 +227,7 @@ def run_training_preflight(config: TrainingConfig) -> TrainingPreflightResponse:
     """Evaluate readiness of dataset, engine, hardware, base weights, HF auth, and disk space."""
     from backend.runners import diagnostics as _diagnostics_pkg
 
-    model_meta = BASE_MODELS[config.base_model]
+    model_meta = get_base_models()[config.base_model]
     checks: list[TrainingPreflightCheck] = []
 
     app_settings = get_app_settings()

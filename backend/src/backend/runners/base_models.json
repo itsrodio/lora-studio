@@ -1,5 +1,6 @@
 [
   {
+    "schema_version": 1,
     "id": "flux-dev",
     "name": "FLUX.1-dev",
     "hf_repo": "black-forest-labs/FLUX.1-dev",
@@ -7,6 +8,9 @@
     "modality": "image",
     "group": "flux",
     "domain": "general",
+    "memory_class": "heavy",
+    "supports_in_training_sampling": true,
+    "default_quantize": true,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best with natural language captions (Qwen2.5-VL / JoyCaption).",
     "min_vram_gb": 12,
@@ -15,10 +19,16 @@
     "gated": true,
     "default_steps": 1000,
     "default_lr": 0.0001,
-    "default_resolution": [512, 768, 1024],
+    "default_resolution": [
+      512,
+      768,
+      1024
+    ],
     "description": "State-of-the-art photo realism & prompt adherence. Needs quantization on ≤16GB.",
     "toolkit": {
-      "model_kwargs": { "is_flux": true },
+      "model_kwargs": {
+        "is_flux": true
+      },
       "noise_scheduler": "flowmatch",
       "sampler": "flowmatch",
       "guidance_scale": 4.0,
@@ -28,6 +38,7 @@
     }
   },
   {
+    "schema_version": 1,
     "id": "flux-dev-fp8",
     "name": "FLUX.1-dev (Low-RAM FP8)",
     "hf_repo": "black-forest-labs/FLUX.1-dev",
@@ -35,6 +46,9 @@
     "modality": "image",
     "group": "flux",
     "domain": "general",
+    "memory_class": "heavy",
+    "supports_in_training_sampling": true,
+    "default_quantize": true,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best with natural language captions (Qwen2.5-VL / JoyCaption).",
     "min_vram_gb": 12,
@@ -43,10 +57,16 @@
     "gated": true,
     "default_steps": 1000,
     "default_lr": 0.0001,
-    "default_resolution": [512, 768, 1024],
+    "default_resolution": [
+      512,
+      768,
+      1024
+    ],
     "description": "FP8-quantized FLUX.1-dev transformer + FP8 T5 text encoder for 12–16 GB VRAM / 16 GB RAM rigs.",
     "toolkit": {
-      "model_kwargs": { "is_flux": true },
+      "model_kwargs": {
+        "is_flux": true
+      },
       "qtype": "qfloat8",
       "quantize_te": true,
       "qtype_te": "qfloat8",
@@ -59,6 +79,7 @@
     }
   },
   {
+    "schema_version": 1,
     "id": "flux-schnell",
     "name": "FLUX.1-schnell",
     "hf_repo": "black-forest-labs/FLUX.1-schnell",
@@ -66,6 +87,9 @@
     "modality": "image",
     "group": "flux",
     "domain": "general",
+    "memory_class": "heavy",
+    "supports_in_training_sampling": true,
+    "default_quantize": true,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best with natural language captions (Qwen2.5-VL / JoyCaption).",
     "min_vram_gb": 12,
@@ -74,7 +98,11 @@
     "gated": false,
     "default_steps": 800,
     "default_lr": 0.0001,
-    "default_resolution": [512, 768, 1024],
+    "default_resolution": [
+      512,
+      768,
+      1024
+    ],
     "description": "Apache-2.0 distilled Flux variant for fast 4-step generation.",
     "toolkit": {
       "model_kwargs": {
@@ -90,6 +118,7 @@
     }
   },
   {
+    "schema_version": 1,
     "id": "sdxl",
     "name": "SDXL 1.0 Base",
     "hf_repo": "stabilityai/stable-diffusion-xl-base-1.0",
@@ -97,6 +126,9 @@
     "modality": "image",
     "group": "sdxl",
     "domain": "general",
+    "memory_class": "medium",
+    "supports_in_training_sampling": true,
+    "default_quantize": false,
     "recommended_captioner": "vlm",
     "captioner_hint": "Works well with concise VLM captions or WD14 Danbooru tags.",
     "min_vram_gb": 8,
@@ -105,19 +137,26 @@
     "gated": false,
     "default_steps": 1200,
     "default_lr": 0.0001,
-    "default_resolution": [768, 1024],
+    "default_resolution": [
+      768,
+      1024
+    ],
     "description": "Battle-tested photo LoRA base that runs comfortably on 8–12 GB consumer GPUs.",
     "toolkit": {
-      "model_kwargs": { "is_xl": true },
+      "model_kwargs": {
+        "is_xl": true
+      },
       "noise_scheduler": "ddpm",
       "sampler": "euler_a",
       "guidance_scale": 7.0,
       "sample_steps": 20,
       "supports_layer_offloading": false,
-      "supports_text_embedding_cache": false
+      "supports_text_embedding_cache": false,
+      "supports_text_embedding_cache_when_sampling_disabled": true
     }
   },
   {
+    "schema_version": 1,
     "id": "pony-v6-xl",
     "name": "Pony Diffusion V6 XL",
     "hf_repo": "Runware/Pony_Diffusion_V6_XL",
@@ -125,6 +164,9 @@
     "modality": "image",
     "group": "sdxl",
     "domain": "anime",
+    "memory_class": "medium",
+    "supports_in_training_sampling": true,
+    "default_quantize": false,
     "recommended_captioner": "wd14",
     "captioner_hint": "Best trained with Danbooru comma tags (WD14 Tagger).",
     "min_vram_gb": 8,
@@ -133,10 +175,15 @@
     "gated": false,
     "default_steps": 1200,
     "default_lr": 0.0001,
-    "default_resolution": [768, 1024],
+    "default_resolution": [
+      768,
+      1024
+    ],
     "description": "Community standard SDXL base for anime, 2.5D, stylization, and expressive poses.",
     "toolkit": {
-      "model_kwargs": { "is_xl": true },
+      "model_kwargs": {
+        "is_xl": true
+      },
       "noise_scheduler": "ddpm",
       "sampler": "euler_a",
       "guidance_scale": 7.0,
@@ -146,10 +193,12 @@
       "default_sample_prompts": [
         "score_9, score_8_up, score_7_up, portrait, soft lighting, detailed",
         "score_9, score_8_up, score_7_up, upper body, outdoors, sharp focus"
-      ]
+      ],
+      "supports_text_embedding_cache_when_sampling_disabled": true
     }
   },
   {
+    "schema_version": 1,
     "id": "illustrious-xl",
     "name": "Illustrious XL",
     "hf_repo": "OnomaAIResearch/Illustrious-xl-early-release-v0",
@@ -157,6 +206,9 @@
     "modality": "image",
     "group": "sdxl",
     "domain": "anime",
+    "memory_class": "medium",
+    "supports_in_training_sampling": true,
+    "default_quantize": false,
     "recommended_captioner": "wd14",
     "captioner_hint": "Best trained with Danbooru comma tags (WD14 Tagger).",
     "min_vram_gb": 8,
@@ -165,19 +217,26 @@
     "gated": false,
     "default_steps": 1200,
     "default_lr": 0.0001,
-    "default_resolution": [768, 1024],
+    "default_resolution": [
+      768,
+      1024
+    ],
     "description": "Danbooru2023-trained SDXL base for clean anime line art and detailed illustration LoRAs.",
     "toolkit": {
-      "model_kwargs": { "is_xl": true },
+      "model_kwargs": {
+        "is_xl": true
+      },
       "noise_scheduler": "ddpm",
       "sampler": "euler_a",
       "guidance_scale": 7.0,
       "sample_steps": 20,
       "supports_layer_offloading": false,
-      "supports_text_embedding_cache": false
+      "supports_text_embedding_cache": false,
+      "supports_text_embedding_cache_when_sampling_disabled": true
     }
   },
   {
+    "schema_version": 1,
     "id": "juggernaut-xl",
     "name": "Juggernaut XL v9",
     "hf_repo": "RunDiffusion/Juggernaut-XL-v9",
@@ -185,6 +244,9 @@
     "modality": "image",
     "group": "sdxl",
     "domain": "photorealism",
+    "memory_class": "medium",
+    "supports_in_training_sampling": true,
+    "default_quantize": false,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best trained with natural language captions (Qwen2.5-VL / JoyCaption).",
     "min_vram_gb": 8,
@@ -193,19 +255,26 @@
     "gated": false,
     "default_steps": 1000,
     "default_lr": 0.0001,
-    "default_resolution": [768, 1024],
+    "default_resolution": [
+      768,
+      1024
+    ],
     "description": "Photorealistic SDXL checkpoint for natural skin textures, portraits, and cinematic lighting.",
     "toolkit": {
-      "model_kwargs": { "is_xl": true },
+      "model_kwargs": {
+        "is_xl": true
+      },
       "noise_scheduler": "ddpm",
       "sampler": "euler_a",
       "guidance_scale": 7.0,
       "sample_steps": 20,
       "supports_layer_offloading": false,
-      "supports_text_embedding_cache": false
+      "supports_text_embedding_cache": false,
+      "supports_text_embedding_cache_when_sampling_disabled": true
     }
   },
   {
+    "schema_version": 1,
     "id": "realvis-xl",
     "name": "RealVisXL V5.0",
     "hf_repo": "SG161222/RealVisXL_V5.0",
@@ -213,6 +282,9 @@
     "modality": "image",
     "group": "sdxl",
     "domain": "photorealism",
+    "memory_class": "medium",
+    "supports_in_training_sampling": true,
+    "default_quantize": false,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best trained with natural language captions (Qwen2.5-VL / JoyCaption).",
     "min_vram_gb": 8,
@@ -221,19 +293,26 @@
     "gated": false,
     "default_steps": 1000,
     "default_lr": 0.0001,
-    "default_resolution": [768, 1024],
+    "default_resolution": [
+      768,
+      1024
+    ],
     "description": "Lifelike photorealism SDXL finetune tuned for natural portraits and camera optics.",
     "toolkit": {
-      "model_kwargs": { "is_xl": true },
+      "model_kwargs": {
+        "is_xl": true
+      },
       "noise_scheduler": "ddpm",
       "sampler": "euler_a",
       "guidance_scale": 7.0,
       "sample_steps": 20,
       "supports_layer_offloading": false,
-      "supports_text_embedding_cache": false
+      "supports_text_embedding_cache": false,
+      "supports_text_embedding_cache_when_sampling_disabled": true
     }
   },
   {
+    "schema_version": 1,
     "id": "sd35-medium",
     "name": "Stable Diffusion 3.5 Medium",
     "hf_repo": "stabilityai/stable-diffusion-3.5-medium",
@@ -241,6 +320,9 @@
     "modality": "image",
     "group": "sd35",
     "domain": "general",
+    "memory_class": "medium",
+    "supports_in_training_sampling": true,
+    "default_quantize": true,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best trained with detailed natural language captions (Qwen2.5-VL / JoyCaption).",
     "min_vram_gb": 8,
@@ -249,10 +331,16 @@
     "gated": true,
     "default_steps": 1000,
     "default_lr": 0.0001,
-    "default_resolution": [512, 768, 1024],
+    "default_resolution": [
+      512,
+      768,
+      1024
+    ],
     "description": "Lighter 2.5B MMDiT model that fits comfortably on 8–12 GB GPUs with strong prompt adherence.",
     "toolkit": {
-      "model_kwargs": { "is_v3": true },
+      "model_kwargs": {
+        "is_v3": true
+      },
       "noise_scheduler": "flowmatch",
       "sampler": "flowmatch",
       "guidance_scale": 7.0,
@@ -262,6 +350,7 @@
     }
   },
   {
+    "schema_version": 1,
     "id": "sd35-large",
     "name": "Stable Diffusion 3.5 Large",
     "hf_repo": "stabilityai/stable-diffusion-3.5-large",
@@ -269,6 +358,9 @@
     "modality": "image",
     "group": "sd35",
     "domain": "general",
+    "memory_class": "heavy",
+    "supports_in_training_sampling": true,
+    "default_quantize": true,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best trained with detailed natural language captions (Qwen2.5-VL / JoyCaption).",
     "min_vram_gb": 12,
@@ -277,10 +369,16 @@
     "gated": true,
     "default_steps": 1000,
     "default_lr": 0.0001,
-    "default_resolution": [512, 768, 1024],
+    "default_resolution": [
+      512,
+      768,
+      1024
+    ],
     "description": "MMDiT architecture with strong typography and lighting fidelity.",
     "toolkit": {
-      "model_kwargs": { "is_v3": true },
+      "model_kwargs": {
+        "is_v3": true
+      },
       "noise_scheduler": "flowmatch",
       "sampler": "flowmatch",
       "guidance_scale": 7.0,
@@ -290,6 +388,7 @@
     }
   },
   {
+    "schema_version": 1,
     "id": "sd15",
     "name": "Stable Diffusion 1.5",
     "hf_repo": "stable-diffusion-v1-5/stable-diffusion-v1-5",
@@ -297,6 +396,9 @@
     "modality": "image",
     "group": "sd15",
     "domain": "general",
+    "memory_class": "light",
+    "supports_in_training_sampling": true,
+    "default_quantize": false,
     "recommended_captioner": "wd14",
     "captioner_hint": "Works great with WD14 Danbooru tags or short comma phrases.",
     "min_vram_gb": 6,
@@ -305,10 +407,16 @@
     "gated": false,
     "default_steps": 1500,
     "default_lr": 0.0001,
-    "default_resolution": [512],
+    "default_resolution": [
+      512
+    ],
     "description": "Lightweight classic base for 6–8 GB GPUs and ultra-fast LoRA iteration.",
     "toolkit": {
-      "model_kwargs": { "is_xl": false, "is_v2": false, "is_v_pred": false },
+      "model_kwargs": {
+        "is_xl": false,
+        "is_v2": false,
+        "is_v_pred": false
+      },
       "noise_scheduler": "ddpm",
       "sampler": "euler_a",
       "guidance_scale": 7.0,
@@ -318,6 +426,7 @@
     }
   },
   {
+    "schema_version": 1,
     "id": "wan21-1.3b",
     "name": "Wan 2.1 T2V 1.3B",
     "hf_repo": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
@@ -325,6 +434,9 @@
     "modality": "video",
     "group": "wan",
     "domain": "video",
+    "memory_class": "video",
+    "supports_in_training_sampling": true,
+    "default_quantize": true,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best with motion-aware natural language captions (Qwen2.5-VL multi-frame).",
     "min_vram_gb": 12,
@@ -333,10 +445,14 @@
     "gated": false,
     "default_steps": 1500,
     "default_lr": 0.0001,
-    "default_resolution": [480],
+    "default_resolution": [
+      480
+    ],
     "description": "Fast consumer-friendly Wan 2.1 video foundation model (16 fps, 480p).",
     "toolkit": {
-      "model_kwargs": { "arch": "wan21" },
+      "model_kwargs": {
+        "arch": "wan21"
+      },
       "qtype": "qfloat8",
       "quantize_te": true,
       "qtype_te": "qfloat8",
@@ -359,6 +475,7 @@
     }
   },
   {
+    "schema_version": 1,
     "id": "wan21-14b",
     "name": "Wan 2.1 T2V 14B",
     "hf_repo": "Wan-AI/Wan2.1-T2V-14B-Diffusers",
@@ -366,6 +483,9 @@
     "modality": "video",
     "group": "wan",
     "domain": "video",
+    "memory_class": "video",
+    "supports_in_training_sampling": true,
+    "default_quantize": true,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best with motion-aware natural language captions (Qwen2.5-VL multi-frame).",
     "min_vram_gb": 24,
@@ -374,10 +494,15 @@
     "gated": false,
     "default_steps": 1500,
     "default_lr": 0.0001,
-    "default_resolution": [480, 720],
+    "default_resolution": [
+      480,
+      720
+    ],
     "description": "Flagship Wan 2.1 14B video model with superior temporal coherence and physics.",
     "toolkit": {
-      "model_kwargs": { "arch": "wan21" },
+      "model_kwargs": {
+        "arch": "wan21"
+      },
       "qtype": "qfloat8",
       "quantize_te": true,
       "qtype_te": "qfloat8",
@@ -400,6 +525,7 @@
     }
   },
   {
+    "schema_version": 1,
     "id": "ltx-video",
     "name": "LTX-Video 2B (Lightricks)",
     "hf_repo": "Lightricks/LTX-Video",
@@ -407,6 +533,9 @@
     "modality": "video",
     "group": "ltx",
     "domain": "video",
+    "memory_class": "video",
+    "supports_in_training_sampling": true,
+    "default_quantize": true,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best with descriptive natural language motion captions (Qwen2.5-VL).",
     "min_vram_gb": 12,
@@ -415,10 +544,14 @@
     "gated": false,
     "default_steps": 1500,
     "default_lr": 0.0001,
-    "default_resolution": [512],
+    "default_resolution": [
+      512
+    ],
     "description": "Fast Lightricks 2B video model built for rapid LoRA iteration at 24 fps.",
     "toolkit": {
-      "model_kwargs": { "arch": "ltx_video" },
+      "model_kwargs": {
+        "arch": "ltx_video"
+      },
       "qtype": "qfloat8",
       "quantize_te": true,
       "qtype_te": "qfloat8",
@@ -441,6 +574,7 @@
     }
   },
   {
+    "schema_version": 1,
     "id": "hunyuan-video",
     "name": "HunyuanVideo 13B",
     "hf_repo": "hunyuanvideo-community/HunyuanVideo",
@@ -448,6 +582,9 @@
     "modality": "video",
     "group": "hunyuan",
     "domain": "video",
+    "memory_class": "video",
+    "supports_in_training_sampling": true,
+    "default_quantize": true,
     "recommended_captioner": "vlm",
     "captioner_hint": "Best with detailed multi-frame motion and lighting captions (Qwen2.5-VL).",
     "min_vram_gb": 24,
@@ -456,10 +593,15 @@
     "gated": false,
     "default_steps": 1500,
     "default_lr": 0.0001,
-    "default_resolution": [480, 720],
+    "default_resolution": [
+      480,
+      720
+    ],
     "description": "High-fidelity 13B video model with strong motion quality and cinematic look (24 fps).",
     "toolkit": {
-      "model_kwargs": { "arch": "hunyuan_video" },
+      "model_kwargs": {
+        "arch": "hunyuan_video"
+      },
       "qtype": "qfloat8",
       "quantize_te": true,
       "qtype_te": "qfloat8",
@@ -482,6 +624,7 @@
     }
   },
   {
+    "schema_version": 1,
     "id": "custom",
     "name": "Custom Model (Local .safetensors / HF Repo)",
     "hf_repo": "",
@@ -489,6 +632,9 @@
     "modality": "both",
     "group": "custom",
     "domain": "custom",
+    "memory_class": "medium",
+    "supports_in_training_sampling": true,
+    "default_quantize": false,
     "recommended_captioner": "vlm",
     "captioner_hint": "Use WD14 for anime/SDXL tag-based checkpoints or VLM for natural language / DiT bases.",
     "min_vram_gb": 6,
@@ -497,16 +643,22 @@
     "gated": false,
     "default_steps": 1000,
     "default_lr": 0.0001,
-    "default_resolution": [768, 1024],
+    "default_resolution": [
+      768,
+      1024
+    ],
     "description": "Train directly on any local .safetensors checkpoint, Diffusers folder, or Hugging Face repo (e.g. Pony/Illustrious merges or custom DiT models like MOSS-Image).",
     "toolkit": {
-      "model_kwargs": { "is_xl": true },
+      "model_kwargs": {
+        "is_xl": true
+      },
       "noise_scheduler": "ddpm",
       "sampler": "euler_a",
       "guidance_scale": 7.0,
       "sample_steps": 20,
       "supports_layer_offloading": false,
-      "supports_text_embedding_cache": false
+      "supports_text_embedding_cache": false,
+      "supports_text_embedding_cache_when_sampling_disabled": true
     }
   }
 ]
