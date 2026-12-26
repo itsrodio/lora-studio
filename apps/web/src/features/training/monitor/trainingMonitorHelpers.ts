@@ -143,3 +143,29 @@ export function deriveMonitorViewState(job: TrainingJob): MonitorViewState {
     statusBadgeLabel,
   };
 }
+
+const DISMISSED_HW_REPORT_KEY = "lora-studio:dismissed-hw-report-jobs";
+const MAX_DISMISSED_IDS = 100;
+
+export function readDismissedHwReportJobs(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(DISMISSED_HW_REPORT_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((item): item is string => typeof item === "string"));
+  } catch {
+    return new Set();
+  }
+}
+
+export function dismissHwReportJob(jobId: string): void {
+  try {
+    const next = Array.from(readDismissedHwReportJobs()).filter((id) => id !== jobId);
+    next.push(jobId);
+    const trimmed = next.slice(-MAX_DISMISSED_IDS);
+    window.localStorage.setItem(DISMISSED_HW_REPORT_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage errors (private mode / quota)
+  }
+}

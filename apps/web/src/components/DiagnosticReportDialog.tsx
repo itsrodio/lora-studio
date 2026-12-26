@@ -178,8 +178,10 @@ function DiagnosticReportDialogContent({
             Diagnostics &amp; GitHub Bug Report
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Pre-fill a GitHub Issue with your sanitized environment and logs, or export an
-            anonymized diagnostic archive.
+            Pre-fill an app bug report on <span className="font-mono">
+              lora-studio/lora-studio
+            </span>{" "}
+            with your sanitized environment and logs, or export an anonymized diagnostic archive.
           </DialogDescription>
         </DialogHeader>
 

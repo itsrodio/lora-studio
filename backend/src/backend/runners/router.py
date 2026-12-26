@@ -29,6 +29,7 @@ from backend.runners.schemas import (
     CatalogStatusResponse,
     CatalogSyncResponse,
     CheckpointExportZipRequest,
+    HardwareReportResponse,
     TrainingComparisonStartRequest,
     TrainingComparisonState,
     TrainingConfig,
@@ -41,6 +42,7 @@ from backend.runners.schemas import (
     TrainingPresetsResponse,
     YamlPreviewResponse,
 )
+from backend.system.diagnostics import build_hardware_report
 from backend.system.profiler import collect_system_info
 
 router = APIRouter(prefix="/api/training", tags=["training"])
@@ -391,6 +393,23 @@ def get_training_comparison_media(job_id: str, run_id: str, filename: str) -> Fi
     if media_path.suffix.lower() in {".mp4", ".webm"}:
         return FileResponse(media_path, media_type=guess_video_mime_type(media_path))
     return FileResponse(media_path)
+
+
+@router.get(
+    "/jobs/{job_id}/hardware-report",
+    response_model=HardwareReportResponse,
+    operation_id="getTrainingHardwareReport",
+)
+async def get_training_hardware_report(job_id: str) -> HardwareReportResponse:
+    job = training_manager.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Training job not found")
+    try:
+        return await asyncio.to_thread(build_hardware_report, job)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/jobs/{job_id}/log", include_in_schema=False)

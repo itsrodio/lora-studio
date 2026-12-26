@@ -187,7 +187,7 @@ export function SystemSettingsSection({
               onClick={() => setDiagnosticDialogOpen(true)}
             >
               <Bug className="size-3.5" />
-              Report Issue / Diagnostics
+              Report Bug / Diagnostics
             </Button>
             <Button
               type="button"
@@ -238,7 +238,7 @@ export function SystemSettingsSection({
               rel="noopener noreferrer"
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
-              Report Issue
+              Report Bug
               <ExternalLink className="size-3" />
             </a>
           </div>

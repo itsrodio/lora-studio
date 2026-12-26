@@ -4815,6 +4815,48 @@
           }
         }
       }
+    },
+    "/api/training/jobs/{job_id}/hardware-report": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Get Training Hardware Report",
+        "operationId": "getTrainingHardwareReport",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HardwareReportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8627,6 +8669,108 @@
           "recommended_vram_tier"
         ],
         "title": "HardwareProfile"
+      },
+      "HardwareReportResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "github_issue_url": {
+            "type": "string",
+            "title": "Github Issue Url"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "gpu_name": {
+            "type": "string",
+            "title": "Gpu Name",
+            "default": ""
+          },
+          "gpu_vendor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "nvidia",
+                  "amd",
+                  "apple",
+                  "cpu"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Vendor"
+          },
+          "vram_gb": {
+            "type": "string",
+            "title": "Vram Gb",
+            "default": ""
+          },
+          "os": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "windows",
+                  "linux",
+                  "macos"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Os"
+          },
+          "backend": {
+            "type": "string",
+            "enum": [
+              "ai-toolkit",
+              "mflux",
+              "remote"
+            ],
+            "title": "Backend"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "partial",
+              "oom",
+              "unsupported"
+            ],
+            "title": "Status"
+          },
+          "details": {
+            "type": "string",
+            "title": "Details"
+          },
+          "is_remote": {
+            "type": "boolean",
+            "title": "Is Remote",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "github_issue_url",
+          "title",
+          "backend",
+          "model_id",
+          "status",
+          "details"
+        ],
+        "title": "HardwareReportResponse"
       },
       "HeadlessRestartResponse": {
         "properties": {
