@@ -134,7 +134,7 @@ export function UpdateReleaseCard({
         : "Downloading is safe in the background; you'll choose when to restart.";
 
   return (
-    <div className="space-y-3 rounded-md border bg-background p-3">
+    <div className="space-y-3 rounded-md border bg-card p-3">
       {/* Zone 1: Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
