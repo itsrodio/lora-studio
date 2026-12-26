@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { ExternalModelFoldersField } from "./models-storage/ExternalModelFoldersField";
 import { IndexedModelsListField } from "./models-storage/IndexedModelsListField";
+import { ModelCatalogField } from "./models-storage/ModelCatalogField";
 import { useModelsStorage } from "./models-storage/useModelsStorage";
 
 interface ModelsStorageSectionProps {
@@ -64,6 +65,11 @@ export function ModelsStorageSection({ backendReady }: ModelsStorageSectionProps
 
   return (
     <FieldGroup>
+      {/* 0. Declarative Model Catalog & Community Registry */}
+      <ModelCatalogField backendReady={backendReady} />
+
+      <FieldSeparator />
+
       {/* 1. Managed Storage (HF_HOME) */}
       <Field>
         <FieldLabel htmlFor="settings-managed-models-dir" className="text-xs font-medium">

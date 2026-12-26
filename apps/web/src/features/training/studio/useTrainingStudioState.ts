@@ -13,7 +13,11 @@ import {
   type TrainingPresetsResponse,
   type VramPreset,
 } from "@/lib/api";
-import { notifyProjectSummaryChanged } from "@/lib/jobs-events";
+import {
+  MODEL_CATALOG_CHANGED_EVENT,
+  notifyModelCatalogChanged,
+  notifyProjectSummaryChanged,
+} from "@/lib/jobs-events";
 import { projectRoute, type StudioRoute } from "@/lib/router";
 import { UI_STORAGE_KEYS, writeStoredString } from "@/lib/ui-state";
 import {
@@ -36,6 +40,7 @@ interface UseTrainingStudioStateParams {
 }
 
 const TRAINABLE_COMPONENTS = new Set(["checkpoint", "transformer", "unet"]);
+let sessionCatalogSyncAttempted = false;
 
 function filterTrainableIndexedModels(models: IndexedModelInfo[]): IndexedModelInfo[] {
   return models.filter(
@@ -342,6 +347,29 @@ export function useTrainingStudioState({
     }, 0);
     return () => window.clearTimeout(id);
   }, [loadAll, settingsVersion]);
+
+  useEffect(() => {
+    const onCatalogChanged = () => {
+      void loadAll();
+    };
+    window.addEventListener(MODEL_CATALOG_CHANGED_EVENT, onCatalogChanged);
+    return () => window.removeEventListener(MODEL_CATALOG_CHANGED_EVENT, onCatalogChanged);
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (!isActiveTab || sessionCatalogSyncAttempted) return;
+    sessionCatalogSyncAttempted = true;
+    void api
+      .syncTrainingCatalog()
+      .then((res) => {
+        if (res.status === "updated") {
+          notifyModelCatalogChanged();
+        }
+      })
+      .catch(() => {
+        // Offline or unreachable registry falls back silently to cache/bundled models
+      });
+  }, [isActiveTab]);
 
   // Refresh dataset list, training jobs, synced trigger word, and preflight when switching back to Training
   useEffect(() => {

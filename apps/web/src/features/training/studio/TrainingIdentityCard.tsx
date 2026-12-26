@@ -32,9 +32,15 @@ import {
 
 const BASE_MODEL_GROUP_ORDER: readonly string[] = [
   "flux",
+  "flux2",
   "sdxl",
   "sd35",
   "sd15",
+  "moss",
+  "qwen",
+  "zimage",
+  "chroma",
+  "hidream",
   "wan",
   "ltx",
   "hunyuan",
@@ -43,10 +49,16 @@ const BASE_MODEL_GROUP_ORDER: readonly string[] = [
 
 const BASE_MODEL_GROUP_LABELS: Record<string, string> = {
   flux: "FLUX.1 (12–24 GB VRAM)",
+  flux2: "FLUX.2 (24+ GB VRAM)",
   sdxl: "SDXL & Community Finetunes (8–12 GB VRAM)",
   sd35: "Stable Diffusion 3.5",
   sd15: "Stable Diffusion 1.5 (6–8 GB VRAM)",
-  wan: "Wan 2.1 Video (16 fps)",
+  moss: "MOSS-Image (OpenMOSS DiT)",
+  qwen: "Qwen-Image",
+  zimage: "Z-Image (Tongyi-MAI)",
+  chroma: "Chroma (Apache-2.0 DiT)",
+  hidream: "HiDream-I1",
+  wan: "Wan 2.1 / 2.2 Video (16 fps)",
   ltx: "LTX-Video (24 fps)",
   hunyuan: "HunyuanVideo (24 fps)",
   custom: "Custom / Local Checkpoint",
@@ -174,9 +186,20 @@ export function TrainingIdentityCard({
           </Field>
 
           <Field>
-            <FieldLabel htmlFor="train-base-model" className="text-xs">
-              Base Model
-            </FieldLabel>
+            <div className="flex items-center justify-between gap-2">
+              <FieldLabel htmlFor="train-base-model" className="text-xs">
+                Base Model
+              </FieldLabel>
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={() => onOpenSettings("models")}
+                  className="cursor-pointer text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  Catalog
+                </button>
+              )}
+            </div>
             <Select
               value={effectiveBaseModel}
               onValueChange={(value) => {
