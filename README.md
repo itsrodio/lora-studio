@@ -4,7 +4,7 @@
 
 # LoRA Studio
 
-**Local-first desktop workspace for preparing image datasets, configuring LoRA training runs, and monitoring hardware utilization.**
+**Local-first desktop & headless workspace for preparing image and video datasets, training LoRA models locally or on remote GPUs, and monitoring hardware utilization.**
 
 [![GitHub Release](https://img.shields.io/github/v/release/lora-studio/lora-studio?style=flat-square&color=blue)](https://github.com/lora-studio/lora-studio/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/lora-studio/lora-studio/ci.yml?style=flat-square&label=build)](https://github.com/lora-studio/lora-studio/actions/workflows/ci.yml)
@@ -22,31 +22,35 @@
 
 ## Key Features
 
-### Dataset Studio
+### Projects Hub & 4-Step Studio Workflow
 
-- **High-Speed Browsing:** Virtualized gallery, photo viewer with filmstrip navigation, before/after comparison, and detailed image/caption inspector.
-- **Automated Pipelines:** Background workers for **auto-tagging & captioning** (WD14 v3, JoyCaption Beta One), **smart auto-cropping** (ONNX YOLO face/person detection with framing presets), **upscaling** (Nomos8k, LSDIR, AnimeSharp, HAT, DAT with multi-upscaler preview), and **duplicate detection**.
-- **Hardware-Aware Presets:** Speed/Quality profiles and automatic filtering of unsupported models or quantizations based on detected VRAM (with an optional **Advanced Mode** toggle in Settings).
-- **Resolution Planning:** Interactive aspect-ratio **bucket visualizer** to inspect dataset distribution before training.
-- **Flexible I/O:** Import from local folders or archives and export clean, ready-to-train datasets.
+- **Projects Hub:** Manage Image and Video LoRA projects with modality filtering, project pinning, search, status badges, and project-level trigger words.
+- **Guided 4-Step Flow:** Move cleanly through **1. Data → 2. Prepare → 3. Train → 4. Test / Export** in a streamlined workspace with modality-accented theming.
 
-### Training Studio
+### Image & Video Dataset Studio
 
-- **One-Click Engine Setup:** Managed installation and health verification of [ostris/ai-toolkit](https://github.com/ostris/ai-toolkit) inside its own isolated `uv` Python environment (`engines/ai-toolkit/.venv`).
-- **Base Model Catalog:** Declarative model registry with SDXL finetunes, FP8 Flux, and a **Custom Model** mode for local checkpoints or Hugging Face repos.
-- **Pre-Flight Checks & Presets:** Hardware-aware VRAM profiles, local model cache detection, gated Hugging Face repo checks, and validated YAML generation (plus a **dry-run** verification mode).
-- **Live Monitoring & Lifecycle:** Persistent `train.log` files, live SSE log streaming, intermediate sample previews, interactive loss charts, graceful stop/resume, and `.safetensors` artifact export.
-- **Actionable Troubleshooting:** Automatic failure classification (CUDA OOM, gated HF repos, rate limits, disk space, missing dependencies) with guided recovery actions.
+- **High-Speed Browsing & Unified Detail View:** Virtualized image gallery and hover-scrubbing video gallery, unified photo/video detail view with filmstrip navigation, custom studio video player, before/after comparison, and caption/metadata inspector.
+- **Image Preparation Pipeline:** Guided preparation pipeline and background workers for **auto-tagging & captioning** (WD14 v3, Florence-2, Qwen2.5-VL, JoyCaption Beta One — with Apple Silicon MLX acceleration), **smart auto-cropping** (ONNX YOLO face/person detection with framing presets), **batch upscaling & compare studio** (Nomos8k, LSDIR, AnimeSharp, HAT, DAT with shared presets and auto-scale), and **duplicate detection**.
+- **Video Preparation Pipeline:** FFmpeg clip ingestion, **clip trim controls**, **scene splitting**, **FPS resampling**, **keyframe extraction**, **video health checks**, and **multi-frame video captioning** (Qwen2.5-VL).
+- **Resolution Planning & Flexible I/O:** Interactive aspect-ratio **bucket visualizer**, dataset health diagnostics, import from local folders or archives (`.zip` / `.tar.gz`, plus drag & drop), and ready-to-train dataset export.
 
-### System Dashboard & Diagnostics
+### Training Studio & Evaluation
 
-- **Real-Time Telemetry:** Live monitoring for GPU (VRAM usage, compute utilization, temperature, power), CPU, RAM, and ML engine readiness.
-- **Diagnostic Bundle & GitHub Issue Prefill:** Export an anonymized `.zip` diagnostic bundle or open a pre-filled GitHub Bug Report with tokens, user paths, IPs, and prompts automatically redacted.
+- **Multi-Backend Training Engines:** One-click managed installation and health verification of [ostris/ai-toolkit](https://github.com/ostris/ai-toolkit) (NVIDIA CUDA & AMD ROCm inside an isolated `uv` Python environment at `engines/ai-toolkit/.venv`), native **Apple Silicon MLX** FLUX training via `mflux`, and **Remote Headless GPU** offloading with 1-click pairing.
+- **3-Layer Declarative Model Catalog:** Bundled image models (**FLUX.1-dev / FP8 / schnell**, **SDXL** & finetunes — Pony Diffusion V6 XL, Illustrious XL, Juggernaut XL v9, RealVisXL V5.0 — **SD 3.5 Medium / Large**, **SD 1.5**) and video models (**Wan 2.1 T2V 1.3B / 14B**, **LTX-Video 2B**, **HunyuanVideo 13B**), optional remote catalog sync from [`lora-studio-registry`](https://github.com/lora-studio/lora-studio-registry), local custom JSON model packs, plus a **Custom Model** mode for local `.safetensors` checkpoints, Diffusers folders, or Hugging Face repos.
+- **Model-Aware Presets & Pre-Flight Checks:** Task presets for image (_Quick Test_, _Character / Object_, _Style / Aesthetic_, _Max Quality_) and video (_Fast Draft_, _Balanced Motion_, _High Coherence_) adapted to model memory profiles and detected VRAM (with an optional **Advanced Mode** toggle in Settings), caption-style mismatch warnings, gated Hugging Face repo checks, local cache detection, and validated YAML generation (plus a **dry-run** verification mode).
+- **Live Monitoring & Checkpoint Comparison:** Persistent `train.log` files, live SSE log streaming, interactive loss charts, configurable in-training sample previews, **post-training checkpoint comparison grids**, graceful stop/resume, and `.safetensors` artifact export.
+- **Actionable Troubleshooting:** Automatic failure classification (CUDA/RAM OOM, gated HF repos, rate limits, disk space, missing dependencies) with guided recovery actions.
 
-### Native Desktop Architecture
+### Hardware Telemetry, Remote GPUs & Diagnostics
 
-- **Lightweight & Fast:** Built with **Tauri v2** (Rust) featuring thin installers and built-in auto-updates.
-- **Managed Python Runtime:** Isolated local FastAPI backend and ML workers orchestrated via `uv`.
+- **Live Hardware Bar & Diagnostics Drawer:** Real-time GPU telemetry (VRAM usage, compute utilization, temperature, power) for NVIDIA, AMD (Windows & Linux), Apple Silicon, and paired Remote GPUs, alongside CPU, RAM, and ML engine readiness.
+- **Diagnostic Bundles & Opt-In Compatibility Matrix:** Export an anonymized `.zip` diagnostic bundle, open pre-filled GitHub Bug Reports with tokens, user paths, IPs, and prompts automatically redacted, or share an opt-in anonymized training run report to the community [Hardware Compatibility Matrix](https://github.com/lora-studio/lora-studio-registry) (`lora-studio-registry`).
+
+### Native Desktop & Headless Architecture
+
+- **Lightweight Desktop App:** Built with **Tauri v2** (Rust) featuring thin installers and structured in-app auto-updates (changelog, download size, and active-task guard).
+- **Managed Python Runtime & Remote Pairing:** Isolated local FastAPI backend and ML workers orchestrated via `uv`, or pair the desktop client with a token-authenticated headless Linux server (`HttpOnly` cookie unlock in WebUI).
 
 ---
 
@@ -95,9 +99,11 @@ When run as `root` (common in cloud pods) or when `/usr/local/bin` is writable, 
 - **Start for remote access & self-update:**
 
   ```bash
-  lora-studio --host 0.0.0.0 --port 8420   # expose headless API/UI (auto-detects RunPod/Vast.ai URLs)
+  lora-studio --host 0.0.0.0 --port 8420   # expose headless API/UI (auto-detects RunPod, Vast.ai, HF Spaces, Tailscale URLs)
   lora-studio update                       # atomic self-update to the latest release
   ```
+
+- **1-click Remote GPU pairing:** Connect your local desktop client directly from **Settings → Remote GPU** using the pairing token from the headless host (in addition to direct token-protected WebUI access).
 
 - **Private SSH tunnel (no public ports):** Forward port `8420` over SSH and connect your local Desktop client to `http://127.0.0.1:8420`:
 
@@ -108,15 +114,15 @@ When run as `root` (common in cloud pods) or when `/usr/local/bin` is writable, 
 ### System Requirements
 
 - **OS:** Windows 10/11 (64-bit), Linux (`x86_64` / `aarch64` headless), or macOS 14+ (Apple Silicon M1–M4+)
-- **GPU:** NVIDIA (CUDA) or AMD (ROCm) with **8 GB+ VRAM** recommended for LoRA training (12 GB+ for larger models and higher resolutions); Apple Silicon (Metal MPS / MLX) accelerates Dataset Studio and supports local FLUX LoRA training via `mflux` (≥24 GB Unified Memory, 32–64 GB recommended)
+- **GPU:** NVIDIA (CUDA) or AMD (ROCm) with **8 GB+ VRAM** for SD 1.5 / SDXL, **12 GB+ VRAM** for FLUX / SD 3.5 Large / Wan 2.1 1.3B / LTX-Video 2B, and **24 GB+ VRAM** for Wan 2.1 14B / HunyuanVideo 13B; Apple Silicon (Metal MPS / MLX) accelerates Dataset Studio and supports local FLUX LoRA training via `mflux` (≥24 GB Unified Memory, 32–64 GB recommended)
 - **Memory & Storage:** 16 GB+ system RAM and 20 GB+ free SSD space for base models, caches, and isolated Python environments
 - **Verified Hardware:** Tested end-to-end on **NVIDIA GeForce RTX 3070 (8 GB)** and **AMD Radeon RX 6700 XT (12 GB)**
 
 ### Try It With the Demo Dataset
 
-No dataset of your own yet? Download [`examples/lora_studio_demo_dataset.zip`](./examples/lora_studio_demo_dataset.zip) (14 synthetic images, ~240 KB) and import it on the **Datasets** tab via **Import Collection → Archive (.zip / .tar.gz)**.
+No dataset of your own yet? Download [`examples/lora_studio_demo_dataset.zip`](./examples/lora_studio_demo_dataset.zip) (14 synthetic images, ~240 KB) and import it on the **Projects** screen via **Import Collection → Archive (.zip / .tar.gz)** (or drag and drop the `.zip` onto the window).
 
-The archive mixes clean images across several aspect-ratio buckets with intentionally problematic ones (`*_bad_*`: low resolution, exact and near duplicates, blur, off-center subject), so the gallery, inspector, bucket visualizer, and **Health** checks have something to show right away.
+The archive mixes clean images across several aspect-ratio buckets with intentionally problematic ones (`*_bad_*`: low resolution, exact and near duplicates, blur, off-center subject), so the gallery, inspector, bucket visualizer, guided **Prepare** pipeline, and **Health** checks have something to show right away.
 
 ---
 
@@ -129,9 +135,10 @@ lora-studio/
 ├── apps/
 │   ├── desktop/          # Tauri v2 (Rust) shell, backend lifecycle & auto-updater
 │   └── web/              # React 19 + TypeScript + Vite + Tailwind CSS v4 UI
-├── backend/              # FastAPI (Python 3.14) server, dataset workers & runners
-└── packages/
-    └── shared-types/     # TypeScript API types generated from backend OpenAPI schema
+├── backend/              # FastAPI (Python 3.14) server, dataset workers & training runners
+├── packages/
+│   └── shared-types/     # TypeScript API types generated from backend OpenAPI schema
+└── scripts/              # Headless Linux installer (install.sh)
 ```
 
 ---
@@ -142,7 +149,7 @@ lora-studio/
 
 - **Node.js** `26` (`.node-version`) & **pnpm** `12` (`corepack enable`)
 - **Python** `3.14+` & **[uv](https://docs.astral.sh/uv/)**
-- **Rust** toolchain (for building and running the Tauri desktop shell)
+- **Rust** `1.92+` toolchain (for building and running the Tauri desktop shell)
 
 ### Quick Start
 
@@ -172,12 +179,12 @@ pnpm dev:app
 
 ## Roadmap
 
-- [x] End-to-end live training workflows with managed `ostris/ai-toolkit` setup, pre-flight checks, and troubleshooting
-- [x] Hardware capability engine with Speed/Quality profiles and Advanced Mode filtering
-- [x] Sanitized diagnostic bundle export and pre-filled GitHub Issue reporting
-- [x] AMD (ROCm) GPU telemetry and training support
-- [x] Expanded base model catalog (SDXL finetunes, FP8 Flux, custom model mode)
-- [x] Video LoRA training workflows
+- [x] Multi-backend training workflows: managed `ostris/ai-toolkit`, Apple Silicon `mflux`, and Remote Headless GPU runner with 1-click pairing
+- [x] Model-aware training presets and 3-layer declarative model catalog with optional remote sync (`lora-studio-registry`)
+- [x] Video LoRA preparation (FFmpeg ingestion, scene split, FPS resample, keyframe extraction, captioning) and training for Wan 2.1, LTX-Video, and HunyuanVideo
+- [x] Post-training checkpoint comparison grids and configurable in-training preview modes
+- [x] AMD (ROCm) and Apple Silicon (Metal MPS / MLX) telemetry and training support
+- [x] Sanitized diagnostic bundles, pre-filled GitHub Issue reporting, and opt-in Hardware Compatibility Matrix reports
 - [ ] Multi-language interface support (i18n)
 
 ## Contributing
