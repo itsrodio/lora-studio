@@ -65,6 +65,18 @@ def get_jobs_dir() -> Path:
     return path
 
 
+def get_catalog_dir() -> Path:
+    path = get_data_dir() / "catalog"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def get_custom_catalog_dir() -> Path:
+    path = get_catalog_dir() / "custom"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def get_engines_dir() -> Path:
     path = get_data_dir() / "engines"
     path.mkdir(parents=True, exist_ok=True)

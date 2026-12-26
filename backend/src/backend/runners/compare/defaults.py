@@ -18,7 +18,7 @@ from backend.runners.compare.schemas import (
     TrainingComparisonStartRequest,
     TrainingComparisonState,
 )
-from backend.runners.registry import BASE_MODELS
+from backend.runners.registry import get_base_models
 from backend.runners.schemas import TrainingJob
 
 
@@ -51,7 +51,7 @@ def read_sample_defaults_from_yaml(yaml_text: str) -> dict[str, Any]:
 def default_prompts_for_job(job: TrainingJob) -> list[str]:
     raw = [p.strip() for p in job.config.sample_prompts if p.strip()]
     if not raw:
-        tpl = BASE_MODELS[job.base_model].toolkit
+        tpl = get_base_models()[job.base_model].toolkit
         raw = list(tpl.default_sample_prompts) or [
             "studio portrait photo, natural lighting, sharp focus",
             "candid outdoor photograph, golden hour, 85mm lens",
@@ -63,7 +63,7 @@ def default_prompts_for_job(job: TrainingJob) -> list[str]:
 
 
 def resolve_generation_defaults(job: TrainingJob) -> dict[str, Any]:
-    tpl = BASE_MODELS[job.base_model].toolkit
+    tpl = get_base_models()[job.base_model].toolkit
     sample_yaml = read_sample_defaults_from_yaml(job.yaml_config)
     is_video = is_video_training_config(job.config)
 

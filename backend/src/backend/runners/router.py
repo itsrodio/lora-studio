@@ -17,7 +17,17 @@ from backend.runners.compare.manager import training_comparison_manager
 from backend.runners.diagnostics import run_training_preflight
 from backend.runners.engine_installer import training_engine_manager
 from backend.runners.presets import build_training_presets
+from backend.runners.registry_sync import (
+    delete_custom_catalog_pack,
+    get_catalog_status,
+    import_custom_catalog_pack,
+    sync_remote_catalog,
+)
 from backend.runners.schemas import (
+    CatalogCustomImportRequest,
+    CatalogCustomImportResponse,
+    CatalogStatusResponse,
+    CatalogSyncResponse,
     CheckpointExportZipRequest,
     TrainingComparisonStartRequest,
     TrainingComparisonState,
@@ -39,6 +49,53 @@ router = APIRouter(prefix="/api/training", tags=["training"])
 @router.get("/presets", response_model=TrainingPresetsResponse, operation_id="getTrainingPresets")
 def get_training_presets() -> TrainingPresetsResponse:
     return build_training_presets()
+
+
+@router.get(
+    "/catalog",
+    response_model=CatalogStatusResponse,
+    operation_id="getTrainingCatalogStatus",
+)
+def get_training_catalog_status() -> CatalogStatusResponse:
+    return get_catalog_status()
+
+
+@router.post(
+    "/catalog/sync",
+    response_model=CatalogSyncResponse,
+    operation_id="syncTrainingCatalog",
+)
+async def sync_training_catalog() -> CatalogSyncResponse:
+    return await asyncio.to_thread(sync_remote_catalog)
+
+
+@router.post(
+    "/catalog/custom",
+    response_model=CatalogCustomImportResponse,
+    operation_id="importCustomCatalogPack",
+)
+def import_custom_catalog_pack_route(
+    body: CatalogCustomImportRequest,
+) -> CatalogCustomImportResponse:
+    try:
+        return import_custom_catalog_pack(body.filename, body.content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.delete(
+    "/catalog/custom/{filename}",
+    response_model=CatalogStatusResponse,
+    operation_id="deleteCustomCatalogPack",
+)
+def delete_custom_catalog_pack_route(filename: str) -> CatalogStatusResponse:
+    try:
+        status = delete_custom_catalog_pack(filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if status is None:
+        raise HTTPException(status_code=404, detail="Custom catalog pack not found")
+    return status
 
 
 @router.get(

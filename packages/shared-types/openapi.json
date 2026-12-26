@@ -4063,6 +4063,131 @@
         }
       }
     },
+    "/api/training/catalog": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Get Training Catalog Status",
+        "operationId": "getTrainingCatalogStatus",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/catalog/sync": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Sync Training Catalog",
+        "operationId": "syncTrainingCatalog",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSyncResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/catalog/custom": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Import Custom Catalog Pack Route",
+        "operationId": "importCustomCatalogPack",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogCustomImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogCustomImportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/catalog/custom/{filename}": {
+      "delete": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Delete Custom Catalog Pack Route",
+        "operationId": "deleteCustomCatalogPack",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/training/engine/status": {
       "get": {
         "tags": [
@@ -4880,6 +5005,16 @@
             "type": "boolean",
             "title": "Hide Unsupported Options",
             "default": true
+          },
+          "model_registry_url": {
+            "type": "string",
+            "title": "Model Registry Url",
+            "default": "https://lora-studio.github.io/lora-studio-registry/index.json"
+          },
+          "model_registry_sync_enabled": {
+            "type": "boolean",
+            "title": "Model Registry Sync Enabled",
+            "default": true
           }
         },
         "type": "object",
@@ -4935,6 +5070,28 @@
               }
             ],
             "title": "Hide Unsupported Options"
+          },
+          "model_registry_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Registry Url"
+          },
+          "model_registry_sync_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Registry Sync Enabled"
           }
         },
         "type": "object",
@@ -5464,6 +5621,12 @@
       },
       "BaseModelOption": {
         "properties": {
+          "schema_version": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Schema Version",
+            "default": 1
+          },
           "id": {
             "type": "string",
             "title": "Id"
@@ -5493,16 +5656,6 @@
           },
           "group": {
             "type": "string",
-            "enum": [
-              "flux",
-              "sdxl",
-              "sd35",
-              "sd15",
-              "wan",
-              "ltx",
-              "hunyuan",
-              "custom"
-            ],
             "title": "Group",
             "default": "sdxl"
           },
@@ -5517,6 +5670,38 @@
             ],
             "title": "Domain",
             "default": "general"
+          },
+          "memory_class": {
+            "type": "string",
+            "enum": [
+              "light",
+              "medium",
+              "heavy",
+              "video"
+            ],
+            "title": "Memory Class",
+            "default": "medium"
+          },
+          "supports_in_training_sampling": {
+            "type": "boolean",
+            "title": "Supports In Training Sampling",
+            "default": true
+          },
+          "default_quantize": {
+            "type": "boolean",
+            "title": "Default Quantize",
+            "default": true
+          },
+          "min_ai_toolkit_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Ai Toolkit Commit"
           },
           "recommended_captioner": {
             "type": "string",
@@ -6024,6 +6209,236 @@
           "avg_clip_tokens"
         ],
         "title": "CaptionHealthStats"
+      },
+      "CatalogCustomImportRequest": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Filename"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 1048576,
+            "minLength": 2,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "content"
+        ],
+        "title": "CatalogCustomImportRequest"
+      },
+      "CatalogCustomImportResponse": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "imported_models": {
+            "type": "integer",
+            "title": "Imported Models"
+          },
+          "skipped_models": {
+            "type": "integer",
+            "title": "Skipped Models",
+            "default": 0
+          },
+          "model_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Model Ids"
+          },
+          "total_models": {
+            "type": "integer",
+            "title": "Total Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "imported_models",
+          "total_models"
+        ],
+        "title": "CatalogCustomImportResponse"
+      },
+      "CatalogCustomPackInfo": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "model_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Model Ids"
+          },
+          "model_count": {
+            "type": "integer",
+            "title": "Model Count",
+            "default": 0
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "updated_at"
+        ],
+        "title": "CatalogCustomPackInfo"
+      },
+      "CatalogStatusResponse": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version"
+          },
+          "registry_url": {
+            "type": "string",
+            "title": "Registry Url"
+          },
+          "sync_enabled": {
+            "type": "boolean",
+            "title": "Sync Enabled"
+          },
+          "bundled_count": {
+            "type": "integer",
+            "title": "Bundled Count"
+          },
+          "remote_count": {
+            "type": "integer",
+            "title": "Remote Count"
+          },
+          "custom_count": {
+            "type": "integer",
+            "title": "Custom Count"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "custom_dir": {
+            "type": "string",
+            "title": "Custom Dir"
+          },
+          "custom_packs": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogCustomPackInfo"
+            },
+            "type": "array",
+            "title": "Custom Packs"
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Etag"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version",
+          "registry_url",
+          "sync_enabled",
+          "bundled_count",
+          "remote_count",
+          "custom_count",
+          "total_count",
+          "custom_dir"
+        ],
+        "title": "CatalogStatusResponse"
+      },
+      "CatalogSyncResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "updated",
+              "not_modified",
+              "offline_fallback",
+              "disabled"
+            ],
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "registry_url": {
+            "type": "string",
+            "title": "Registry Url"
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Etag"
+          },
+          "synced_models": {
+            "type": "integer",
+            "title": "Synced Models",
+            "default": 0
+          },
+          "skipped_models": {
+            "type": "integer",
+            "title": "Skipped Models",
+            "default": 0
+          },
+          "total_models": {
+            "type": "integer",
+            "title": "Total Models",
+            "default": 0
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "message",
+          "registry_url"
+        ],
+        "title": "CatalogSyncResponse"
       },
       "CheckpointExportZipRequest": {
         "properties": {
@@ -10074,6 +10489,26 @@
             "type": "object",
             "title": "Model Kwargs"
           },
+          "train_kwargs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Train Kwargs"
+          },
+          "network_kwargs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Network Kwargs"
+          },
+          "dataset_kwargs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Dataset Kwargs"
+          },
+          "sample_kwargs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Sample Kwargs"
+          },
           "qtype": {
             "anyOf": [
               {
@@ -10103,19 +10538,11 @@
           },
           "noise_scheduler": {
             "type": "string",
-            "enum": [
-              "flowmatch",
-              "ddpm"
-            ],
             "title": "Noise Scheduler",
             "default": "ddpm"
           },
           "sampler": {
             "type": "string",
-            "enum": [
-              "flowmatch",
-              "euler_a"
-            ],
             "title": "Sampler",
             "default": "euler_a"
           },
@@ -10138,6 +10565,11 @@
             "type": "boolean",
             "title": "Supports Text Embedding Cache",
             "default": true
+          },
+          "supports_text_embedding_cache_when_sampling_disabled": {
+            "type": "boolean",
+            "title": "Supports Text Embedding Cache When Sampling Disabled",
+            "default": false
           },
           "default_sample_prompts": {
             "items": {

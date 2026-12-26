@@ -3,11 +3,11 @@ import type { WorkerTaskPresetItem } from "@/features/dataset/WorkerTaskPresets"
 import type { BaseModelOption, TrainingConfig } from "@/lib/api";
 import { recommendCheckpointCount, recommendStepsForDataset } from "./trainingConfigHelpers";
 import {
-  isHeavyImageArch,
   isMemoryProfileMatched,
-  isVideoArch,
+  type ModelMemoryClass,
   type ModelMemoryProfile,
   resolveEffectiveArch,
+  resolveModelMemoryClass,
   resolveModelMemoryProfile,
   resolveModelSafeRankLimit,
   resolveTrainingHardwareContext,
@@ -104,12 +104,12 @@ function clamp(value: number, min: number, max: number): number {
 
 function resolvePresetResolution(
   presetId: TrainingTaskPresetId,
-  arch: string,
+  memoryClass: ModelMemoryClass,
   model: BaseModelOption | undefined,
   modality: "image" | "video",
   hw: TrainingHardwareContext,
 ): number[] {
-  if (modality === "video" || isVideoArch(arch)) {
+  if (modality === "video" || memoryClass === "video") {
     const defaults = model?.default_resolution ?? [480];
     const baseRes = defaults[0] ?? 480;
     if (
@@ -123,9 +123,9 @@ function resolvePresetResolution(
     return [baseRes];
   }
 
-  if (arch === "sd15") return [512];
+  if (memoryClass === "light") return [512];
 
-  if (arch === "sdxl") {
+  if (memoryClass === "medium") {
     if (presetId === "quick_test") return hw.hasGpu && hw.vramGb >= 10.5 ? [512, 768] : [512];
     if (presetId === "max_quality") {
       return hw.hasGpu && hw.vramGb >= 10.5 ? [768, 1024] : [512, 768];
@@ -166,7 +166,7 @@ export function buildTrainingPresetOverrides({
   hideUnsupported: boolean;
   datasetItemCount?: number;
 }): Partial<TrainingConfig> {
-  const arch = resolveEffectiveArch(model, customArch, modality);
+  const memoryClass = resolveModelMemoryClass(model, customArch, modality);
   const maxSafeRank = resolveModelSafeRankLimit(model, customArch, modality, hw, hideUnsupported);
   const memory = resolveModelMemoryProfile(
     model,
@@ -196,7 +196,7 @@ export function buildTrainingPresetOverrides({
     rank = 8;
     alpha = 8;
   } else if (presetId === "character" || presetId === "video_balanced") {
-    rank = hw.hasGpu && hw.vramGb < 10.5 && isHeavyImageArch(arch) ? 8 : Math.min(16, maxSafeRank);
+    rank = hw.hasGpu && hw.vramGb < 10.5 && memoryClass === "heavy" ? 8 : Math.min(16, maxSafeRank);
     alpha = rank;
   } else if (presetId === "style") {
     rank = Math.min(32, maxSafeRank);
@@ -209,7 +209,7 @@ export function buildTrainingPresetOverrides({
   rank = clampLoraDimension(rank, maxSafeRank);
   alpha = clampLoraDimension(alpha, maxSafeRank);
 
-  const resolution = resolvePresetResolution(presetId, arch, model, modality, hw);
+  const resolution = resolvePresetResolution(presetId, memoryClass, model, modality, hw);
   const videoFields: Partial<TrainingConfig> = {};
   if (modality === "video") {
     const tpl = model?.toolkit;

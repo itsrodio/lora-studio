@@ -1,6 +1,10 @@
 import { notifyActiveJobsChanged } from "@/lib/jobs-events";
 import { downloadBlobResponse, request } from "./client";
 import type {
+  CatalogCustomImportRequest,
+  CatalogCustomImportResponse,
+  CatalogStatusResponse,
+  CatalogSyncResponse,
   TrainingComparisonStartRequest,
   TrainingComparisonState,
   TrainingConfig,
@@ -15,6 +19,18 @@ import type {
 
 export const trainingApi = {
   getTrainingPresets: () => request<TrainingPresetsResponse>("/api/training/presets"),
+  getTrainingCatalogStatus: () => request<CatalogStatusResponse>("/api/training/catalog"),
+  syncTrainingCatalog: () =>
+    request<CatalogSyncResponse>("/api/training/catalog/sync", { method: "POST" }),
+  importCustomCatalogPack: (body: CatalogCustomImportRequest) =>
+    request<CatalogCustomImportResponse>("/api/training/catalog/custom", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteCustomCatalogPack: (filename: string) =>
+    request<CatalogStatusResponse>(`/api/training/catalog/custom/${encodeURIComponent(filename)}`, {
+      method: "DELETE",
+    }),
   preflightTrainingJob: (body: TrainingConfig) =>
     request<TrainingPreflightResponse>("/api/training/preflight", {
       method: "POST",

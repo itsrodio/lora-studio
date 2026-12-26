@@ -75,12 +75,26 @@ export function resolveEffectiveArch(
   return raw.toLowerCase();
 }
 
-export function isVideoArch(arch: string): boolean {
-  return arch === "wan21" || arch === "ltx_video" || arch === "ltx2" || arch === "hunyuan_video";
-}
+export type ModelMemoryClass = NonNullable<BaseModelOption["memory_class"]>;
 
-export function isHeavyImageArch(arch: string): boolean {
-  return arch === "flux" || arch === "sd35";
+export function resolveModelMemoryClass(
+  model: BaseModelOption | undefined,
+  customArch: string | null | undefined,
+  modality: "image" | "video",
+): ModelMemoryClass {
+  if (model && model.id !== "custom") {
+    if (model.memory_class) return model.memory_class;
+    if (model.modality === "video") return "video";
+  }
+  if (modality === "video") return "video";
+
+  const arch = resolveEffectiveArch(model, customArch, modality);
+  if (arch === "sd15") return "light";
+  if (arch === "sdxl") return "medium";
+  if (arch.startsWith("wan") || arch.startsWith("ltx") || arch.startsWith("hunyuan")) {
+    return "video";
+  }
+  return "heavy";
 }
 
 export function resolveModelSafeRankLimit(
@@ -93,15 +107,14 @@ export function resolveModelSafeRankLimit(
   if (!hideUnsupported || hw.isRemote) return MAX_LORA_DIMENSION;
   if (hw.isAppleMflux) return hw.ramGb >= 48 ? 32 : 16;
 
-  const arch = resolveEffectiveArch(model, customArch, modality);
-  if (arch === "sd15") return 32;
-  if (arch === "sdxl") return hw.vramGb >= 10.5 ? 32 : 16;
-  if (isVideoArch(arch) || modality === "video") {
+  const memoryClass = resolveModelMemoryClass(model, customArch, modality);
+  if (memoryClass === "light") return 32;
+  if (memoryClass === "medium") return hw.vramGb >= 10.5 ? 32 : 16;
+  if (memoryClass === "video") {
     const minVram = model?.min_vram_gb ?? 12;
     if (minVram >= 24) return hw.vramGb >= 22 ? 32 : 16;
     return hw.vramGb >= 14.5 ? 32 : 16;
   }
-  // flux / sd35 / custom DiT
   return hw.vramGb >= 14.5 ? 32 : 16;
 }
 
@@ -132,52 +145,43 @@ export function resolveModelMemoryProfile(
     : hw.hasGpu && hw.supportsBnb
       ? "adamw8bit"
       : "adamw";
-  const arch = resolveEffectiveArch(model, customArch, modality);
+  const memoryClass = resolveModelMemoryClass(model, customArch, modality);
+  const allowSampling = model?.supports_in_training_sampling !== false;
+  const cacheTextEmbed = Boolean(model?.toolkit?.supports_text_embedding_cache);
+  const defaultQuantize = model?.default_quantize ?? memoryClass !== "light";
+  const hasForcedQuantType = Boolean(model?.toolkit?.qtype);
 
-  if (arch === "sd15") {
+  if (memoryClass === "light") {
     return {
       dtype,
       optimizer,
-      quantize: false,
+      quantize: defaultQuantize && (!hw.hasGpu || hw.vramGb < 6),
       low_vram: !hw.hasGpu || hw.vramGb < 6,
       gradient_checkpointing: true,
-      cache_text_embeddings: true,
+      cache_text_embeddings: cacheTextEmbed,
       batch_size: hw.hasGpu && hw.vramGb >= 14.5 ? 2 : 1,
       gradient_accumulation: 1,
-      preview_mode: hw.hasGpu && hw.vramGb >= 10.5 ? "during" : "post_training",
+      preview_mode: allowSampling && hw.hasGpu && hw.vramGb >= 10.5 ? "during" : "post_training",
     };
   }
 
-  if (arch === "sdxl") {
-    const lowTier = !hw.hasGpu || hw.vramGb < 10.5;
+  if (memoryClass === "medium") {
+    const minVram = model?.min_vram_gb ?? 8;
+    const lowTier = !hw.hasGpu || hw.vramGb < minVram + (defaultQuantize ? 3.5 : 2.5);
     return {
       dtype,
       optimizer,
-      quantize: lowTier,
+      quantize: defaultQuantize ? !hw.hasGpu || hw.vramGb < 14.5 : lowTier,
       low_vram: lowTier,
       gradient_checkpointing: true,
-      cache_text_embeddings: false,
-      batch_size: hw.hasGpu && hw.vramGb >= 14.5 ? 2 : 1,
+      cache_text_embeddings: cacheTextEmbed,
+      batch_size: hw.hasGpu && hw.vramGb >= (defaultQuantize ? 22 : 14.5) ? 2 : 1,
       gradient_accumulation: 1,
-      preview_mode: hw.hasGpu && hw.vramGb >= 14.5 ? "during" : "post_training",
+      preview_mode: allowSampling && hw.hasGpu && hw.vramGb >= 14.5 ? "during" : "post_training",
     };
   }
 
-  if (model?.id === "sd35-medium") {
-    return {
-      dtype,
-      optimizer,
-      quantize: !hw.hasGpu || hw.vramGb < 14.5,
-      low_vram: !hw.hasGpu || hw.vramGb < 11.5,
-      gradient_checkpointing: true,
-      cache_text_embeddings: true,
-      batch_size: hw.hasGpu && hw.vramGb >= 22 ? 2 : 1,
-      gradient_accumulation: 1,
-      preview_mode: hw.hasGpu && hw.vramGb >= 14.5 ? "during" : "post_training",
-    };
-  }
-
-  if (isVideoArch(arch) || modality === "video") {
+  if (memoryClass === "video") {
     const minVram = model?.min_vram_gb ?? 12;
     return {
       dtype,
@@ -185,15 +189,15 @@ export function resolveModelMemoryProfile(
       quantize: true,
       low_vram: !hw.hasGpu || hw.vramGb < minVram + 8,
       gradient_checkpointing: true,
-      cache_text_embeddings: true,
+      cache_text_embeddings: cacheTextEmbed,
       video_cache_latents: true,
       batch_size: 1,
       gradient_accumulation: 1,
-      preview_mode: hw.hasGpu && hw.vramGb >= 22 ? "during" : "post_training",
+      preview_mode: allowSampling && hw.hasGpu && hw.vramGb >= 22 ? "during" : "post_training",
     };
   }
 
-  // FLUX / SD3.5 Large / custom DiT
+  // Heavy DiT / large image architectures
   if (hw.isAppleMflux) {
     return {
       dtype,
@@ -204,7 +208,7 @@ export function resolveModelMemoryProfile(
       cache_text_embeddings: false,
       batch_size: 1,
       gradient_accumulation: 1,
-      preview_mode: hw.ramGb >= 32 ? "during" : "post_training",
+      preview_mode: allowSampling && hw.ramGb >= 32 ? "during" : "post_training",
     };
   }
 
@@ -212,13 +216,13 @@ export function resolveModelMemoryProfile(
     return {
       dtype,
       optimizer,
-      quantize: !preferUnquantized || model?.id === "flux-dev-fp8",
+      quantize: !preferUnquantized || hasForcedQuantType,
       low_vram: false,
       gradient_checkpointing: true,
-      cache_text_embeddings: !preferUnquantized,
+      cache_text_embeddings: cacheTextEmbed && !preferUnquantized,
       batch_size: 2,
       gradient_accumulation: 1,
-      preview_mode: "during",
+      preview_mode: allowSampling ? "during" : "post_training",
     };
   }
 
@@ -229,10 +233,10 @@ export function resolveModelMemoryProfile(
       quantize: true,
       low_vram: false,
       gradient_checkpointing: true,
-      cache_text_embeddings: true,
+      cache_text_embeddings: cacheTextEmbed,
       batch_size: 1,
       gradient_accumulation: 1,
-      preview_mode: "during",
+      preview_mode: allowSampling ? "during" : "post_training",
     };
   }
 
@@ -242,7 +246,7 @@ export function resolveModelMemoryProfile(
     quantize: true,
     low_vram: true,
     gradient_checkpointing: true,
-    cache_text_embeddings: true,
+    cache_text_embeddings: cacheTextEmbed,
     batch_size: 1,
     gradient_accumulation: 1,
     preview_mode: "post_training",

@@ -11,10 +11,10 @@ def _build_training_base_models(
     is_apple_mflux: bool = False,
 ) -> list[OptionCapability]:
     from backend.runners.mflux import supports_mflux_base_model
-    from backend.runners.presets import BASE_MODELS
+    from backend.runners.registry import get_base_models
 
     training_base_models: list[OptionCapability] = []
-    for model_id, meta in BASE_MODELS.items():
+    for model_id, meta in get_base_models().items():
         if is_apple_mflux:
             if not supports_mflux_base_model(model_id):
                 training_base_models.append(

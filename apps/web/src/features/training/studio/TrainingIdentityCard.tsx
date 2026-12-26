@@ -30,29 +30,50 @@ import {
   formatBaseModelDisplayName,
 } from "./trainingConfigHelpers";
 
-type BaseModelGroupKey = NonNullable<BaseModelOption["group"]>;
-
-const BASE_MODEL_GROUP_ORDER: readonly BaseModelGroupKey[] = [
+const BASE_MODEL_GROUP_ORDER: readonly string[] = [
   "flux",
+  "flux2",
   "sdxl",
   "sd35",
   "sd15",
+  "moss",
+  "qwen",
+  "zimage",
+  "chroma",
+  "hidream",
   "wan",
   "ltx",
   "hunyuan",
   "custom",
 ];
 
-const BASE_MODEL_GROUP_LABELS: Record<BaseModelGroupKey, string> = {
+const BASE_MODEL_GROUP_LABELS: Record<string, string> = {
   flux: "FLUX.1 (12–24 GB VRAM)",
+  flux2: "FLUX.2 (24+ GB VRAM)",
   sdxl: "SDXL & Community Finetunes (8–12 GB VRAM)",
   sd35: "Stable Diffusion 3.5",
   sd15: "Stable Diffusion 1.5 (6–8 GB VRAM)",
-  wan: "Wan 2.1 Video (16 fps)",
+  moss: "MOSS-Image (OpenMOSS DiT)",
+  qwen: "Qwen-Image",
+  zimage: "Z-Image (Tongyi-MAI)",
+  chroma: "Chroma (Apache-2.0 DiT)",
+  hidream: "HiDream-I1",
+  wan: "Wan 2.1 / 2.2 Video (16 fps)",
   ltx: "LTX-Video (24 fps)",
   hunyuan: "HunyuanVideo (24 fps)",
   custom: "Custom / Local Checkpoint",
 };
+
+function formatGroupLabel(group: string): string {
+  return (
+    BASE_MODEL_GROUP_LABELS[group] ??
+    group
+      .split(/[-_]+/)
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ")
+  );
+}
 
 interface TrainingIdentityCardProps {
   modality: "image" | "video";
@@ -165,9 +186,20 @@ export function TrainingIdentityCard({
           </Field>
 
           <Field>
-            <FieldLabel htmlFor="train-base-model" className="text-xs">
-              Base Model
-            </FieldLabel>
+            <div className="flex items-center justify-between gap-2">
+              <FieldLabel htmlFor="train-base-model" className="text-xs">
+                Base Model
+              </FieldLabel>
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={() => onOpenSettings("models")}
+                  className="cursor-pointer text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  Catalog
+                </button>
+              )}
+            </div>
             <Select
               value={effectiveBaseModel}
               onValueChange={(value) => {
@@ -197,25 +229,39 @@ export function TrainingIdentityCard({
                 align="start"
                 className="w-auto min-w-(--anchor-width) max-w-[min(34rem,calc(100vw-2rem))]"
               >
-                {BASE_MODEL_GROUP_ORDER.map((group) => {
-                  const groupItems = visibleModels.filter((m) => (m.group ?? "sdxl") === group);
-                  if (groupItems.length === 0) return null;
-                  return (
-                    <SelectGroup key={group}>
-                      <SelectLabel>{BASE_MODEL_GROUP_LABELS[group]}</SelectLabel>
-                      {groupItems.map((m) => (
-                        <SelectItem key={m.id} value={m.id}>
-                          <ModelSelectItemContent
-                            name={formatBaseModelDisplayName(m)}
-                            chips={buildBaseModelChips(m, baseModelCapMap.get(m.id), {
-                              includeSize: true,
-                            })}
-                          />
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
+                {(() => {
+                  const seen = new Set(visibleModels.map((m) => m.group ?? "sdxl"));
+                  const knownNonCustom = BASE_MODEL_GROUP_ORDER.filter(
+                    (g) => g !== "custom" && seen.has(g),
                   );
-                })}
+                  const extraGroups = [...seen]
+                    .filter((g) => !BASE_MODEL_GROUP_ORDER.includes(g))
+                    .sort();
+                  const orderedGroups = [
+                    ...knownNonCustom,
+                    ...extraGroups,
+                    ...(seen.has("custom") ? ["custom"] : []),
+                  ];
+                  return orderedGroups.map((group) => {
+                    const groupItems = visibleModels.filter((m) => (m.group ?? "sdxl") === group);
+                    if (groupItems.length === 0) return null;
+                    return (
+                      <SelectGroup key={group}>
+                        <SelectLabel>{formatGroupLabel(group)}</SelectLabel>
+                        {groupItems.map((m) => (
+                          <SelectItem key={m.id} value={m.id}>
+                            <ModelSelectItemContent
+                              name={formatBaseModelDisplayName(m)}
+                              chips={buildBaseModelChips(m, baseModelCapMap.get(m.id), {
+                                includeSize: true,
+                              })}
+                            />
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    );
+                  });
+                })()}
               </SelectContent>
             </Select>
             {selectedModelCap?.reason && (

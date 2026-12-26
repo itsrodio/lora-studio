@@ -343,7 +343,7 @@ def append_vram_ram_and_disk_checks(
                         action_label="Apply Low-VRAM",
                     )
                 )
-        elif model_meta.arch == "flux" and ram_gb < (model_meta.min_ram_gb - 1.0):
+        elif model_meta.memory_class == "heavy" and ram_gb < (model_meta.min_ram_gb - 1.0):
             checks.append(
                 TrainingPreflightCheck(
                     id="vram_ram",
@@ -374,12 +374,12 @@ def append_vram_ram_and_disk_checks(
                     action_label="Switch to SDXL" if model_meta.id != "sdxl" else "Apply Low-VRAM",
                 )
             )
-        elif model_meta.arch == "flux" and not config.quantize and vram_gb < 22:
+        elif model_meta.memory_class == "heavy" and not config.quantize and vram_gb < 22:
             checks.append(
                 TrainingPreflightCheck(
                     id="vram_ram",
                     status="warning",
-                    title="Unquantized FLUX.1 usually exceeds 16 GB VRAM",
+                    title=f"Unquantized {model_meta.name} usually exceeds 16 GB VRAM",
                     detail="Enable base model quantization and low-VRAM mode to prevent CUDA OOM.",
                     action="enable_low_vram",
                     action_label="Apply Low-VRAM",
