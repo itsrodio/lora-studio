@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.10.0](https://github.com/lora-studio/lora-studio/compare/v1.9.0...v1.10.0) (2026-12-26)
+
+
+### 🚀 Features
+
+* **training:** add declarative 3-layer model registry and catalog sync ([#130](https://github.com/lora-studio/lora-studio/issues/130)) ([9128aca](https://github.com/lora-studio/lora-studio/commit/9128acacd046f4d74cdd229d26c30a3b169cddec))
+* **training:** add opt-in hardware compatibility report ([#131](https://github.com/lora-studio/lora-studio/issues/131)) ([e27915b](https://github.com/lora-studio/lora-studio/commit/e27915b98e9a2e69497969d299cd45c1f1788583))
+
+
+### 🎨 UI
+
+* **updates:** use card surface background on update release card ([#128](https://github.com/lora-studio/lora-studio/issues/128)) ([d667fd8](https://github.com/lora-studio/lora-studio/commit/d667fd833d6791aaa840a9eede70530b76a85e8a))
+
+
+### 📚 Documentation
+
+* **readme:** refresh features, models, and workflow overview ([#132](https://github.com/lora-studio/lora-studio/issues/132)) ([37805bf](https://github.com/lora-studio/lora-studio/commit/37805bf1d6bc582ff2afca5f0623ecace94b8052))
+
 ## [1.9.0](https://github.com/lora-studio/lora-studio/compare/v1.8.0...v1.9.0) (2026-12-25)
 
 
