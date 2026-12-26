@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import platform
 import re
+from datetime import datetime
 from urllib.parse import urlencode
 
 from backend.config import APP_VERSION
@@ -37,6 +38,34 @@ def _format_gb(mb: int) -> str:
     if gb.is_integer():
         return str(int(gb))
     return f"{gb:.1f}"
+
+
+def _format_bool(value: bool) -> str:
+    return "true" if value else "false"
+
+
+def _format_lr(lr: float) -> str:
+    return f"{lr:g}"
+
+
+def _format_duration(started_at: str | None, finished_at: str | None) -> str | None:
+    if not started_at or not finished_at:
+        return None
+    try:
+        start = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+        end = datetime.fromisoformat(finished_at.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    total_sec = int((end - start).total_seconds())
+    if total_sec < 0:
+        return None
+    hours, rem = divmod(total_sec, 3600)
+    minutes, seconds = divmod(rem, 60)
+    if hours > 0:
+        return f"{hours}h {minutes:02d}m"
+    if minutes > 0:
+        return f"{minutes}m {seconds:02d}s"
+    return f"{seconds}s"
 
 
 def _derive_report_status(job: TrainingJob) -> HardwareReportStatus:
@@ -79,7 +108,7 @@ def _resolve_effective_steps_per_sec(job: TrainingJob) -> float | None:
     return sum(rates) / len(rates)
 
 
-def _format_gpu_env_parts(primary: GpuInfo | None) -> list[str]:
+def _format_gpu_env_parts(primary: GpuInfo | None, gpu_count: int) -> list[str]:
     if primary is None:
         return []
     parts: list[str] = []
@@ -89,8 +118,14 @@ def _format_gpu_env_parts(primary: GpuInfo | None) -> list[str]:
         parts.append(f"ROCm {primary.rocm_version}")
     if primary.driver_version:
         parts.append(f"Driver {primary.driver_version}")
+    if primary.compute_capability:
+        parts.append(f"CC {primary.compute_capability}")
     if primary.architecture:
         parts.append(f"Arch {primary.architecture}")
+    parts.append(f"bf16={_format_bool(primary.supports_bf16)}")
+    parts.append(f"fp8={_format_bool(primary.supports_fp8)}")
+    if gpu_count > 1:
+        parts.append(f"gpus={gpu_count}")
     return parts
 
 
@@ -164,12 +199,20 @@ def build_hardware_report(job: TrainingJob) -> HardwareReportResponse:
     os_value: HardwareReportOs | None = None
     detected_gpu_vendor: str | None = None
     primary_gpu: GpuInfo | None = None
+    gpu_count = 0
     ram_total_mb = 0
+    cpu_label: str | None = None
+    python_version: str | None = None
+    sys_torch_version: str | None = None
 
     if not is_remote:
         sys_info = collect_system_info()
         ram_total_mb = sys_info.memory.total_mb
+        cpu_label = f"{sys_info.cpu.physical_cores}C/{sys_info.cpu.logical_cores}T"
+        python_version = sys_info.environment.python_version or None
+        sys_torch_version = sys_info.environment.torch_version
         os_value = _resolve_os(sys_info.environment.os_name)
+        gpu_count = len(sys_info.gpus)
 
         if sys_info.gpus:
             primary_gpu = sys_info.gpus[0]
@@ -202,14 +245,18 @@ def build_hardware_report(job: TrainingJob) -> HardwareReportResponse:
     )
     title = sanitize_diagnostic_text(raw_title).strip()[:_MAX_TITLE_LEN]
 
-    # Line 1: training settings (no names, trigger words, prompts, or local paths).
+    # Line 1: training config (no names, trigger words, prompts, or local paths).
     settings_parts = [
-        f"quantize={str(bool(cfg.quantize)).lower()}",
-        f"low_vram={str(bool(cfg.low_vram)).lower()}",
+        f"quantize={_format_bool(bool(cfg.quantize))}",
+        f"low_vram={_format_bool(bool(cfg.low_vram))}",
+        f"grad_ckpt={_format_bool(bool(cfg.gradient_checkpointing))}",
+        f"cache_te={_format_bool(bool(cfg.cache_text_embeddings))}",
+        f"preview_mode={cfg.preview_mode}",
         f"resolution={cfg.resolution}",
         f"batch_size={cfg.batch_size}",
         f"grad_accum={cfg.gradient_accumulation}",
         f"rank={cfg.lora_rank}/{cfg.lora_alpha}",
+        f"lr={_format_lr(cfg.learning_rate)}",
         f"dtype={cfg.dtype}",
         f"optimizer={cfg.optimizer}",
     ]
@@ -217,44 +264,71 @@ def build_hardware_report(job: TrainingJob) -> HardwareReportResponse:
     if base_model_meta is not None and base_model_meta.modality == "video":
         settings_parts.append(f"frames={cfg.video_num_frames}")
         settings_parts.append(f"fps={cfg.video_fps}")
+        settings_parts.append(f"video_cache_latents={_format_bool(bool(cfg.video_cache_latents))}")
+        settings_parts.append(f"shrink_video={_format_bool(bool(cfg.shrink_video_to_frames))}")
     if model_id == "custom" and cfg.custom_model_arch:
         settings_parts.append(f"custom_arch={cfg.custom_model_arch}")
 
-    # Line 2: throughput & version metadata.
+    # Line 2: run metrics.
     metrics_parts = [f"steps={job.current_step}/{job.total_steps}"]
     eff_rate = _resolve_effective_steps_per_sec(job)
     if eff_rate is not None:
         metrics_parts.append(f"steps/s={eff_rate:.2f}")
-    if not is_remote and ram_total_mb > 0:
-        metrics_parts.append(f"ram_gb={_format_gb(ram_total_mb)}")
-    metrics_parts.append(f"app_version={APP_VERSION}")
+    duration = _format_duration(job.started_at, job.finished_at)
+    if duration is not None:
+        metrics_parts.append(f"duration={duration}")
+    if job.last_loss is not None:
+        metrics_parts.append(f"last_loss={job.last_loss:.4f}")
+    metrics_parts.append(f"checkpoints={len(job.checkpoints)}")
+    metrics_parts.append(f"artifact={_format_bool(bool(job.has_artifact))}")
+
+    # Line 3: system & runtime versions.
+    runtime_parts: list[str] = []
+    if not is_remote:
+        if ram_total_mb > 0:
+            runtime_parts.append(f"ram_gb={_format_gb(ram_total_mb)}")
+        if cpu_label:
+            runtime_parts.append(f"cpu={cpu_label}")
+        if python_version:
+            runtime_parts.append(f"python={python_version}")
+    runtime_parts.append(f"app_version={APP_VERSION}")
     if backend == "ai-toolkit":
-        commit = inspect_ai_toolkit_engine().git_commit
-        if commit:
-            metrics_parts.append(f"ai_toolkit_commit={commit}")
+        engine = inspect_ai_toolkit_engine()
+        if engine.git_commit:
+            runtime_parts.append(f"ai_toolkit_commit={engine.git_commit}")
+        torch_ver = engine.torch_version or sys_torch_version
+        if torch_ver:
+            runtime_parts.append(f"torch={torch_ver}")
     elif backend == "mflux":
         mflux_version = inspect_mflux_engine().mflux_version
         if mflux_version:
-            metrics_parts.append(f"mflux_version={mflux_version}")
+            runtime_parts.append(f"mflux_version={mflux_version}")
 
-    detail_lines = [", ".join(settings_parts), ", ".join(metrics_parts)]
+    detail_lines = [
+        ", ".join(settings_parts),
+        ", ".join(metrics_parts),
+        ", ".join(runtime_parts),
+    ]
 
-    # Line 3: environment / remote guidance.
+    # Line 4: hardware / environment metadata or remote guidance.
     if is_remote:
         detail_lines.append(
             "Remote GPU run: please fill in GPU Name, GPU Vendor, VRAM, and OS "
             "for the remote training host."
         )
     else:
-        env_parts = [detect_issue_os_label(), *_format_gpu_env_parts(primary_gpu)]
+        env_parts = [detect_issue_os_label(), *_format_gpu_env_parts(primary_gpu, gpu_count)]
         if detected_gpu_vendor:
             env_parts.append(f"gpu_vendor_detected={detected_gpu_vendor}")
         detail_lines.append("env=" + ", ".join(env_parts))
 
-    # Optional Line 4: concise failure context.
+    # Optional Line 5: concise failure context (sanitized).
     if job.status == "failed":
         if job.diagnosis is not None:
-            detail_lines.append(f"failure=[{job.diagnosis.code}] {job.diagnosis.title}")
+            line = f"failure=[{job.diagnosis.code}] {job.diagnosis.title}"
+            if job.diagnosis.matched_line:
+                line = f"{line} | {job.diagnosis.matched_line[:180]}"
+            detail_lines.append(line)
         elif job.error_message:
             detail_lines.append(f"failure={job.error_message[:200]}")
 

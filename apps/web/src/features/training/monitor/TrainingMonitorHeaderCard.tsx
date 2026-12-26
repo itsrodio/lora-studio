@@ -101,14 +101,14 @@ export function TrainingMonitorHeaderCard({
                 variant="outline"
                 disabled={reportingHardware}
                 onClick={onReportHardware}
-                title="Open a pre-filled Hardware Compatibility Report on GitHub (nothing is sent automatically)"
+                title="Share anonymized GPU compatibility result to lora-studio-registry (nothing is sent automatically)"
               >
                 {reportingHardware ? (
                   <Spinner className="size-3.5" aria-hidden="true" />
                 ) : (
                   <Cpu className="size-3.5" aria-hidden="true" />
                 )}
-                Hardware Report
+                HW Report
               </Button>
             )}
             {isRunning && (

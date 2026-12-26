@@ -19,8 +19,13 @@ import { openExternalUrl } from "@/lib/external-links";
 import { TrainingCheckpointsCard } from "./monitor/TrainingCheckpointsCard";
 import { TrainingComparisonCard } from "./monitor/TrainingComparisonCard";
 import { TrainingConsoleCard } from "./monitor/TrainingConsoleCard";
+import { TrainingHardwareReportBanner } from "./monitor/TrainingHardwareReportBanner";
 import { TrainingMonitorHeaderCard } from "./monitor/TrainingMonitorHeaderCard";
-import { deriveMonitorViewState } from "./monitor/trainingMonitorHelpers";
+import {
+  deriveMonitorViewState,
+  dismissHwReportJob,
+  readDismissedHwReportJobs,
+} from "./monitor/trainingMonitorHelpers";
 import { TrainingSampleGalleryCard } from "./monitor/TrainingSampleGalleryCard";
 import { TrainingTelemetryCard } from "./monitor/TrainingTelemetryCard";
 import { useTrainingJobStream } from "./monitor/useTrainingJobStream";
@@ -48,10 +53,26 @@ export function TrainingMonitor({
   );
   const [yamlOpen, setYamlOpen] = useState(false);
   const [reportingHardware, setReportingHardware] = useState(false);
+  const [dismissedHwReportIds, setDismissedHwReportIds] = useState<Set<string>>(() =>
+    readDismissedHwReportJobs(),
+  );
 
   const viewState = deriveMonitorViewState(liveJob);
   const canReportHardware =
     (liveJob.status === "completed" || liveJob.status === "failed") && !liveJob.config.dry_run;
+  const showHwReportBanner =
+    canReportHardware &&
+    liveJob.diagnosis?.code !== "interrupted" &&
+    !dismissedHwReportIds.has(liveJob.id);
+
+  const handleDismissHwReportBanner = () => {
+    dismissHwReportJob(liveJob.id);
+    setDismissedHwReportIds((prev) => {
+      const next = new Set(prev);
+      next.add(liveJob.id);
+      return next;
+    });
+  };
 
   const handleReportHardware = async () => {
     setReportingHardware(true);
@@ -87,6 +108,15 @@ export function TrainingMonitor({
         onEditConfig={onEditConfig}
         onRequestDelete={onRequestDelete}
       />
+
+      {showHwReportBanner && (
+        <TrainingHardwareReportBanner
+          job={liveJob}
+          reporting={reportingHardware}
+          onReport={() => void handleReportHardware()}
+          onDismiss={handleDismissHwReportBanner}
+        />
+      )}
 
       {liveJob.diagnosis ? (
         <TrainingTroubleshootingCard

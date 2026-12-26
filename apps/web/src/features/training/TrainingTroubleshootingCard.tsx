@@ -167,9 +167,15 @@ export function TrainingTroubleshootingCard({
               {copied ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
               {copied ? "Copied" : "Copy Diagnostics"}
             </Button>
-            <Button type="button" size="xs" variant="outline" onClick={() => setReportOpen(true)}>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => setReportOpen(true)}
+              title="Report an app bug to lora-studio/lora-studio with sanitized diagnostics"
+            >
               <Bug className="size-3" />
-              Report Issue
+              Report Bug
             </Button>
           </div>
         </div>

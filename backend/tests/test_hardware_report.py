@@ -66,6 +66,10 @@ def _make_job(
     current_step: int = 1000,
     total_steps: int = 1000,
     steps_per_sec: float | None = 0.42,
+    last_loss: float | None = 0.1234,
+    has_artifact: bool = True,
+    started_at: str | None = "2026-12-26T00:00:00Z",
+    finished_at: str | None = "2026-12-26T00:21:45Z",
     metrics: list[TrainingMetricPoint] | None = None,
     diagnosis: TrainingDiagnosis | None = None,
     error_message: str | None = None,
@@ -104,11 +108,15 @@ def _make_job(
         work_dir=r"C:\Users\secretuser\AppData\Roaming\lora-studio\jobs\job-123",
         current_step=current_step,
         total_steps=total_steps,
+        last_loss=last_loss,
         steps_per_sec=steps_per_sec,
+        has_artifact=has_artifact,
         error_message=error_message,
         diagnosis=diagnosis,
         metrics=metrics or [],
         created_at="2026-12-26T00:00:00Z",
+        started_at=started_at,
+        finished_at=finished_at,
     )
 
 
@@ -133,10 +141,21 @@ def test_completed_nvidia_windows_hardware_report_and_redaction(
         vram_free_mb=11258,
         cuda_version="12.4",
         driver_version="560.94",
+        compute_capability="8.9",
+        supports_bf16=True,
+        supports_fp8=True,
+    )
+    gpu2 = GpuInfo(
+        index=1,
+        vendor="nvidia",
+        name="NVIDIA GeForce RTX 4070",
+        vram_total_mb=12282,
+        vram_used_mb=0,
+        vram_free_mb=12282,
     )
     monkeypatch.setattr(
         "backend.system.diagnostics.hardware_report.collect_system_info",
-        lambda: _make_system_info(os_name="Windows", gpus=[gpu], ram_total_mb=32768),
+        lambda: _make_system_info(os_name="Windows", gpus=[gpu, gpu2], ram_total_mb=32768),
     )
     monkeypatch.setattr(
         "backend.system.diagnostics.hardware_report.detect_issue_os_label",
@@ -144,7 +163,11 @@ def test_completed_nvidia_windows_hardware_report_and_redaction(
     )
     monkeypatch.setattr(
         "backend.system.diagnostics.hardware_report.inspect_ai_toolkit_engine",
-        lambda: TrainingEngineHealth(engine="ai-toolkit", git_commit="abc1234def"),
+        lambda: TrainingEngineHealth(
+            engine="ai-toolkit",
+            git_commit="abc1234def",
+            torch_version="2.6.0+cu124",
+        ),
     )
 
     job = _make_job(
@@ -167,15 +190,29 @@ def test_completed_nvidia_windows_hardware_report_and_redaction(
 
     assert "quantize=true" in report.details
     assert "low_vram=true" in report.details
+    assert "grad_ckpt=true" in report.details
+    assert "cache_te=true" in report.details
+    assert "preview_mode=during" in report.details
     assert "resolution=[512, 768]" in report.details
     assert "batch_size=1" in report.details
     assert "grad_accum=2" in report.details
     assert "rank=16/16" in report.details
+    assert "lr=0.0001" in report.details
     assert "steps/s=0.42" in report.details
+    assert "duration=21m 45s" in report.details
+    assert "last_loss=0.1234" in report.details
+    assert "checkpoints=0" in report.details
+    assert "artifact=true" in report.details
     assert "ram_gb=32" in report.details
+    assert "cpu=8C/16T" in report.details
+    assert "python=3.12.0" in report.details
     assert "ai_toolkit_commit=abc1234def" in report.details
+    assert "torch=2.6.0+cu124" in report.details
     assert "app_version=" in report.details
-    assert "env=Windows 11, CUDA 12.4, Driver 560.94" in report.details
+    assert (
+        "env=Windows 11, CUDA 12.4, Driver 560.94, CC 8.9, bf16=true, fp8=true, gpus=2"
+        in report.details
+    )
 
     parsed = urlparse(report.github_issue_url)
     assert parsed.scheme == "https"
@@ -249,6 +286,9 @@ def test_failed_status_derivation(
             code=diagnosis_code,
             title="Test diagnosis",
             summary="Summary",
+            matched_line=(
+                r"OOM at C:\Users\secretuser\models with hf_SecretMatchedToken999 from 203.0.113.9"
+            ),
         )
         if diagnosis_code is not None
         else None
@@ -265,6 +305,11 @@ def test_failed_status_derivation(
     assert report.status == expected_status
     assert report.os == "linux"
     assert "failure=" in report.details
+    if diagnosis is not None:
+        assert " | " in report.details
+        assert "secretuser" not in report.details
+        assert "hf_SecretMatchedToken999" not in report.details
+        assert "203.0.113.9" not in report.details
 
 
 def test_apple_silicon_mflux_uses_unified_memory(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -403,6 +448,8 @@ def test_video_model_and_metrics_steps_per_sec_fallback(
     assert report.vram_gb == "24"
     assert "frames=49" in report.details
     assert "fps=16" in report.details
+    assert "video_cache_latents=true" in report.details
+    assert "shrink_video=true" in report.details
     assert "steps/s=0.50" in report.details
 
 

@@ -72,9 +72,10 @@ export function SystemDashboard({
             variant="outline"
             size="sm"
             onClick={() => setDiagnosticDialogOpen(true)}
+            title="Report an app bug to lora-studio/lora-studio with sanitized diagnostics"
           >
             <Bug className="size-3.5" />
-            <span className="hidden sm:inline">Report Issue</span>
+            <span className="hidden sm:inline">Report Bug</span>
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={onRefresh}>
             <RefreshCw className="size-3.5" />
