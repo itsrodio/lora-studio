@@ -119,6 +119,7 @@ export type TrainingEngineHealth = components["schemas"]["TrainingEngineHealth"]
 export type TrainingEngineInstallRequest = components["schemas"]["TrainingEngineInstallRequest"];
 export type TrainingEngineInstallStatus = components["schemas"]["TrainingEngineInstallStatus"];
 export type TrainingEngineStatusResponse = components["schemas"]["TrainingEngineStatusResponse"];
+export type HardwareReportResponse = components["schemas"]["HardwareReportResponse"];
 export type TrainingPresetsResponse = components["schemas"]["TrainingPresetsResponse"];
 export type CatalogStatusResponse = components["schemas"]["CatalogStatusResponse"];
 export type CatalogSyncResponse = components["schemas"]["CatalogSyncResponse"];

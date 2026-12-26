@@ -1752,6 +1752,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/training/jobs/{job_id}/hardware-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Training Hardware Report */
+        get: operations["getTrainingHardwareReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3371,6 +3388,48 @@ export interface components {
             compute_capability?: string | null;
             /** Gpu Architecture */
             gpu_architecture?: string | null;
+        };
+        /** HardwareReportResponse */
+        HardwareReportResponse: {
+            /** Job Id */
+            job_id: string;
+            /** Github Issue Url */
+            github_issue_url: string;
+            /** Title */
+            title: string;
+            /**
+             * Gpu Name
+             * @default
+             */
+            gpu_name: string;
+            /** Gpu Vendor */
+            gpu_vendor?: ("nvidia" | "amd" | "apple" | "cpu") | null;
+            /**
+             * Vram Gb
+             * @default
+             */
+            vram_gb: string;
+            /** Os */
+            os?: ("windows" | "linux" | "macos") | null;
+            /**
+             * Backend
+             * @enum {string}
+             */
+            backend: "ai-toolkit" | "mflux" | "remote";
+            /** Model Id */
+            model_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "verified" | "partial" | "oom" | "unsupported";
+            /** Details */
+            details: string;
+            /**
+             * Is Remote
+             * @default false
+             */
+            is_remote: boolean;
         };
         /** HeadlessRestartResponse */
         HeadlessRestartResponse: {
@@ -8708,6 +8767,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainingComparisonState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getTrainingHardwareReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HardwareReportResponse"];
                 };
             };
             /** @description Validation Error */

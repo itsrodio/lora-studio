@@ -5,6 +5,7 @@ import type {
   CatalogCustomImportResponse,
   CatalogStatusResponse,
   CatalogSyncResponse,
+  HardwareReportResponse,
   TrainingComparisonStartRequest,
   TrainingComparisonState,
   TrainingConfig,
@@ -84,6 +85,10 @@ export const trainingApi = {
   },
   deleteTrainingJob: (jobId: string) =>
     request<void>(`/api/training/jobs/${jobId}`, { method: "DELETE" }),
+  getTrainingHardwareReport: (jobId: string) =>
+    request<HardwareReportResponse>(
+      `/api/training/jobs/${encodeURIComponent(jobId)}/hardware-report`,
+    ),
   exportTrainingCheckpointsZip: (jobId: string, filenames: string[]) =>
     downloadBlobResponse(
       `/api/training/jobs/${jobId}/checkpoints/export-zip`,

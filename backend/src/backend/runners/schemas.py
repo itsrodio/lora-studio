@@ -384,6 +384,27 @@ class TrainingDiagnosis(BaseModel):
     matched_line: str | None = None
 
 
+HardwareReportVendor = Literal["nvidia", "amd", "apple", "cpu"]
+HardwareReportOs = Literal["windows", "linux", "macos"]
+HardwareReportBackend = Literal["ai-toolkit", "mflux", "remote"]
+HardwareReportStatus = Literal["verified", "partial", "oom", "unsupported"]
+
+
+class HardwareReportResponse(BaseModel):
+    job_id: str
+    github_issue_url: str
+    title: str
+    gpu_name: str = ""
+    gpu_vendor: HardwareReportVendor | None = None
+    vram_gb: str = ""
+    os: HardwareReportOs | None = None
+    backend: HardwareReportBackend
+    model_id: str
+    status: HardwareReportStatus
+    details: str
+    is_remote: bool = False
+
+
 class TrainingJob(BaseModel):
     id: str
     dataset_id: str
@@ -484,6 +505,11 @@ __all__ = [
     "DiagnosisAction",
     "DiagnosisActionKind",
     "DiagnosisCode",
+    "HardwareReportBackend",
+    "HardwareReportOs",
+    "HardwareReportResponse",
+    "HardwareReportStatus",
+    "HardwareReportVendor",
     "OptimizerType",
     "PrecisionType",
     "PreflightActionKind",

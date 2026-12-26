@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import {
+  Cpu,
   Download,
   FileCode2,
   Play,
@@ -20,9 +21,12 @@ interface TrainingMonitorHeaderCardProps {
   isRunning: boolean;
   canResume: boolean;
   resuming: boolean;
+  canReportHardware?: boolean;
+  reportingHardware?: boolean;
   onResume: () => void;
   onStop: () => void;
   onOpenYaml: () => void;
+  onReportHardware?: () => void;
   onEditConfig?: (job: TrainingJob) => void;
   onRequestDelete?: (job: TrainingJob) => void;
 }
@@ -33,9 +37,12 @@ export function TrainingMonitorHeaderCard({
   isRunning,
   canResume,
   resuming,
+  canReportHardware = false,
+  reportingHardware = false,
   onResume,
   onStop,
   onOpenYaml,
+  onReportHardware,
   onEditConfig,
   onRequestDelete,
 }: TrainingMonitorHeaderCardProps) {
@@ -87,6 +94,23 @@ export function TrainingMonitorHeaderCard({
               <FileCode2 className="size-3.5" />
               YAML Config
             </Button>
+            {canReportHardware && onReportHardware && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={reportingHardware}
+                onClick={onReportHardware}
+                title="Open a pre-filled Hardware Compatibility Report on GitHub (nothing is sent automatically)"
+              >
+                {reportingHardware ? (
+                  <Spinner className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <Cpu className="size-3.5" aria-hidden="true" />
+                )}
+                Hardware Report
+              </Button>
+            )}
             {isRunning && (
               <Button type="button" size="sm" variant="destructive" onClick={onStop}>
                 <Square className="size-3.5" />

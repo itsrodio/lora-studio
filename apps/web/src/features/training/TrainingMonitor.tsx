@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Dialog,
@@ -13,7 +14,8 @@ import {
   TrainingTroubleshootingCard,
 } from "@/features/training/TrainingTroubleshootingCard";
 import { YamlCodeBlock } from "@/features/training/YamlCodeBlock";
-import type { TrainingJob } from "@/lib/api";
+import { api, type TrainingJob } from "@/lib/api";
+import { openExternalUrl } from "@/lib/external-links";
 import { TrainingCheckpointsCard } from "./monitor/TrainingCheckpointsCard";
 import { TrainingComparisonCard } from "./monitor/TrainingComparisonCard";
 import { TrainingConsoleCard } from "./monitor/TrainingConsoleCard";
@@ -45,8 +47,28 @@ export function TrainingMonitor({
     onJobUpdated,
   );
   const [yamlOpen, setYamlOpen] = useState(false);
+  const [reportingHardware, setReportingHardware] = useState(false);
 
   const viewState = deriveMonitorViewState(liveJob);
+  const canReportHardware =
+    (liveJob.status === "completed" || liveJob.status === "failed") && !liveJob.config.dry_run;
+
+  const handleReportHardware = async () => {
+    setReportingHardware(true);
+    try {
+      const report = await api.getTrainingHardwareReport(liveJob.id);
+      await openExternalUrl(report.github_issue_url);
+      toast.success("Opened pre-filled Hardware Report on GitHub", {
+        description: report.is_remote
+          ? "Remote run — fill in the remote host GPU, VRAM, and OS before submitting."
+          : "Nothing is sent automatically — review the pre-filled fields and submit on GitHub.",
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to prepare hardware report");
+    } finally {
+      setReportingHardware(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -56,9 +78,12 @@ export function TrainingMonitor({
         isRunning={viewState.isRunning}
         canResume={viewState.canResume}
         resuming={resuming}
+        canReportHardware={canReportHardware}
+        reportingHardware={reportingHardware}
         onResume={() => void handleResume()}
         onStop={() => void handleStop()}
         onOpenYaml={() => setYamlOpen(true)}
+        onReportHardware={() => void handleReportHardware()}
         onEditConfig={onEditConfig}
         onRequestDelete={onRequestDelete}
       />
