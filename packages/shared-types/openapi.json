@@ -3,7 +3,7 @@
   "info": {
     "title": "LoRA Studio",
     "description": "Local-first studio for Photo LoRA dataset preparation and training.",
-    "version": "1.9.0"
+    "version": "1.10.0"
   },
   "paths": {
     "/api/health": {
