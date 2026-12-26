@@ -4,6 +4,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import urllib.error
 import urllib.request
 import uuid
@@ -12,22 +13,40 @@ from pathlib import Path
 from typing import Any
 
 from backend.config import get_catalog_dir, get_custom_catalog_dir
+from backend.path_safety import safe_subpath, validate_safe_segment
 from backend.runners.registry import (
     REMOTE_INDEX_FILENAME,
     REMOTE_META_FILENAME,
     SUPPORTED_CATALOG_SCHEMA_VERSION,
     _check_schema_version,
+    _load_json_file,
     _parse_models_payload,
     get_base_models,
     invalidate_base_models_cache,
     load_layered_catalog_stats,
 )
-from backend.runners.schemas import CatalogStatusResponse, CatalogSyncResponse
+from backend.runners.schemas import (
+    CatalogCustomImportResponse,
+    CatalogCustomPackInfo,
+    CatalogStatusResponse,
+    CatalogSyncResponse,
+)
 from backend.system.settings import get_app_settings, validate_registry_url
 
 logger = logging.getLogger(__name__)
 
 _MAX_REMOTE_INDEX_BYTES = 5 * 1024 * 1024
+_CUSTOM_PACK_STEM_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$")
+_RESERVED_WINDOWS_NAMES = frozenset(
+    {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10)),
+    }
+)
 
 
 def _now_iso() -> str:
@@ -62,6 +81,92 @@ def _write_remote_meta(meta: dict[str, Any]) -> None:
     _atomic_write_text(meta_path, json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
 
 
+def _list_custom_packs() -> list[CatalogCustomPackInfo]:
+    custom_dir = get_custom_catalog_dir()
+    if not custom_dir.is_dir():
+        return []
+    packs: list[CatalogCustomPackInfo] = []
+    for path in sorted(custom_dir.glob("*.json")):
+        payload = _load_json_file(path)
+        model_ids: list[str] = []
+        if payload is not None:
+            valid_models, _ = _parse_models_payload(payload, f"custom/{path.name}")
+            model_ids = list(valid_models.keys())
+        try:
+            updated_at = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC).isoformat()
+        except OSError:
+            updated_at = _now_iso()
+        packs.append(
+            CatalogCustomPackInfo(
+                filename=path.name,
+                model_ids=model_ids,
+                model_count=len(model_ids),
+                updated_at=updated_at,
+            )
+        )
+    return packs
+
+
+def _validate_custom_pack_filename(raw_name: str) -> str:
+    cleaned = raw_name.strip()
+    if not cleaned:
+        raise ValueError("Custom pack filename cannot be empty.")
+    if not cleaned.lower().endswith(".json"):
+        cleaned = f"{cleaned}.json"
+    stem = cleaned[:-5]
+    safe_stem = validate_safe_segment(stem, "filename")
+    if ".." in safe_stem or not _CUSTOM_PACK_STEM_RE.match(safe_stem):
+        raise ValueError(f"Invalid filename: {raw_name!r}")
+    if safe_stem.split(".", 1)[0].upper() in _RESERVED_WINDOWS_NAMES:
+        raise ValueError(f"Reserved Windows filename is not allowed: {raw_name!r}")
+    safe_name = f"{safe_stem}.json"
+    validate_safe_segment(safe_name, "filename")
+    return safe_name
+
+
+def import_custom_catalog_pack(filename: str, content: str) -> CatalogCustomImportResponse:
+    """Validate and save a local drop-in custom model JSON pack."""
+    safe_name = _validate_custom_pack_filename(filename)
+    try:
+        payload = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON: {exc.msg}.") from exc
+
+    if isinstance(payload, dict) and not _check_schema_version(
+        payload.get("schema_version"), f"custom/{safe_name}"
+    ):
+        raise ValueError(
+            "JSON pack requires a newer schema_version than this version of LoRA Studio supports."
+        )
+
+    valid_models, skipped = _parse_models_payload(payload, f"custom/{safe_name}")
+    if not valid_models:
+        raise ValueError("JSON file contains no valid model definitions for this app version.")
+
+    target_path = safe_subpath(get_custom_catalog_dir(), safe_name)
+    _atomic_write_text(target_path, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    invalidate_base_models_cache()
+    merged = get_base_models(force_reload=True)
+    return CatalogCustomImportResponse(
+        filename=safe_name,
+        imported_models=len(valid_models),
+        skipped_models=skipped,
+        model_ids=list(valid_models.keys()),
+        total_models=len(merged),
+    )
+
+
+def delete_custom_catalog_pack(filename: str) -> CatalogStatusResponse | None:
+    """Remove a local custom model JSON pack if it exists."""
+    safe_name = _validate_custom_pack_filename(filename)
+    target_path = safe_subpath(get_custom_catalog_dir(), safe_name)
+    if not target_path.is_file():
+        return None
+    target_path.unlink()
+    invalidate_base_models_cache()
+    return get_catalog_status()
+
+
 def get_catalog_status() -> CatalogStatusResponse:
     """Return status and layer counts for the declarative model catalog."""
     settings = get_app_settings()
@@ -78,6 +183,7 @@ def get_catalog_status() -> CatalogStatusResponse:
         custom_count=stats.custom_count,
         total_count=stats.total_count,
         custom_dir=str(get_custom_catalog_dir()),
+        custom_packs=_list_custom_packs(),
         etag=etag if isinstance(etag, str) and etag else None,
         last_synced_at=last_synced_at
         if isinstance(last_synced_at, str) and last_synced_at

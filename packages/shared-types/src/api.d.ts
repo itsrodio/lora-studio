@@ -1511,6 +1511,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/training/catalog/custom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Custom Catalog Pack Route */
+        post: operations["importCustomCatalogPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/training/catalog/custom/{filename}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Custom Catalog Pack Route */
+        delete: operations["deleteCustomCatalogPack"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/training/engine/status": {
         parameters: {
             query?: never;
@@ -2363,6 +2397,43 @@ export interface components {
             /** Avg Clip Tokens */
             avg_clip_tokens: number;
         };
+        /** CatalogCustomImportRequest */
+        CatalogCustomImportRequest: {
+            /** Filename */
+            filename: string;
+            /** Content */
+            content: string;
+        };
+        /** CatalogCustomImportResponse */
+        CatalogCustomImportResponse: {
+            /** Filename */
+            filename: string;
+            /** Imported Models */
+            imported_models: number;
+            /**
+             * Skipped Models
+             * @default 0
+             */
+            skipped_models: number;
+            /** Model Ids */
+            model_ids?: string[];
+            /** Total Models */
+            total_models: number;
+        };
+        /** CatalogCustomPackInfo */
+        CatalogCustomPackInfo: {
+            /** Filename */
+            filename: string;
+            /** Model Ids */
+            model_ids?: string[];
+            /**
+             * Model Count
+             * @default 0
+             */
+            model_count: number;
+            /** Updated At */
+            updated_at: string;
+        };
         /** CatalogStatusResponse */
         CatalogStatusResponse: {
             /** Schema Version */
@@ -2381,6 +2452,8 @@ export interface components {
             total_count: number;
             /** Custom Dir */
             custom_dir: string;
+            /** Custom Packs */
+            custom_packs?: components["schemas"]["CatalogCustomPackInfo"][];
             /** Etag */
             etag?: string | null;
             /** Last Synced At */
@@ -8122,6 +8195,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogSyncResponse"];
+                };
+            };
+        };
+    };
+    importCustomCatalogPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogCustomImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogCustomImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteCustomCatalogPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

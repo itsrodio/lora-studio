@@ -345,3 +345,54 @@ def test_catalog_endpoints_and_registry_settings(client: TestClient) -> None:
     sync_res = client.post("/api/training/catalog/sync")
     assert sync_res.status_code == 200
     assert sync_res.json()["status"] == "disabled"
+
+
+def test_import_and_delete_custom_catalog_pack(client: TestClient) -> None:
+    pack = _sample_model_entry("moss-test", name="MOSS Test Local", group="moss")
+    imp_res = client.post(
+        "/api/training/catalog/custom",
+        json={"filename": "moss-test.json", "content": json.dumps(pack)},
+    )
+    assert imp_res.status_code == 200
+    data = imp_res.json()
+    assert data["filename"] == "moss-test.json"
+    assert data["imported_models"] == 1
+    assert data["model_ids"] == ["moss-test"]
+
+    status_res = client.get("/api/training/catalog")
+    assert status_res.status_code == 200
+    packs = status_res.json()["custom_packs"]
+    assert len(packs) == 1
+    assert packs[0]["filename"] == "moss-test.json"
+    assert packs[0]["model_ids"] == ["moss-test"]
+
+    presets_res = client.get("/api/training/presets")
+    assert presets_res.status_code == 200
+    assert any(m["id"] == "moss-test" for m in presets_res.json()["models"])
+
+    for bad_name in ("../evil.json", "CON.json", "a:b.json"):
+        bad_res = client.post(
+            "/api/training/catalog/custom",
+            json={"filename": bad_name, "content": json.dumps(pack)},
+        )
+        assert bad_res.status_code == 400
+
+    bad_json_res = client.post(
+        "/api/training/catalog/custom",
+        json={"filename": "bad.json", "content": "{not json"},
+    )
+    assert bad_json_res.status_code == 400
+
+    future_pack = _sample_model_entry("future-pack", schema_version=99)
+    future_res = client.post(
+        "/api/training/catalog/custom",
+        json={"filename": "future.json", "content": json.dumps(future_pack)},
+    )
+    assert future_res.status_code == 400
+
+    del_res = client.delete("/api/training/catalog/custom/moss-test.json")
+    assert del_res.status_code == 200
+    assert del_res.json()["custom_packs"] == []
+
+    missing_res = client.delete("/api/training/catalog/custom/moss-test.json")
+    assert missing_res.status_code == 404

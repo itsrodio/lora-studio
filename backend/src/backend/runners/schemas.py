@@ -418,6 +418,26 @@ class TrainingJob(BaseModel):
 CatalogSyncStatus = Literal["updated", "not_modified", "offline_fallback", "disabled"]
 
 
+class CatalogCustomPackInfo(BaseModel):
+    filename: str
+    model_ids: list[str] = Field(default_factory=list)
+    model_count: int = 0
+    updated_at: str
+
+
+class CatalogCustomImportRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=120)
+    content: str = Field(min_length=2, max_length=1_048_576)
+
+
+class CatalogCustomImportResponse(BaseModel):
+    filename: str
+    imported_models: int
+    skipped_models: int = 0
+    model_ids: list[str] = Field(default_factory=list)
+    total_models: int
+
+
 class CatalogStatusResponse(BaseModel):
     schema_version: int
     registry_url: str
@@ -427,6 +447,7 @@ class CatalogStatusResponse(BaseModel):
     custom_count: int
     total_count: int
     custom_dir: str
+    custom_packs: list[CatalogCustomPackInfo] = Field(default_factory=list)
     etag: str | None = None
     last_synced_at: str | None = None
 
@@ -450,6 +471,9 @@ __all__ = [
     "BaseModelMemoryClass",
     "BaseModelModality",
     "BaseModelOption",
+    "CatalogCustomImportRequest",
+    "CatalogCustomImportResponse",
+    "CatalogCustomPackInfo",
     "CatalogStatusResponse",
     "CatalogSyncResponse",
     "CatalogSyncStatus",

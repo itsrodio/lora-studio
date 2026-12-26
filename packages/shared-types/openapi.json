@@ -4105,6 +4105,89 @@
         }
       }
     },
+    "/api/training/catalog/custom": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Import Custom Catalog Pack Route",
+        "operationId": "importCustomCatalogPack",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogCustomImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogCustomImportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/catalog/custom/{filename}": {
+      "delete": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Delete Custom Catalog Pack Route",
+        "operationId": "deleteCustomCatalogPack",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/training/engine/status": {
       "get": {
         "tags": [
@@ -6127,6 +6210,93 @@
         ],
         "title": "CaptionHealthStats"
       },
+      "CatalogCustomImportRequest": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Filename"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 1048576,
+            "minLength": 2,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "content"
+        ],
+        "title": "CatalogCustomImportRequest"
+      },
+      "CatalogCustomImportResponse": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "imported_models": {
+            "type": "integer",
+            "title": "Imported Models"
+          },
+          "skipped_models": {
+            "type": "integer",
+            "title": "Skipped Models",
+            "default": 0
+          },
+          "model_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Model Ids"
+          },
+          "total_models": {
+            "type": "integer",
+            "title": "Total Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "imported_models",
+          "total_models"
+        ],
+        "title": "CatalogCustomImportResponse"
+      },
+      "CatalogCustomPackInfo": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "model_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Model Ids"
+          },
+          "model_count": {
+            "type": "integer",
+            "title": "Model Count",
+            "default": 0
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "updated_at"
+        ],
+        "title": "CatalogCustomPackInfo"
+      },
       "CatalogStatusResponse": {
         "properties": {
           "schema_version": {
@@ -6160,6 +6330,13 @@
           "custom_dir": {
             "type": "string",
             "title": "Custom Dir"
+          },
+          "custom_packs": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogCustomPackInfo"
+            },
+            "type": "array",
+            "title": "Custom Packs"
           },
           "etag": {
             "anyOf": [
